@@ -37,7 +37,7 @@ describe.skipIf(!live)("live: real Claude calls", () => {
   beforeAll(async () => {
     vi.stubEnv("ALLOWED_EMAILS", "kid@example.com:student");
     vi.stubEnv("MAX_SETS_PER_RUN", "1");
-    vi.stubEnv("DAILY_SPEND_CAP_USD", "4");
+    vi.stubEnv("MONTHLY_SPEND_CAP_USD", "100");
     await fake.from("profiles").insert({ ...student });
   });
 

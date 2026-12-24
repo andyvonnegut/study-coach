@@ -46,29 +46,51 @@ function anthropic(): Anthropic {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-export async function spentTodayUsd(): Promise<number> {
-  const { data, error } = await db().from("llm_usage").select("cost_usd").eq("day", today());
-  if (error) throw new Error(`llm_usage: ${error.message}`);
-  return (data ?? []).reduce((sum: number, r: { cost_usd: number | string }) => sum + Number(r.cost_usd), 0);
-}
-
-/** Calls made while the student or parent is waiting may use the whole daily cap. */
+/** Calls made while the student or parent is waiting. Everything else is set-writing. */
 const INTERACTIVE = new Set(["tutor", "verdict-fallback", "summary", "extract"]);
 
+/** Estimated spend since the 1st of this month (UTC), from logged token usage. */
+export async function monthUsage(): Promise<{ total: number; setWriting: number }> {
+  const first = `${today().slice(0, 7)}-01`;
+  const { data, error } = await db().from("llm_usage").select("cost_usd, purpose").gte("day", first);
+  if (error) throw new Error(`llm_usage: ${error.message}`);
+  let total = 0;
+  let setWriting = 0;
+  for (const r of (data ?? []) as { cost_usd: number | string; purpose: string }[]) {
+    const cost = Number(r.cost_usd);
+    total += cost;
+    if (!INTERACTIVE.has(r.purpose)) setWriting += cost;
+  }
+  return { total, setWriting };
+}
+
+export async function spentThisMonthUsd(): Promise<number> {
+  return (await monthUsage()).total;
+}
+
 /**
- * Hard daily stop. Set-writing (refine, author, verify, repair) may only use
- * part of the cap, so a busy authoring day can never leave the tutor without
- * money for the afternoon's practice.
+ * How much set-writing may have spent by today: its share of the monthly cap,
+ * released evenly through the month (with a few days' head start), so a busy
+ * first week cannot use up the whole month's practice-writing money.
+ */
+export function setWritingAllowance(cap: number, share: number, now = new Date()): number {
+  const daysInMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
+  return cap * share * Math.min(1, (now.getUTCDate() + 3) / daysInMonth);
+}
+
+/**
+ * Hard monthly stop. Set-writing (refine, author, verify, repair) may only use
+ * part of the cap, so authoring can never leave the tutor without money.
  */
 async function assertBudget(purpose: string) {
-  const cap = env.dailySpendCapUsd();
-  const spent = await spentTodayUsd();
-  if (spent >= cap) {
-    throw new LlmError("daily_cap", `Daily spend cap reached ($${spent.toFixed(2)} of $${cap.toFixed(2)}).`);
+  const cap = env.monthlySpendCapUsd();
+  const { total, setWriting } = await monthUsage();
+  if (total >= cap) {
+    throw new LlmError("monthly_cap", `Monthly spend cap reached ($${total.toFixed(2)} of $${cap.toFixed(2)}).`);
   }
-  const share = cap * env.pipelineBudgetShare();
-  if (!INTERACTIVE.has(purpose) && spent >= share) {
-    throw new LlmError("pipeline_budget", `Set-writing budget for today is used ($${spent.toFixed(2)} of $${share.toFixed(2)}).`);
+  const allowance = setWritingAllowance(cap, env.pipelineBudgetShare());
+  if (!INTERACTIVE.has(purpose) && setWriting >= allowance) {
+    throw new LlmError("pipeline_budget", `Set-writing budget so far this month is used ($${setWriting.toFixed(2)} of $${allowance.toFixed(2)}).`);
   }
 }
 

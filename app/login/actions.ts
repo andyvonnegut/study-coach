@@ -11,6 +11,20 @@ export type LoginState = { step: "email" | "code"; email: string; message: strin
 
 const safeNext = (next: string) => (next.startsWith("/") && !next.startsWith("//") ? next : "/");
 
+/** Start Google sign-in. Who gets in is still decided by ALLOWED_EMAILS, in /auth/callback. */
+export async function signInWithGoogle(form: FormData) {
+  const next = safeNext(String(form.get("next") ?? "/"));
+  const h = await headers();
+  const origin = h.get("origin") ?? env.appUrl();
+  const supabase = await userClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}`, queryParams: { prompt: "select_account" } },
+  });
+  if (error || !data.url) redirect("/login?error=google");
+  redirect(data.url);
+}
+
 export async function sendLink(_prev: LoginState, form: FormData): Promise<LoginState> {
   const parsed = z.string().trim().toLowerCase().email().safeParse(form.get("email"));
   if (!parsed.success) return { step: "email", email: "", message: null, error: "Enter a valid email address." };

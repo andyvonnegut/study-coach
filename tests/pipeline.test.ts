@@ -11,7 +11,7 @@ vi.mock("@/lib/llm", () => ({
   streamWithTool: vi.fn(),
   modelFor: (tier: string) => `mock-${tier}`,
   getLlmStatus: async () => (fake.rows<{ llm_status: null | { code: string; message: string; at: string } }>("settings")[0]?.llm_status ?? null),
-  spentTodayUsd: async () => 0,
+  spentThisMonthUsd: async () => 0,
 }));
 
 import { addDays, localDate } from "@/lib/dates";

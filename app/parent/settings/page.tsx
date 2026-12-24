@@ -2,7 +2,7 @@ import { ActionForm, Submit } from "@/components/Forms";
 import { Badge, Card, Empty, H2, input, label } from "@/components/ui";
 import { DEFAULT_PREFS, requirePage } from "@/lib/auth";
 import { env } from "@/lib/env";
-import { spentTodayUsd } from "@/lib/llm";
+import { spentThisMonthUsd } from "@/lib/llm";
 import type { JobRun } from "@/lib/pipeline/run";
 import { db, must } from "@/lib/supabase/admin";
 import type { Profile } from "@/lib/types";
@@ -16,7 +16,7 @@ export default async function SettingsPage() {
   const profiles = must(await db().from("profiles").select("*").order("role", { ascending: false }), "profiles") as Profile[];
   const settings = (await db().from("settings").select("*").eq("id", 1).maybeSingle()).data as { gdoc_id: string | null; sheet_csv_url: string | null; ics_url: string | null } | null;
   const runs = must(await db().from("job_runs").select("*").order("started_at", { ascending: false }).limit(10), "runs") as JobRun[];
-  const spent = await spentTodayUsd();
+  const spent = await spentThisMonthUsd();
   const allowed = [...env.allowedEmails()];
   const waiting = allowed.filter(([email]) => !profiles.some((p) => p.email === email));
   const hasGoogle = Boolean(process.env.GOOGLE_SERVICE_ACCOUNT_JSON);
@@ -30,7 +30,7 @@ export default async function SettingsPage() {
         <H2>Daily run</H2>
         <p className="mb-3 text-sm text-stone-600">Reads new imports, updates each class, writes and checks practice, and sends reminders. It runs by itself once a day; this button runs it now. Running it twice never duplicates anything.</p>
         <RunNow />
-        <p className="mt-3 text-sm text-stone-600">Claude spend today: <span className="font-medium tabular-nums">${spent.toFixed(2)}</span> of the ${env.dailySpendCapUsd().toFixed(2)} daily limit.</p>
+        <p className="mt-3 text-sm text-stone-600">Claude spend this month: <span className="font-medium tabular-nums">${spent.toFixed(2)}</span> of the ${env.monthlySpendCapUsd().toFixed(2)} monthly limit.</p>
       </Card>
 
       <Card>

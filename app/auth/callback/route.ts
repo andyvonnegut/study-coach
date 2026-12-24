@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { ensureProfile } from "@/lib/auth";
 import { env } from "@/lib/env";
+import { db } from "@/lib/supabase/admin";
 import { userClient } from "@/lib/supabase/server";
 
 /** Lands here from the sign-in email. Handles both link styles Supabase can send. */
@@ -25,6 +26,8 @@ export async function GET(request: NextRequest) {
   const role = env.allowedEmails().get(user.email.toLowerCase());
   if (!role) {
     await supabase.auth.signOut();
+    // Google will sign anyone in; don't keep accounts for people who aren't on the list.
+    await db().auth.admin.deleteUser(user.id).catch(() => undefined);
     return to("/login?error=not_allowed");
   }
   await ensureProfile(user.id, user.email, role);
