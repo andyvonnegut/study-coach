@@ -43,6 +43,8 @@ You need accounts with Supabase, Vercel, Anthropic (Claude Console) and Resend. 
    <p>Or type this code on the sign-in page: <strong>{{ .Token }}</strong></p>
    ```
 
+   **Google sign-in (no email needed).** In Google Cloud → Google Auth Platform: create the consent screen (External), add a Web application client whose authorised redirect URI is `https://<project-ref>.supabase.co/auth/v1/callback`, and add each sign-in address under Audience → Test users. In Supabase → Authentication → Sign In / Providers → Google: switch it on and paste the client ID and client secret. `ALLOWED_EMAILS` still decides who gets in.
+
    With the default template the emailed link still works when opened in the same browser that asked for it; the typed code needs the template above.
 
 ### 2. Environment variables
