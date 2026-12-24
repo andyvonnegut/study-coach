@@ -10,6 +10,7 @@ import { emptyNumberLineDraft, emptyPlaneDraft, numberLineFromDraft, planeFromDr
 import type { ChatMessage, SessionView } from "@/lib/session/service";
 import type { TurnEvent } from "@/lib/session/turn";
 import type { StudentQuestion } from "@/lib/types";
+import { ScratchPad } from "@/components/ScratchPad";
 
 type Answer = { text: string; choice: string | null; line: NumberLineDraft; plane: PlaneDraft; table: string[][] };
 
@@ -225,7 +226,10 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
   const isTyped = q.type === "numeric" || q.type === "expression" || q.type === "short_answer";
 
   return (
-    <div className="space-y-4">
+    // On wide screens this breaks out of the narrow page column: scratch pad on the left, 20% wider than the question column.
+    <div className="flex flex-col gap-4 lg:relative lg:left-1/2 lg:grid lg:w-[min(94vw,84rem)] lg:-translate-x-1/2 lg:grid-cols-[1.2fr_1fr] lg:items-start lg:gap-6">
+      <ScratchPad key={q.id} className="order-last h-96 lg:sticky lg:top-4 lg:order-none lg:h-[calc(100dvh-2rem)]" />
+      <div className="min-w-0 space-y-4">
       <div>
         <div className="mb-1 flex justify-between text-sm text-stone-600">
           <span className="truncate pr-3">{view.set_title}</span>
@@ -236,10 +240,13 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
         </div>
       </div>
 
-      <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-200 sm:p-5">
+      {/* The question stays pinned while the answer box and the tutor chat scroll under it. */}
+      <section aria-label="Question" className="sticky top-2 z-10 max-h-[45dvh] space-y-4 overflow-y-auto rounded-2xl bg-white p-4 shadow-md ring-1 ring-stone-300 sm:p-5">
         <Markdown className="text-lg leading-relaxed">{q.prompt}</Markdown>
         {q.figure && <Figure spec={q.figure} />}
+      </section>
 
+      <section aria-label="Your answer" className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-200 sm:p-5">
         {isChoice && q.options && (
           <fieldset className="space-y-2" disabled={locked}>
             <legend className="sr-only">Choose one</legend>
@@ -367,6 +374,7 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
           </>
         )}
       </section>
+      </div>
     </div>
   );
 }
