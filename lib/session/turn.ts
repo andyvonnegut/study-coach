@@ -22,6 +22,8 @@ export const TurnInput = z.object({
   response: ResponseInput.optional(),
   photo_path: z.string().max(300).optional(),
   text: z.string().max(4000).optional(),
+  /** Scratch-pad text at the moment of an answer. Stored with the attempt; never sent to the model. */
+  scratch: z.string().max(4000).optional(),
 });
 export type TurnInput = z.infer<typeof TurnInput>;
 
@@ -30,6 +32,9 @@ export type TurnEvent =
   | { t: "text"; v: string }
   | { t: "done"; verdict: Verdict | "none" | "skipped"; advanced: boolean; view: SessionView }
   | { t: "error"; code: LlmErrorCode | "bad_request"; message: string };
+
+/** How much scratch-pad text is kept with an attempt. */
+export const SCRATCH_MAX = 500;
 
 const blank = (): QuestionProgress => ({ tries: 0, hint_level: 0, outcome: null, first_try_correct: false });
 
@@ -232,6 +237,7 @@ export async function handleTurn(profile: Profile, input: TurnInput, emit: (e: T
           response_text: shown,
           response_json: input.response ?? null,
           photo_path: input.photo_path ?? null,
+          scratch: input.scratch?.trim() ? input.scratch.trim().slice(0, SCRATCH_MAX) : null,
           verdict,
           misconception: verdict === "correct" ? null : tool?.misconception ?? null,
           hints_used: progress.hint_level,

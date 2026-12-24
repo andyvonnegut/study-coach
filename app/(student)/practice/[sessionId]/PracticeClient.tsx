@@ -11,6 +11,8 @@ import type { ChatMessage, SessionView } from "@/lib/session/service";
 import type { TurnEvent } from "@/lib/session/turn";
 import type { StudentQuestion } from "@/lib/types";
 import { ScratchPad } from "@/components/ScratchPad";
+import { TeachModal } from "@/components/TeachModal";
+import type { WorkedExample } from "@/lib/session/teach";
 
 type Answer = { text: string; choice: string | null; line: NumberLineDraft; plane: PlaneDraft; table: string[][] };
 
@@ -45,6 +47,10 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
   const [answer, setAnswer] = useState<Answer>(() => freshAnswer(initial.question));
   const [photo, setPhoto] = useState<{ path: string; preview: string } | null>(null);
   const [chat, setChat] = useState("");
+  const [scratch, setScratch] = useState("");
+  const [teach, setTeach] = useState<{ questionId: string; example: WorkedExample } | null>(null);
+  const [teachOpen, setTeachOpen] = useState(false);
+  const [teachLoading, setTeachLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +70,9 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
     setMessages(next.messages);
     setAnswer(freshAnswer(next.question));
     setPhoto(null);
+    setScratch("");
+    setTeach(null);
+    setTeachOpen(false);
     setNext(null);
     setSolved(false);
     setError(null);
@@ -184,7 +193,30 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
       setError("Add an answer first, or send a photo of your work.");
       return;
     }
-    void send({ kind: "answer", response: hasResponse ? response : undefined, photo_path: photo?.path }, echo || "Here's my work.", Boolean(photo));
+    void send({ kind: "answer", response: hasResponse ? response : undefined, photo_path: photo?.path, scratch: scratch.trim() || undefined }, echo || "Here's my work.", Boolean(photo));
+  }
+
+  /** "Teach me": fetch (once per question) and open a worked example of a similar problem. */
+  async function openTeach() {
+    if (!q || teachLoading) return;
+    if (teach?.questionId === q.id) return setTeachOpen(true);
+    setTeachLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/student/teach", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session_id: view.session_id }) });
+      const j = (await res.json().catch(() => null)) as { example?: WorkedExample; view?: SessionView; error?: string } | null;
+      if (!res.ok || !j?.example) throw new Error(j?.error ?? "Something went wrong. Try again.");
+      setTeach({ questionId: q.id, example: j.example });
+      if (j.view) {
+        setView(j.view);
+        setMessages(j.view.messages);
+      }
+      setTeachOpen(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+    } finally {
+      setTeachLoading(false);
+    }
   }
 
   function sendChat(text: string) {
@@ -228,7 +260,7 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
   return (
     // On wide screens this breaks out of the narrow page column: scratch pad on the left, 20% wider than the question column.
     <div className="flex flex-col gap-4 lg:relative lg:left-1/2 lg:grid lg:w-[min(94vw,84rem)] lg:-translate-x-1/2 lg:grid-cols-[1.2fr_1fr] lg:items-start lg:gap-6">
-      <ScratchPad key={q.id} className="order-last h-96 lg:sticky lg:top-4 lg:order-none lg:h-[calc(100dvh-2rem)]" />
+      <ScratchPad value={scratch} onChange={setScratch} className="order-last h-96 lg:sticky lg:top-4 lg:order-none lg:h-[calc(100dvh-2rem)]" />
       <div className="min-w-0 space-y-4">
       <div>
         <div className="mb-1 flex justify-between text-sm text-stone-600">
@@ -368,13 +400,17 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
               <button disabled={busy || !chat.trim()} className="rounded-xl bg-stone-800 px-4 py-2.5 font-semibold text-white disabled:opacity-40">Send</button>
             </form>
             <div className="mt-3 flex items-center justify-between">
-              <button type="button" disabled={busy} onClick={() => sendChat("I'm stuck. Can I have a hint?")} className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium disabled:opacity-50">I&apos;m stuck</button>
+              <div className="flex gap-2">
+                <button type="button" disabled={busy} onClick={() => sendChat("I'm stuck. Can I have a hint?")} className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium disabled:opacity-50">I&apos;m stuck</button>
+                <button type="button" disabled={busy || teachLoading} onClick={() => void openTeach()} className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-900 disabled:opacity-50">{teachLoading ? "Writing an example…" : "📘 Teach me"}</button>
+              </div>
               <button type="button" disabled={busy} onClick={() => void send({ kind: "skip" }, null)} className="px-2 py-2 text-sm text-stone-500 underline disabled:opacity-50">Skip this one</button>
             </div>
           </>
         )}
       </section>
       </div>
+      {teachOpen && teach && <TeachModal key={teach.questionId} example={teach.example} onClose={() => setTeachOpen(false)} />}
     </div>
   );
 }

@@ -22,6 +22,7 @@ vi.mock("@/lib/llm", () => ({
 }));
 
 import { handleTurn, type TurnEvent } from "@/lib/session/turn";
+import { teachExample } from "@/lib/session/teach";
 import { ownSession, sessionView, startSession } from "@/lib/session/service";
 import { recommendedSets } from "@/lib/session/recommend";
 import { FORBIDDEN_STUDENT_KEYS, toStudentQuestion } from "@/lib/student/project";
@@ -188,5 +189,60 @@ describe("structural guards", () => {
     const policies = sql.match(/create policy \w+ on question_secrets[^;]*;/g) ?? [];
     expect(policies).toHaveLength(1);
     expect(policies[0]).toContain("app_role() = 'parent'");
+  });
+});
+
+describe("Teach me (worked example of a similar problem)", () => {
+  const good = {
+    problem: "Solve $3x + 2 = 20$.",
+    steps: [
+      { ask: "What should we undo first?", work: "Subtract 2 from both sides: $3x = 18$.", why: "Undo the addition first." },
+      { ask: "And now?", work: "Divide both sides by 3: $x = 6$.", why: "Undo the multiplication." },
+    ],
+    takeaway: "Undo addition or subtraction first, then multiplication or division.",
+  };
+
+  it("returns a clean example, records it as a hint and notes it in the chat", async () => {
+    const session = await startSession(student.id, "set1");
+    callStructured.mockResolvedValueOnce(good);
+    const out = await teachExample(student, session.id);
+    assertClean(out);
+    expect(out.example.steps).toHaveLength(2);
+    expect(out.view.messages.at(-1)?.content).toMatch(/Teach me/);
+    const saved = await ownSession(student.id, session.id);
+    expect(saved.progress[saved.current_question_id!].hint_level).toBe(2);
+    // the model is told the key so it can avoid it, but only server-side
+    expect(JSON.stringify(callStructured.mock.calls.at(-1))).toContain("4217");
+  });
+
+  it("throws away an example that states the real answer and asks again", async () => {
+    const session = await startSession(student.id, "set1");
+    const leaky = { ...good, steps: [...good.steps, { ask: "", work: "So the answer is 4217.", why: "" }] };
+    callStructured.mockResolvedValueOnce(leaky).mockResolvedValueOnce(good);
+    const out = await teachExample(student, session.id);
+    assertClean(out);
+    expect(callStructured).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up politely if every example leaks", async () => {
+    const session = await startSession(student.id, "set1");
+    callStructured.mockResolvedValue({ ...good, takeaway: "The answer is 4217." });
+    await expect(teachExample(student, session.id)).rejects.toMatchObject({ status: 502 });
+  });
+});
+
+describe("scratch pad", () => {
+  it("is stored with the attempt, trimmed to 500 characters, and never sent to the model", async () => {
+    const session = await startSession(student.id, "set1");
+    streamWithTool.mockImplementationOnce(async (call: { onText: (t: string) => void }) => {
+      call.onText("Not quite. What did you do first?");
+      return { text: "", toolInput: { verdict: "incorrect", misconception: null, hint_level: 0, flag_question: false, flag_reason: null } };
+    });
+    const scratch = "SCRATCH_MARK " + "7".repeat(900);
+    assertClean(await turn({ session_id: session.id, kind: "answer", response: { text: "12" }, scratch }));
+    const saved = fake.rows<{ scratch: string | null }>("attempts")[0].scratch;
+    expect(saved).toHaveLength(500);
+    expect(saved?.startsWith("SCRATCH_MARK")).toBe(true);
+    expect(JSON.stringify(streamWithTool.mock.calls)).not.toContain("SCRATCH_MARK");
   });
 });
