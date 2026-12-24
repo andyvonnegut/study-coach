@@ -1,0 +1,188 @@
+import type { FigureSpec } from "@/lib/figures/spec";
+import type { AnswerKey } from "@/lib/grading/compare";
+import type { Role } from "@/lib/env";
+
+export type Profile = {
+  id: string;
+  email: string;
+  role: Role;
+  display_name: string;
+  timezone: string;
+  reminder_prefs: {
+    enabled?: boolean;
+    time?: string;
+    days?: number[];
+    digest_day?: number;
+    digest_time?: string;
+    alerts?: boolean;
+  };
+};
+
+export type ClassRow = {
+  id: string;
+  name: string;
+  teacher: string | null;
+  subject: string | null;
+  active: boolean;
+  pinned_facts: string[];
+};
+
+export type ImportSourceId = "paste" | "json" | "screenshot" | "sheet" | "ics" | "email" | "gdoc" | "seed";
+
+export type ImportRow = {
+  id: string;
+  class_id: string | null;
+  source: ImportSourceId;
+  raw_text: string | null;
+  raw_json: unknown;
+  file_paths: string[];
+  content_hash: string;
+  import_date: string;
+  status: "pending" | "processed" | "failed" | "skipped";
+  error: string | null;
+  extraction: unknown;
+  processed_at: string | null;
+  created_at: string;
+};
+
+export type AssignmentType = "homework" | "quiz" | "test" | "project" | "reading";
+export type AssignmentStatus = "assigned" | "missing" | "submitted" | "graded" | "unknown";
+
+export type AssignmentRow = {
+  id: string;
+  class_id: string;
+  title: string;
+  description: string;
+  due_date: string | null;
+  type: AssignmentType;
+  status: AssignmentStatus;
+  materials: string[];
+  source_url: string | null;
+  source_import_ids: string[];
+  dedupe_key: string;
+  parent_edited: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ContextDoc = {
+  current_unit: string | null;
+  topics_covered: string[];
+  skills: string[];
+  textbook: string | null;
+  teacher_question_styles: string[];
+  upcoming_assessments: { title: string; date: string | null }[];
+  student_strengths: string[];
+  recurring_mistakes: string[];
+  notes: string[];
+};
+
+export type ClassContextRow = {
+  id: string;
+  class_id: string;
+  version: number;
+  doc: ContextDoc;
+  pinned: string[];
+  unsure: string[];
+  change_note: string;
+  trigger: string;
+  created_at: string;
+};
+
+export type SkillRow = { id: string; class_id: string; name: string; description: string; prerequisite_ids: string[] };
+
+export type SetKind = "assignment" | "test_review" | "spaced_review" | "diagnostic";
+export type QuestionSetRow = {
+  id: string;
+  class_id: string;
+  assignment_id: string | null;
+  review_topic: string | null;
+  kind: SetKind;
+  title: string;
+  status: "draft" | "verified" | "ready" | "retired";
+  needs_parent_review: boolean;
+  review_note: string | null;
+  regenerate_note: string | null;
+  context_version: number | null;
+  target_date: string | null;
+  plan_key: string;
+  created_at: string;
+};
+
+export type QuestionType =
+  | "multiple_choice"
+  | "numeric"
+  | "expression"
+  | "short_answer"
+  | "table"
+  | "graph_select"
+  | "graph_draw";
+
+export type QuestionOption = { id: string; text: string; figure: FigureSpec | null };
+
+export type QuestionRow = {
+  id: string;
+  set_id: string;
+  skill_id: string | null;
+  difficulty: number;
+  position: number;
+  is_spare: boolean;
+  type: QuestionType;
+  prompt: string;
+  options: QuestionOption[] | null;
+  figure: FigureSpec | null;
+  draw_base: FigureSpec | null;
+  verification_status: "pending" | "verified" | "failed";
+  flagged: boolean;
+  flag_note: string | null;
+};
+
+export type QuestionSecretsRow = {
+  question_id: string;
+  answer_key: AnswerKey;
+  accepted_forms: string[];
+  solution: string;
+  hints: string[];
+  common_wrong: { answer: string; misconception: string }[];
+  figure_represents: string | null;
+  option_represents: Record<string, string> | null;
+  verifier_notes: string | null;
+};
+
+export type Verdict = "correct" | "partial" | "incorrect" | "unclear";
+
+export type QuestionProgress = {
+  tries: number;
+  hint_level: number;
+  outcome: "correct" | "skipped" | "flagged" | null;
+  first_try_correct: boolean;
+};
+
+export type SessionSummary = { nailed: string[]; review: string[]; next: string; text: string };
+
+export type SessionRow = {
+  id: string;
+  student_id: string;
+  set_id: string;
+  state: "active" | "finished" | "abandoned";
+  current_question_id: string | null;
+  queue: string[];
+  done: string[];
+  progress: Record<string, QuestionProgress>;
+  summary: SessionSummary | null;
+  started_at: string;
+  finished_at: string | null;
+};
+
+export type MasteryRow = { student_id: string; skill_id: string; score: number; attempts: number; last_practiced_at: string | null };
+
+/** What a student is allowed to receive about a question. Nothing else may be added here. */
+export type StudentQuestion = {
+  id: string;
+  type: QuestionType;
+  prompt: string;
+  difficulty: number;
+  options: QuestionOption[] | null;
+  figure: FigureSpec | null;
+  draw_base: FigureSpec | null;
+};

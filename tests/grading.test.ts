@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import { gradeDeterministic, type AnswerKey } from "@/lib/grading/compare";
+import { normalizeMath, parseNumber } from "@/lib/grading/normalize";
+import { expressionsEquivalent, mathEquivalent, relationsEquivalent } from "@/lib/grading/relations";
+import type { NumberLineSpec } from "@/lib/figures/spec";
+
+describe("normalizeMath", () => {
+  it("handles unicode and LaTeX", () => {
+    expect(normalizeMath("$n \\le 3$")).toBe("n <= 3");
+    expect(normalizeMath("x ≥ −2")).toBe("x >= -2");
+    expect(normalizeMath("\\frac{3}{4}x")).toBe("((3)/(4))x");
+    expect(normalizeMath("x =< 5")).toBe("x <= 5");
+  });
+  it("reads numbers the way students type them", () => {
+    expect(parseNumber("$12.50")).toBe(12.5);
+    expect(parseNumber("3/4")).toBe(0.75);
+    expect(parseNumber("15 tickets")).toBe(15);
+    expect(parseNumber("x = -2")).toBe(-2);
+    expect(parseNumber("1,250")).toBe(1250);
+    expect(parseNumber("1 1/2")).toBe(1.5);
+    expect(parseNumber("x < 3")).toBeNull();
+    expect(parseNumber("three")).toBeNull();
+  });
+});
+
+describe("relation equivalence", () => {
+  it("accepts equivalent forms", () => {
+    expect(relationsEquivalent("n <= 3", "3 >= n")).toBe(true);
+    expect(relationsEquivalent("x <= 3", "n ≤ 3")).toBe(true); // lone variable may be renamed
+    expect(relationsEquivalent("x > -2", "-2 < x")).toBe(true);
+    expect(relationsEquivalent("2x + 1 <= 7", "x <= 3")).toBe(true);
+    expect(relationsEquivalent("-2x < 6", "x > -3")).toBe(true);
+    expect(relationsEquivalent("x < 1/7", "7x < 1")).toBe(true);
+  });
+  it("distinguishes strict from inclusive", () => {
+    expect(relationsEquivalent("x <= 3", "x < 3")).toBe(false);
+    expect(relationsEquivalent("x >= -2.5", "x > -2.5")).toBe(false);
+  });
+  it("catches a flipped or shifted inequality", () => {
+    expect(relationsEquivalent("x > -3", "x < -3")).toBe(false);
+    expect(relationsEquivalent("x <= 3", "x <= 4")).toBe(false);
+    expect(relationsEquivalent("x <= 3", "x <= 3.01")).toBe(false);
+  });
+  it("handles compound inequalities", () => {
+    expect(relationsEquivalent("-2 < x <= 5", "x > -2 and x <= 5")).toBe(true);
+    expect(relationsEquivalent("-2 < x <= 5", "5 >= x > -2")).toBe(true);
+    expect(relationsEquivalent("x < -1 or x > 4", "x > 4 or x < -1")).toBe(true);
+    expect(relationsEquivalent("x < -1 or x > 4", "-1 < x < 4")).toBe(false);
+    expect(relationsEquivalent("-2 < x <= 5", "-2 <= x <= 5")).toBe(false);
+  });
+  it("handles absolute value", () => {
+    expect(relationsEquivalent("|x - 2| < 3", "-1 < x < 5")).toBe(true);
+    expect(relationsEquivalent("|x| >= 4", "x <= -4 or x >= 4")).toBe(true);
+    expect(relationsEquivalent("|x - 2| < 3", "-1 <= x < 5")).toBe(false);
+  });
+  it("handles two-variable inequalities", () => {
+    expect(relationsEquivalent("y > 2x + 1", "y - 2x > 1")).toBe(true);
+    expect(relationsEquivalent("y > 2x + 1", "y >= 2x + 1")).toBe(false);
+    expect(relationsEquivalent("y > 2x + 1", "y < 2x + 1")).toBe(false);
+    expect(relationsEquivalent("x < 2", "x <= 2")).toBe(false);
+  });
+  it("handles equations", () => {
+    expect(relationsEquivalent("x = 5", "5 = x")).toBe(true);
+    expect(relationsEquivalent("y = 2x + 1", "y - 2x = 1")).toBe(true);
+    expect(relationsEquivalent("x = 5", "x = 6")).toBe(false);
+    expect(relationsEquivalent("x = 5", "x <= 5")).toBe(false);
+  });
+  it("returns null when it cannot parse", () => {
+    expect(relationsEquivalent("x <= 3", "x is at most three")).toBeNull();
+  });
+});
+
+describe("expression equivalence", () => {
+  it("compares by value", () => {
+    expect(expressionsEquivalent("3x + 6", "3(x + 2)")).toBe(true);
+    expect(expressionsEquivalent("3x + 6", "3x + 5")).toBe(false);
+    expect(expressionsEquivalent("1/2", "0.5")).toBe(true);
+    expect(mathEquivalent("x = 5", "5")).toBe(true);
+    expect(mathEquivalent("x = 5", "6")).toBe(false);
+  });
+});
+
+describe("gradeDeterministic", () => {
+  it("grades multiple choice", () => {
+    const key: AnswerKey = { kind: "choice", option_id: "B" };
+    expect(gradeDeterministic(key, [], { choice_id: "B" }).verdict).toBe("correct");
+    expect(gradeDeterministic(key, [], { choice_id: "C" }).verdict).toBe("incorrect");
+  });
+  it("grades numbers with tolerance and accepted forms", () => {
+    const key: AnswerKey = { kind: "numeric", value: 12.5, tolerance: null };
+    expect(gradeDeterministic(key, [], { text: "$12.50" }).verdict).toBe("correct");
+    expect(gradeDeterministic(key, [], { text: "25/2" }).verdict).toBe("correct");
+    expect(gradeDeterministic(key, [], { text: "12" }).verdict).toBe("incorrect");
+    expect(gradeDeterministic({ kind: "numeric", value: 7, tolerance: 0.5 }, [], { text: "7.4" }).verdict).toBe("correct");
+    expect(gradeDeterministic(key, [], { text: "about twelve" }).verdict).toBe("needs_model");
+  });
+  it("grades expressions by equivalence, not by string", () => {
+    const key: AnswerKey = { kind: "expression", expr: "n <= 3" };
+    expect(gradeDeterministic(key, [], { text: "3 ≥ n" }).verdict).toBe("correct");
+    expect(gradeDeterministic(key, [], { text: "n < 3" }).verdict).toBe("incorrect");
+    expect(gradeDeterministic(key, [], { text: "n is at most 3" }).verdict).toBe("needs_model");
+  });
+  it("grades a drawn number line exactly, with useful partial feedback", () => {
+    const base = { kind: "number_line" as const, min: -5, max: 5, tick_step: 1, points: [], segments: [] };
+    const figure: NumberLineSpec = { ...base, rays: [{ from: 3, from_style: "closed", direction: "left" }] };
+    const key: AnswerKey = { kind: "graph", figure };
+    expect(gradeDeterministic(key, [], { graph: figure }).verdict).toBe("correct");
+    const openDot = gradeDeterministic(key, [], { graph: { ...base, rays: [{ from: 3, from_style: "open", direction: "left" }] } });
+    expect(openDot.verdict).toBe("partial");
+    expect(openDot.detail).toContain("open/closed dot wrong");
+    const wrongWay = gradeDeterministic(key, [], { graph: { ...base, rays: [{ from: 3, from_style: "closed", direction: "right" }] } });
+    expect(wrongWay.detail).toContain("shading direction wrong");
+    expect(gradeDeterministic(key, [], { graph: { ...base, rays: [{ from: 2, from_style: "closed", direction: "left" }] } }).verdict).toBe("incorrect");
+  });
+  it("grades tables cell by cell", () => {
+    const key: AnswerKey = { kind: "table", cells: [["", "4"], ["", "7"]] };
+    expect(gradeDeterministic(key, [], { table: [["1", "4"], ["2", "7.0"]] }).verdict).toBe("correct");
+    expect(gradeDeterministic(key, [], { table: [["1", "4"], ["2", "8"]] }).verdict).toBe("partial");
+    expect(gradeDeterministic(key, [], { table: [["1", "5"], ["2", ""]] }).verdict).toBe("incorrect");
+  });
+  it("never puts the key into the detail string", () => {
+    const key: AnswerKey = { kind: "numeric", value: 4217, tolerance: null };
+    expect(gradeDeterministic(key, [], { text: "9" }).detail).not.toContain("4217");
+  });
+});

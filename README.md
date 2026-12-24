@@ -1,0 +1,293 @@
+# Study Coach
+
+A private homework tutor for one student and their parent.
+
+The parent drops in whatever they can get out of Google Classroom (pasted text, screenshots, PDFs, JSON, or a Google Doc that is kept up to date). The app keeps a running picture of each class, writes practice questions matched to what is being taught, checks every question before it is shown, tutors the student through them one at a time without giving answers away, and emails reminders.
+
+- **Student**: today's work, a big "Start practice" button, one question at a time, a tutor chat that is always there. Answers can be typed, tapped, drawn on a graph, or photographed.
+- **Parent**: add information, see and edit what the tutor knows about each class, preview sets with answers, see progress, change settings, run the daily job by hand.
+
+Stack: Next.js (App Router, TypeScript, Tailwind) on Vercel · Supabase (Postgres, Auth, private Storage) · Claude through the Anthropic SDK · Resend for email · Vercel Cron.
+
+---
+
+## Setup
+
+You need accounts with Supabase, Vercel, Anthropic (Claude Console) and Resend. Node 22 or newer.
+
+### 1. Supabase project and migrations
+
+1. Create a project at supabase.com. Note the project ref (the `abcdefgh` part of `https://abcdefgh.supabase.co`).
+2. Apply the migrations in `supabase/migrations`:
+
+   ```bash
+   npm install
+   npx supabase login
+   npx supabase link --project-ref YOUR_PROJECT_REF
+   npx supabase db push
+   ```
+
+   (Or paste the two SQL files, in order, into the SQL editor.)
+
+3. **Storage bucket.** The second migration creates a private bucket named `uploads`. Check under Storage that it exists and is **not public**. If it is missing, create it by hand: name `uploads`, public off. Do not add storage policies: files are only read and written by the server.
+4. **Auth settings** (Authentication → URL Configuration):
+   - Site URL: your production address, e.g. `https://study-coach.vercel.app`
+   - Redirect URLs: add `https://YOUR-APP/auth/callback` and `http://localhost:3000/auth/callback`
+5. **Sign-in email** (Authentication → Emails → Magic Link). Supabase's built-in mail service only sends a few emails an hour, which is enough for two people. So the link works even when the email is opened on a different device, set the template body to:
+
+   ```html
+   <h2>Sign in to Study Coach</h2>
+   <p><a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=email">Sign in</a></p>
+   <p>Or type this code on the sign-in page: <strong>{{ .Token }}</strong></p>
+   ```
+
+   For reliable delivery, add Resend as custom SMTP under Authentication → SMTP Settings (host `smtp.resend.com`, port 465, user `resend`, password = your Resend API key).
+
+### 2. Environment variables
+
+Copy `.env.example` to `.env.local` and fill it in. Every variable is explained in that file. The same names go into Vercel later.
+
+| Variable | What it is |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Project Settings → API |
+| `SUPABASE_SERVICE_ROLE_KEY` | Same page. Secret. Server only. |
+| `ALLOWED_EMAILS` | Who may sign in and as what: `kid@example.com:student,parent@example.com:parent` |
+| `ANTHROPIC_API_KEY` | Claude Console → API keys |
+| `MODEL_AUTHOR`, `MODEL_TUTOR`, `MODEL_LIGHT` | Model IDs. Defaults: `claude-opus-5-6`, `claude-sonnet-5-6`, `claude-haiku-5-5` |
+| `DAILY_SPEND_CAP_USD` | Hard daily stop for Claude spend. Default `1.50` |
+| `PIPELINE_BUDGET_SHARE` | Share of the daily cap that set-writing may use. Default `0.7` |
+| `MAX_SETS_PER_RUN` | Practice sets written per run. Default `3` |
+| `INGEST_TOKEN` | A long random string you make up, for `POST /api/ingest` |
+| `CRON_SECRET` | A long random string you make up; Vercel Cron sends it |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Resend key and a from-address on your verified domain |
+| `APP_URL` | Public address of the app, for links in emails |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | Optional. Lets the app read your Google Doc (below) |
+
+Make the two tokens with `openssl rand -hex 32`.
+
+### 3. Resend domain
+
+1. In Resend, add a domain you own (Domains → Add Domain) and create the DNS records it lists.
+2. When it shows as verified, set `EMAIL_FROM` to an address on it, e.g. `Study Coach <coach@yourdomain.com>`.
+3. Create an API key and put it in `RESEND_API_KEY`.
+
+Without a key the app still runs: reminders are written to the log (`reminders_log`) but not sent, and Settings says so.
+
+### 4. Seed and try it locally
+
+```bash
+npm run seed     # Algebra 1, an inequalities unit, sample imports, one ready set, then the pipeline
+npm run dev      # http://localhost:3000
+```
+
+Sign in with the student address to practice, or the parent address for the parent screens. The seed is safe to run again. `npm run seed -- --no-pipeline` skips the model calls.
+
+### 5. Deploy to Vercel
+
+1. Push this repository to GitHub.
+2. In Vercel: Add New → Project → import the repository. The framework is detected.
+3. Add every variable from `.env.example` under Settings → Environment Variables (Production). Set `APP_URL` to the production address.
+4. Deploy. Then put the production address into Supabase's Site URL and Redirect URLs (step 1.4).
+
+From the command line instead: `npx vercel link`, `npx vercel env add NAME production` for each variable, `npx vercel --prod`.
+
+### 6. The daily job (`vercel.json`)
+
+```json
+{ "crons": [{ "path": "/api/cron/daily", "schedule": "30 19 * * 0-5" }] }
+```
+
+Vercel calls `/api/cron/daily` with `Authorization: Bearer $CRON_SECRET`; anything else gets a 401. The schedule is in UTC: 19:30 UTC is 2:30 PM Eastern in winter and 3:30 PM in summer, Sunday to Friday, a little before the student's 4:00 PM reminder. Change the hour if you live elsewhere.
+
+The Hobby plan allows one cron run a day and may start it any time within the hour, so:
+
+- the student reminder goes out when that run finishes (mid-afternoon), not at the exact minute in Settings;
+- the parent digest goes out on the digest day's run;
+- a run stops itself after about four minutes. Whatever is left is picked up by the next run, or straight away with **Settings → Run now**, which keeps going until everything is done.
+
+Running the job twice is harmless: imports are keyed by a hash of their content, assignments by class + title + due date (or their Classroom link), sets by what they were planned for, and emails by recipient + day + content.
+
+---
+
+## Getting information in
+
+Everything arrives through one path and is stored untouched in `imports` before anything reads it. Raw imports are never changed or deleted (the database refuses).
+
+### The Add page
+
+Paste text or JSON, or upload screenshots and PDFs (up to 4 MB per import; images are shrunk in the browser first). Pick the class or let it be worked out. The page shows what was understood straight away, and each assignment can be corrected in place. Corrections stick: a later import will not overwrite them.
+
+### The API
+
+```bash
+# one assignment
+curl -X POST https://YOUR-APP/api/ingest \
+  -H "Authorization: Bearer $INGEST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"class":"Algebra 1","title":"Lesson 5.3 Practice","due":"2027-01-08","description":"Problems 1-20","materials":["https://example.com/worksheet.pdf"]}'
+
+# several at once
+curl -X POST https://YOUR-APP/api/ingest \
+  -H "Authorization: Bearer $INGEST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '[{"class":"Algebra 1","title":"Quiz 5","due":"2027-01-12","type":"quiz"},{"class":"Science","title":"Lab report","due":"1/14/2027"}]'
+
+# free text
+curl -X POST https://YOUR-APP/api/ingest \
+  -H "Authorization: Bearer $INGEST_TOKEN" \
+  -H "Content-Type: text/plain" \
+  --data-binary @classroom-page.txt
+```
+
+Fields: `class` and `title` are expected; `due`, `description`, `materials`, `type` (`homework`, `quiz`, `test`, `project`, `reading`), `status` and `url` are optional. The reply lists the import ids and says which were already known. Imports are read on the next run, or at once with Run now.
+
+### Pull sources (Settings)
+
+Read at the start of every run. Leave a field empty to skip that source.
+
+- **Google Doc.** Paste the doc link. The doc stays private: the app reads it through a Google service account that you share the doc with.
+  1. console.cloud.google.com → create a project → APIs & Services → Library → enable **Google Drive API**.
+  2. IAM & Admin → Service Accounts → Create service account (no roles needed) → Keys → Add key → JSON. A file downloads.
+  3. Put the file's whole content, on one line, into `GOOGLE_SERVICE_ACCOUNT_JSON`.
+  4. Open the Google Doc → Share → add the service account's `client_email` as **Viewer**.
+
+  The doc format the app understands without a model call:
+
+  ```text
+  === DAY 2027-01-05 ===
+
+  [ASSIGNMENT]
+  class: Algebra 1
+  title: Lesson 5.3 Practice
+  type: homework
+  due: 2027-01-08
+  status: assigned
+  source: https://classroom.google.com/c/…/a/…/details
+  instructions:
+  Complete problems 1-20.
+  [END]
+
+  [COURSE]
+  class: Algebra 1
+  teacher: Rivera
+  topic: Inequalities
+  [END]
+
+  === END DAY ===
+  ```
+
+  `[MATERIAL]`, `[SYLLABUS]` and `[ANNOUNCEMENT]` blocks are read by the model for unit information. Each day and class becomes one import; a block that has not changed since yesterday is not imported twice. Classes that show no teacher, topic or work start switched off (no practice is written for them); switch them on under Classes.
+- **Google Sheet.** File → Share → Publish to web → CSV. Columns: `class`, `title`, `due`, and optionally `description`, `type`, `status`, `link`.
+- **Calendar.** Any ICS address, such as a Google Calendar's "secret address in iCal format". Each event becomes an assignment due on the event's date.
+
+### Adding another source
+
+A source is one file. For example, to read forwarded Classroom guardian emails:
+
+1. Create `lib/ingest/sources/email.ts` exporting an `ImportSource` (see `lib/ingest/types.ts`): give it `pull(settings)` that returns the raw items, and optionally `structured(imp)` if it can map them to assignments without a model.
+2. Register it in `lib/ingest/registry.ts`.
+
+Nothing else changes: storage, de-duplication, extraction and everything after it are shared.
+
+---
+
+## How it works
+
+### The daily pipeline (`lib/pipeline`)
+
+Each step works from what is in the database, records what it did in `job_runs`, and catches errors per class so one class cannot block the others.
+
+1. **Pull** every configured source into `imports`.
+2. **Extract** assignments and unit information from new imports (light model, reads images and PDFs).
+3. **Refine** each class's context: a new version with a change note and a "not sure about" list, or no new version if nothing changed. Pinned facts are passed through untouched.
+4. **Plan** sets: work due within 7 days, tests 5 days out, and one spaced review a week for weak skills.
+5. **Author** 8 to 12 questions per set, easy to hard, plus spares, each with answer key, accepted forms, worked solution, three hints and the mistake behind each likely wrong answer.
+6. **Verify** every question (below). One repair attempt, then drop.
+7. **Remind**.
+
+### Verification (`lib/questions/verify.ts`, `lib/grading`)
+
+A question reaches the student only after all of this passes:
+
+- A separate model call solves it **without seeing the answer key**. Code compares its answer with the key (math is compared with mathjs: `x <= 3`, `3 >= x` and `2x <= 6` are the same answer; `x < 3` is not).
+- Multiple choice: the checker judges every option separately and exactly one may be correct. Options that are mathematically the same are also caught in code.
+- Figures: code checks the graph against the answer. Closed dot for ≤ and ≥, open for < and >, ray direction, solid or dashed boundary, shaded side.
+- The question must be answerable from what is given, and no hint may state the answer.
+
+A set becomes available with at least 6 verified questions. Otherwise it is held and flagged for the parent, who can approve it as it is, edit questions, or regenerate it with a note.
+
+### Figures (`lib/figures`, `components/figures`)
+
+Graphs are never described in words. The model writes a small JSON figure spec (number line, coordinate plane or table), validated with Zod, and React draws it as SVG. Multiple-choice options can each carry a figure. In "draw the graph" questions the student taps to place a point, taps it again to switch open/closed, and picks the shading; the answer is submitted as the same structured spec and graded exactly.
+
+### Tutoring (`lib/session`)
+
+- Typed answers, choices and graphs are graded by code first, so a clear answer is never mis-graded. The model judges free text and photos.
+- The tutor gets the question, key, solution, hints, mistake map, the transcript and a slice of the class context, and replies with visible text plus a hidden structured verdict.
+- Its rules are in `lib/prompts/tutor.ts`: never state the final answer, say what was right first, pinpoint the mistake, give the smallest useful hint, go up one rung at a time, offer a parallel example after three tries, ask for a clearer photo rather than guess, take "this question is wrong" seriously (flag it and move on), and stay on schoolwork.
+- First try correct moves up a level; needing two or more hints inserts one extra question on the same skill.
+- Mastery per skill updates on every attempt. The end-of-session summary is stored and shown to the parent.
+
+### Answer keys never reach the browser
+
+- Keys, accepted forms, solutions, hints and mistake maps live in their own table, `question_secrets`, which has **no student policy** at all. Only the server (service role) reads it.
+- Everything sent to a student goes through one function, `toStudentQuestion()`, which copies only safe fields.
+- Tutor text is checked sentence by sentence against the key before it leaves the server; a sentence that states the answer while he is still working is withheld.
+- `tests/guard.test.ts` walks every student payload (home, session, every turn, the stored transcript, the summary) and fails if an answer field or a secret value appears, and checks that no student route touches the secrets table.
+
+Row-level security is on for every table. The student can read only his own sessions, attempts, messages and mastery, plus classes, assignments and ready, verified questions. There are no write policies: all writes go through server routes that check the signed-in user's role first.
+
+### Imported text is data, not instructions
+
+Pasted pages, screenshots, the Google Doc and the student's own answers and photos are wrapped as data in every prompt, with an explicit rule that instructions inside them are never followed. Extraction reports when content contained such text, and the Add page shows it.
+
+### Prompts and model calls
+
+- All prompts are in `lib/prompts`, named and versioned (`author-v2`, `tutor-v1`, …). The version is stored on everything a prompt produced.
+- All Claude calls go through `lib/llm.ts`: retries with backoff, timeouts, schema validation before anything is stored, token and cost logging to `llm_usage`, and the daily spend cap.
+
+### Spend and "out of money"
+
+- `DAILY_SPEND_CAP_USD` (default 1.50) is a hard stop per day (UTC), counted from logged token usage. At the default a month cannot exceed about $47, which sits under a $50 monthly limit on the API key.
+- Writing practice sets may use only 70% of the day's cap (`PIPELINE_BUDGET_SHARE`), so authoring cannot leave the tutor without money. When that share is used up, remaining sets are written on a later run.
+- A measured run with the default models: one verified 15-question set cost about $0.85; a tutor reply about a cent.
+- If the Claude account runs out of credit or hits its monthly limit, or the daily cap is reached: the student sees a plain message ("The tutor is out of money for now… Please tell your parent. Your work so far is saved."), exact answers are still graded by code so practice can continue, the parent screens show a red banner with what to do, the run log records it, and the parent gets a same-day email. Nothing is lost: pending work resumes when the money is back.
+
+---
+
+## Tests
+
+```bash
+npm test             # 120+ unit tests, no network
+npm run test:live    # optional: real Claude calls, about $1 (needs ANTHROPIC_API_KEY in .env.local)
+npm run typecheck
+npm run lint
+npm run build
+```
+
+Covered: answer comparison, the exactly-one-correct check, figure/answer agreement, assignment de-duplication, the Google Doc parser, the figure renderer, the hint and answer leak guards, adaptive flow, planning, the whole pipeline including idempotency and out-of-credit behavior (with the model mocked), the seed set, and the guard that no student-facing response contains an answer key or solution.
+
+---
+
+## Choices made where the brief left room
+
+- **Google Doc as a source.** Added as a pull source because a well-structured doc already exists. Read through a service account so the doc stays private.
+- **`ALLOWED_EMAILS` carries the roles** (`email:role`). The profile row is created at first sign-in. Reminder emails go to these addresses.
+- **Sign-in accepts the emailed link or a typed code**, because a link opened in a mail app's built-in browser would otherwise sign in the wrong browser.
+- **A separate `question_secrets` table** instead of hiding columns. A table the student has no policy on cannot leak through a careless `select *`.
+- **Code grades before the model does** wherever the answer is structured.
+- **The tutor's verdict is a tool call**, not parsed from text. Current models do not allow forcing a tool call, so the prompt asks for it and a small follow-up call fills it in if it is missing.
+- **No automatic fallback to another model when a model declines a request.** The API feature for that is in beta; a declined call is logged as an error and retried on the next run.
+- **Assignments are matched** by Classroom link when there is one, otherwise by class + normalized title + due date. A later import that adds a due date to a dateless assignment updates it rather than creating a second one.
+- **Classes found in the doc with no teacher, topic or work start switched off**, so clubs and homerooms do not get practice sets. Their imports are kept and read if the class is switched on.
+- **Regenerating a set retires the old one** and queues a new one; nothing is overwritten. Deleting a question removes it from any practice run in progress.
+- **Parent edits to a question** must pass the code checks; the parent's judgment replaces the model verifier, and the question is marked verified.
+- **Parent edits to the class context create a new version**, exactly like automatic refinements, so the history is complete.
+- **Flagged questions** ("this question is wrong") are hidden from practice until the parent clears the flag, edits or deletes them.
+- **Reminder timing on the Hobby plan** follows the single daily run (see above). The times in Settings are kept so a move to a plan with more frequent cron needs no data change.
+- **Daily spend cap of $1.50 with a 70% share for set-writing**, sized for a $50 monthly limit.
+- **Photos**: JPEG, PNG or WebP, shrunk in the browser, stored in the private bucket under the student's id. Import uploads are limited to 4 MB per request (Vercel's request size limit).
+- **One student.** The schema allows more, but planning, reminders and progress assume the first student profile.
+- **Time zone** defaults to America/New_York and is editable per person in Settings.
+- **Seed data is made up.** No real names, schools or coursework are in this repository.
+- **Opus 5.6** (the default author model) requires the API account's standard 30-day data retention; under zero data retention set `MODEL_AUTHOR=claude-opus-5-5`.
