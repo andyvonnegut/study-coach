@@ -1,6 +1,7 @@
 "use server";
 
-import { headers } from "next/headers";
+import { createHash, randomBytes } from "node:crypto";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { ensureProfile } from "@/lib/auth";
@@ -11,18 +12,39 @@ export type LoginState = { step: "email" | "code"; email: string; message: strin
 
 const safeNext = (next: string) => (next.startsWith("/") && !next.startsWith("//") ? next : "/");
 
-/** Start Google sign-in. Who gets in is still decided by ALLOWED_EMAILS, in /auth/callback. */
+/**
+ * Start Google sign-in. The app talks to Google itself (the client secret stays
+ * in this app's environment) and hands the resulting ID token to Supabase in
+ * /auth/google/callback, where ALLOWED_EMAILS decides who gets in.
+ */
 export async function signInWithGoogle(form: FormData) {
   const next = safeNext(String(form.get("next") ?? "/"));
+  const clientId = env.googleClientId();
+  if (!clientId || !env.googleClientSecret()) redirect("/login?error=google");
   const h = await headers();
   const origin = h.get("origin") ?? env.appUrl();
-  const supabase = await userClient();
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: "google",
-    options: { redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}`, queryParams: { prompt: "select_account" } },
+  const state = randomBytes(24).toString("hex");
+  const nonce = randomBytes(24).toString("hex");
+  const jar = await cookies();
+  jar.set("g_oauth", JSON.stringify({ state, nonce, next }), {
+    httpOnly: true,
+    secure: origin.startsWith("https://"),
+    sameSite: "lax",
+    path: "/auth/google",
+    maxAge: 600,
   });
-  if (error || !data.url) redirect("/login?error=google");
-  redirect(data.url);
+  const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  url.search = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: `${origin}/auth/google/callback`,
+    response_type: "code",
+    scope: "openid email",
+    state,
+    // Supabase compares the token's nonce with the SHA-256 of the one we give it.
+    nonce: createHash("sha256").update(nonce).digest("hex"),
+    prompt: "select_account",
+  }).toString();
+  redirect(url.toString());
 }
 
 export async function sendLink(_prev: LoginState, form: FormData): Promise<LoginState> {
