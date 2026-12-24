@@ -25,6 +25,10 @@ export type ClassRow = {
   subject: string | null;
   active: boolean;
   pinned_facts: string[];
+  /** Google Classroom course id: stays the same when the school renames the class. */
+  external_id?: string | null;
+  /** Other names this class has appeared under. */
+  aliases?: string[];
 };
 
 export type ImportSourceId = "paste" | "json" | "screenshot" | "sheet" | "ics" | "email" | "gdoc" | "seed";
@@ -63,6 +67,42 @@ export type AssignmentRow = {
   parent_edited: boolean;
   created_at: string;
   updated_at: string;
+  posted_date?: string | null;
+  /** Exact wording from Classroom, for example "Turned in late". */
+  classroom_status?: string | null;
+  points?: string | null;
+  grade?: string | null;
+  note?: string | null;
+  fingerprint?: string | null;
+  first_seen?: string;
+  last_seen?: string;
+  /** Set when the student ticks "I did this". */
+  student_done_at?: string | null;
+  parent_mark?: "done" | "not_needed" | null;
+  parent_mark_at?: string | null;
+};
+
+export type HomeworkChangeRow = {
+  id: string;
+  assignment_id: string;
+  class_id: string;
+  day: string;
+  kind: "new" | "status" | "due" | "details" | "marked";
+  from_value: string | null;
+  to_value: string | null;
+  created_at: string;
+};
+
+export type ClassDayRow = {
+  id: string;
+  class_id: string;
+  day: string;
+  verdict: "unchanged" | "minor" | "new_work" | "context_changed";
+  context_changed: boolean;
+  new_count: number;
+  updated_count: number;
+  unchanged_count: number;
+  summary: string;
 };
 
 export type ContextDoc = {

@@ -1,0 +1,75 @@
+import Link from "next/link";
+import { Badge, Card, Empty, H2 } from "@/components/ui";
+import { requirePage } from "@/lib/auth";
+import { daysBetween, localDate, prettyDate } from "@/lib/dates";
+import { groupHomework, homeworkState } from "@/lib/homework";
+import { db, must } from "@/lib/supabase/admin";
+import type { AssignmentRow, ClassRow } from "@/lib/types";
+import { tickHomework } from "./actions";
+
+export default async function StudentHomework() {
+  const profile = await requirePage("student");
+  const today = localDate(profile.timezone);
+  const classes = must(await db().from("classes").select("*"), "classes") as ClassRow[];
+  const className = (id: string) => classes.find((c) => c.id === id)?.name ?? "";
+  const all = must(await db().from("assignments").select("*"), "assignments") as AssignmentRow[];
+  const { todo, missing, closed } = groupHomework(all, today);
+  const due = (a: AssignmentRow) => {
+    if (!a.due_date) return "no due date";
+    const n = daysBetween(today, a.due_date);
+    return n === 0 ? "due today" : n === 1 ? "due tomorrow" : n < 0 ? `was due ${prettyDate(a.due_date)}` : `due ${prettyDate(a.due_date)}`;
+  };
+
+  const Row = ({ a }: { a: AssignmentRow }) => {
+    const ticked = homeworkState(a, today) === "says_done";
+    return (
+      <li className="flex items-start justify-between gap-3 py-3">
+        <div className="min-w-0">
+          <p className="font-medium">{a.source_url ? <a href={a.source_url} target="_blank" rel="noreferrer" className="underline decoration-stone-300">{a.title}</a> : a.title}</p>
+          <p className="text-sm text-stone-500">{className(a.class_id)} · {due(a)}</p>
+          {ticked && <p className="mt-0.5 text-sm text-indigo-700">You said it&apos;s done. It shows as done once Classroom has it turned in.</p>}
+        </div>
+        <form action={tickHomework} className="shrink-0">
+          <input type="hidden" name="id" value={a.id} />
+          <input type="hidden" name="done" value={ticked ? "0" : "1"} />
+          <button className={`rounded-lg border px-3 py-2 text-sm font-medium ${ticked ? "border-stone-300 text-stone-600" : "border-indigo-600 text-indigo-700"}`}>{ticked ? "Undo" : "I did this"}</button>
+        </form>
+      </li>
+    );
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-baseline justify-between">
+        <h1 className="text-2xl font-bold tracking-tight">Homework</h1>
+        <Link href="/" className="text-sm text-indigo-700 underline">Back to practice</Link>
+      </div>
+      <Card>
+        <H2>To do <Badge>{todo.length}</Badge></H2>
+        {todo.length === 0 ? <Empty>Nothing to do right now.</Empty> : <ul className="divide-y divide-stone-100">{todo.map((a) => <Row key={a.id} a={a} />)}</ul>}
+      </Card>
+      {missing.length > 0 && (
+        <Card>
+          <H2>Missing <Badge tone="red">{missing.length}</Badge></H2>
+          <p className="mb-1 text-sm text-stone-600">Classroom shows these as not handed in. Some old ones may not be needed any more: ask a parent or your teacher.</p>
+          <ul className="divide-y divide-stone-100">{missing.map((a) => <Row key={a.id} a={a} />)}</ul>
+        </Card>
+      )}
+      {closed.length > 0 && (
+        <Card>
+          <details>
+            <summary className="cursor-pointer font-semibold">Done ({closed.length})</summary>
+            <ul className="mt-2 divide-y divide-stone-100">
+              {closed.map((a) => (
+                <li key={a.id} className="flex items-start justify-between gap-3 py-2.5">
+                  <div><p>{a.title}</p><p className="text-sm text-stone-500">{className(a.class_id)}</p></div>
+                  <Badge tone={homeworkState(a, today) === "done" ? "green" : "gray"}>{homeworkState(a, today) === "done" ? a.classroom_status ?? "Done" : "Not needed"}</Badge>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </Card>
+      )}
+    </div>
+  );
+}

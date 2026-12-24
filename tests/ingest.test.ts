@@ -121,8 +121,8 @@ describe("Google Doc archive parser", () => {
     ]);
     const chess = imports.filter((i) => i.className === "Chess Club");
     expect(chess[0].hashOf).toBe(chess[1].hashOf);
-    expect(imports[0].meta).toEqual({ teacher: "Rivera", topic: "Inequalities", hasWork: true });
-    expect(chess[0].meta).toEqual({ teacher: null, topic: null, hasWork: false });
+    expect(imports[0].meta).toEqual({ teacher: "Rivera", topic: "Inequalities", hasWork: true, courseId: "AAAAAAAAAAAA" });
+    expect(chess[0].meta).toEqual({ teacher: null, topic: null, hasWork: false, courseId: null });
   });
 });
 

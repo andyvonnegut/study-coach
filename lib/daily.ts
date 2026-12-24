@@ -1,0 +1,156 @@
+import { createElement } from "react";
+import { DailyUpdate } from "@/emails/DailyUpdate";
+import { DEFAULT_PREFS } from "@/lib/auth";
+import { addDays, daysBetween, localDate, prettyDate } from "@/lib/dates";
+import { sendOnce, type SendResult } from "@/lib/email";
+import { env } from "@/lib/env";
+import { homeworkState, type HomeworkState } from "@/lib/homework";
+import { recommendedSets } from "@/lib/session/recommend";
+import { db, must } from "@/lib/supabase/admin";
+import type { AssignmentRow, ClassRow, HomeworkChangeRow, Profile, SessionRow } from "@/lib/types";
+
+export type DailyItem = { title: string; className: string; due: string | null; tag: string | null };
+export type DailyData = {
+  date: string;
+  prettyDate: string;
+  studentName: string;
+  due: DailyItem[];
+  missing: DailyItem[];
+  olderMissing: { className: string; count: number }[];
+  noDate: { className: string; count: number }[];
+  changes: { what: string; title: string; className: string }[];
+  moreChanges: number;
+  done: DailyItem[];
+  practice: {
+    today: { answered: number; solved: number };
+    week: { answered: number; solved: number; setsFinished: number; taught: number };
+    waiting: { title: string; url: string }[];
+  };
+  appUrl: string;
+};
+
+const RECENT_DAYS = 14;
+const MAX_CHANGES = 8;
+
+const byCount = (m: Map<string, number>) => [...m.entries()].map(([className, count]) => ({ className, count })).sort((a, b) => b.count - a.count);
+
+/** Everything the daily email says, built from the database. No model call. */
+export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<DailyData> {
+  const now = opts.now ?? new Date();
+  const students = must(await db().from("profiles").select("*").eq("role", "student").limit(1), "student") as Profile[];
+  const student = students[0] ?? null;
+  const tz = student?.timezone ?? "America/New_York";
+  const today = localDate(tz, now);
+  const appUrl = env.appUrl();
+  const classes = must(await db().from("classes").select("*"), "classes") as ClassRow[];
+  const className = (id: string) => classes.find((c) => c.id === id)?.name ?? "";
+  const all = must(await db().from("assignments").select("*"), "assignments") as AssignmentRow[];
+  const firstName = student?.display_name?.split(" ")[0] || "Student";
+
+  const state = new Map<string, HomeworkState>(all.map((a) => [a.id, homeworkState(a, today)]));
+  const item = (a: AssignmentRow, tag: string | null = null): DailyItem => ({
+    title: a.title,
+    className: className(a.class_id),
+    due: a.due_date ? (a.due_date === today ? "today" : a.due_date === addDays(today, 1) ? "tomorrow" : prettyDate(a.due_date)) : null,
+    tag: tag ?? (state.get(a.id) === "says_done" ? `${firstName} says done` : null),
+  });
+  const byDue = (a: AssignmentRow, b: AssignmentRow) => (a.due_date ?? "").localeCompare(b.due_date ?? "");
+
+  const due = all
+    .filter((a) => ["todo", "says_done"].includes(state.get(a.id)!) && a.due_date && a.due_date >= today && a.due_date <= addDays(today, 7))
+    .sort(byDue)
+    .map((a) => item(a));
+  const missingAll = all.filter((a) => state.get(a.id) === "missing");
+  const recent = (a: AssignmentRow) => !a.due_date || daysBetween(a.due_date, today) <= RECENT_DAYS;
+  const missing = missingAll.filter(recent).sort(byDue).reverse().map((a) => item(a));
+  const older = new Map<string, number>();
+  for (const a of missingAll.filter((a) => !recent(a))) older.set(className(a.class_id), (older.get(className(a.class_id)) ?? 0) + 1);
+  const noDate = new Map<string, number>();
+  for (const a of all.filter((a) => !a.due_date && ["todo", "says_done"].includes(state.get(a.id)!))) noDate.set(className(a.class_id), (noDate.get(className(a.class_id)) ?? 0) + 1);
+
+  // What changed since this time yesterday.
+  const since = new Date(now.getTime() - 24 * 3600_000).toISOString();
+  const log = must(await db().from("homework_changes").select("*").gte("created_at", since).order("created_at"), "changes") as HomeworkChangeRow[];
+  const find = (id: string) => all.find((a) => a.id === id);
+  const isDone = (v: string | null) => /turned in|submitted|graded|done/i.test(v ?? "") && !/undone|not/i.test(v ?? "");
+  const done: DailyItem[] = [];
+  const changes: DailyData["changes"] = [];
+  for (const c of log) {
+    const a = find(c.assignment_id);
+    if (!a) continue;
+    if ((c.kind === "status" || c.kind === "marked") && isDone(c.to_value)) {
+      const by = c.kind === "status" ? `Classroom: ${c.to_value}` : c.to_value === "student_done" ? `${firstName} ticked it` : "Marked done by a parent";
+      if (!done.some((d) => d.title === a.title && d.className === className(a.class_id))) done.push(item(a, by));
+      continue;
+    }
+    if (c.kind === "new") changes.push({ what: a.due_date ? `New, due ${prettyDate(a.due_date)}` : `New (${c.to_value ?? "assigned"})`, title: a.title, className: className(a.class_id) });
+    else if (c.kind === "status") changes.push({ what: `Now ${c.to_value}`, title: a.title, className: className(a.class_id) });
+    else if (c.kind === "due") changes.push({ what: c.to_value ? `Due date now ${prettyDate(c.to_value)}` : "Due date removed", title: a.title, className: className(a.class_id) });
+    else if (c.kind === "marked" && c.to_value === "not_needed") changes.push({ what: "Marked not needed", title: a.title, className: className(a.class_id) });
+  }
+
+  // Practice.
+  const practice: DailyData["practice"] = { today: { answered: 0, solved: 0 }, week: { answered: 0, solved: 0, setsFinished: 0, taught: 0 }, waiting: [] };
+  if (student) {
+    const weekAgo = new Date(now.getTime() - 7 * 86_400_000).toISOString();
+    const attempts = must(await db().from("attempts").select("question_id, verdict, created_at").eq("student_id", student.id).gte("created_at", weekAgo), "attempts") as { question_id: string; verdict: string; created_at: string }[];
+    const todays = attempts.filter((a) => localDate(tz, new Date(a.created_at)) === today);
+    const solved = (rows: typeof attempts) => new Set(rows.filter((a) => a.verdict === "correct").map((a) => a.question_id)).size;
+    practice.today = { answered: todays.length, solved: solved(todays) };
+    const sessions = must(await db().from("sessions").select("*").eq("student_id", student.id).eq("state", "finished").gte("finished_at", weekAgo), "sessions") as SessionRow[];
+    const work = must(await db().from("question_work").select("taught, created_at").eq("student_id", student.id).gte("created_at", weekAgo), "work") as { taught: boolean }[];
+    practice.week = { answered: attempts.length, solved: solved(attempts), setsFinished: sessions.length, taught: work.filter((w) => w.taught).length };
+    practice.waiting = (await recommendedSets(student.id)).slice(0, 3).map(({ set }) => ({ title: set.title, url: `${appUrl}/practice/start?set=${set.id}` }));
+  }
+
+  return {
+    date: today,
+    prettyDate: prettyDate(today),
+    studentName: firstName,
+    due,
+    missing,
+    olderMissing: byCount(older),
+    noDate: byCount(noDate),
+    changes: changes.slice(0, MAX_CHANGES),
+    moreChanges: Math.max(0, changes.length - MAX_CHANGES),
+    done,
+    practice,
+    appUrl,
+  };
+}
+
+export function dailySubject(d: DailyData): string {
+  const parts = [d.due.length ? `${d.due.length} due this week` : "nothing due this week", d.missing.length + d.olderMissing.reduce((n, o) => n + o.count, 0) ? `${d.missing.length + d.olderMissing.reduce((n, o) => n + o.count, 0)} missing` : ""].filter(Boolean);
+  return `${d.studentName}'s homework, ${d.prettyDate}: ${parts.join(", ")}`;
+}
+
+/**
+ * Send today's update to everyone on the sign-in list who has not switched it
+ * off. Each person gets it at most once per day, however often this runs.
+ * `onlyTo` sends one extra copy to a single address (the "send me a copy" button).
+ */
+export async function sendDailyUpdate(opts: { onlyTo?: string; now?: Date } = {}): Promise<{ date: string; results: Record<SendResult, number>; errors: string[] }> {
+  const data = await buildDailyUpdate({ now: opts.now });
+  const profiles = must(await db().from("profiles").select("*"), "profiles") as Profile[];
+  const results: Record<SendResult, number> = { sent: 0, already_sent: 0, no_provider: 0, failed: 0 };
+  const errors: string[] = [];
+  for (const [email, role] of env.allowedEmails()) {
+    if (opts.onlyTo && opts.onlyTo !== email) continue;
+    const prefs = { ...DEFAULT_PREFS[role], ...(profiles.find((p) => p.email === email)?.reminder_prefs ?? {}) } as Profile["reminder_prefs"];
+    if (!opts.onlyTo && prefs.enabled === false) continue;
+    try {
+      const r = await sendOnce({
+        kind: "daily_update",
+        to: email,
+        subject: dailySubject(data),
+        identity: opts.onlyTo ? [data.date, "copy", String((opts.now ?? new Date()).getTime())] : [data.date],
+        body: createElement(DailyUpdate, data),
+      });
+      results[r]++;
+    } catch (e) {
+      results.failed++;
+      errors.push(e instanceof Error ? e.message : String(e));
+    }
+  }
+  return { date: data.date, results, errors };
+}

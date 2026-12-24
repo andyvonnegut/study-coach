@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Badge, Card, Empty, H2, Notice } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
 import { addDays, daysBetween, localDate, prettyDate } from "@/lib/dates";
+import { isOpen } from "@/lib/homework";
 import { getLlmStatus } from "@/lib/llm";
 import { friendlyLlmMessage } from "@/lib/llm-errors";
 import { recommendedSets } from "@/lib/session/recommend";
@@ -20,7 +21,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
   const classes = must(await db().from("classes").select("*").eq("active", true), "classes") as ClassRow[];
   const className = (id: string) => classes.find((c) => c.id === id)?.name ?? "";
   const assignments = (must(await db().from("assignments").select("*").gte("due_date", addDays(today, -14)).lte("due_date", addDays(today, 7)).order("due_date"), "assignments") as AssignmentRow[])
-    .filter((a) => classes.some((c) => c.id === a.class_id) && a.status !== "submitted" && a.status !== "graded");
+    .filter((a) => classes.some((c) => c.id === a.class_id) && isOpen(a, today));
   const upcoming = assignments.filter((a) => a.due_date! >= today);
   const overdue = assignments.filter((a) => a.due_date! < today || a.status === "missing").filter((a) => !upcoming.includes(a) || a.status === "missing");
   const sets = await recommendedSets(profile.id);
@@ -74,6 +75,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
 
       <Card>
         <H2>Due soon</H2>
+        <p className="-mt-1 mb-1 text-sm"><Link href="/homework" className="text-indigo-700 underline">See all homework and tick off what you&apos;ve done</Link></p>
         {upcoming.length === 0 ? <Empty>Nothing due in the next week.</Empty> : (
           <ul className="divide-y divide-stone-100">
             {upcoming.map((a) => (

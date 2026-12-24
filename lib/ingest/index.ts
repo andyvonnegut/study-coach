@@ -7,25 +7,71 @@ export async function listClasses(): Promise<ClassRow[]> {
   return must(await db().from("classes").select("*").order("name"), "classes") as ClassRow[];
 }
 
-/** Find a class by name (case-insensitive) or create it. */
-export async function ensureClass(
-  name: string,
-  defaults: { teacher?: string | null; subject?: string | null; active?: boolean } = {},
-): Promise<ClassRow> {
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+export type ClassDefaults = {
+  teacher?: string | null;
+  subject?: string | null;
+  active?: boolean;
+  /** Google Classroom course id, when the source knows it. */
+  externalId?: string | null;
+  /** Let a small model decide whether an unknown name is a known class under a new name. */
+  askModel?: boolean;
+};
+
+async function askModelForClass(name: string, teacher: string | null, candidates: ClassRow[]): Promise<ClassRow | null> {
+  if (!candidates.length) return null;
+  try {
+    const { callStructured } = await import("@/lib/llm");
+    const { classMatchPrompt } = await import("@/lib/prompts");
+    const { ClassMatchSchema } = await import("@/lib/schemas");
+    const out = await callStructured({
+      purpose: "class-match",
+      tier: "light",
+      promptVersion: classMatchPrompt.version,
+      system: [{ type: "text", text: classMatchPrompt.system }],
+      content: classMatchPrompt.build({ name, teacher, known: candidates.map((c) => ({ name: c.name, teacher: c.teacher, aliases: c.aliases ?? [] })) }),
+      schema: ClassMatchSchema,
+      effort: "low",
+      maxTokens: 2000,
+      timeoutMs: 45_000,
+    });
+    return out.match ? candidates[out.match - 1] ?? null : null;
+  } catch {
+    return null; // a new class a parent can merge is safer than a blocked import
+  }
+}
+
+/**
+ * Find the class this name belongs to, or create it. Identity, in order: the
+ * Classroom course id, then the name or a name it has been seen under, then
+ * (if asked) a model's judgement. The first name stays the display name.
+ */
+export async function ensureClass(name: string, defaults: ClassDefaults = {}): Promise<ClassRow> {
   const clean = name.trim().replace(/\s+/g, " ");
   const classes = await listClasses();
-  const found = classes.find((c) => c.name.toLowerCase() === clean.toLowerCase());
+  const ext = defaults.externalId ?? null;
+  // a class already tied to a different course is a different class, whatever it is called
+  const compatible = (c: ClassRow) => !ext || !c.external_id || c.external_id === ext;
+  let found = ext ? classes.find((c) => c.external_id === ext) : undefined;
+  found ??= classes.find((c) => compatible(c) && (same(c.name, clean) || (c.aliases ?? []).some((a) => same(a, clean))));
+  if (!found && defaults.askModel) found = (await askModelForClass(clean, defaults.teacher ?? null, classes.filter(compatible))) ?? undefined;
   if (found) {
-    if (!found.teacher && defaults.teacher) {
-      await db().from("classes").update({ teacher: defaults.teacher }).eq("id", found.id);
-      found.teacher = defaults.teacher;
+    const patch: Partial<ClassRow> = {};
+    if (!found.teacher && defaults.teacher) patch.teacher = defaults.teacher;
+    if (!found.external_id && ext) patch.external_id = ext;
+    if (!same(found.name, clean) && !(found.aliases ?? []).some((a) => same(a, clean))) patch.aliases = [...(found.aliases ?? []), clean];
+    if (Object.keys(patch).length) {
+      await db().from("classes").update(patch).eq("id", found.id);
+      Object.assign(found, patch);
     }
     return found;
   }
+  const taken = classes.some((c) => same(c.name, clean)); // same name, different course
   return must(
     await db()
       .from("classes")
-      .insert({ name: clean, teacher: defaults.teacher ?? null, subject: defaults.subject ?? null, active: defaults.active ?? true })
+      .insert({ name: taken ? `${clean} (${ext})` : clean, teacher: defaults.teacher ?? null, subject: defaults.subject ?? null, active: defaults.active ?? true, external_id: ext, aliases: [] })
       .select("*")
       .single(),
     "create class",

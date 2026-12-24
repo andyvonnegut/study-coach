@@ -35,6 +35,17 @@ export const ExtractionSchema = z.object({
 });
 export type Extraction = z.infer<typeof ExtractionSchema>;
 
+export const ClassMatchSchema = z.object({
+  match: z.number().int().nullable().describe("Number of the known class this is, or null if it is not confidently one of them"),
+});
+
+export const ChangesSchema = z.object({
+  candidates: z.array(z.object({ same_as: z.number().int().nullable().describe("Number of the recorded item this is the same work as, or null if it is new") })),
+  context_changed: z.boolean(),
+  summary: z.string(),
+});
+export type Changes = z.infer<typeof ChangesSchema>;
+
 export const ContextDocSchema = z.object({
   current_unit: z.string().nullable(),
   topics_covered: z.array(z.string()),

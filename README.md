@@ -7,7 +7,7 @@ The parent drops in whatever they can get out of Google Classroom (pasted text, 
 - **Student**: today's work, a big "Start practice" button, one question at a time, a tutor chat that is always there. Answers can be typed, tapped, drawn on a graph, or photographed.
 - **Parent**: add information, see and edit what the tutor knows about each class, preview sets with answers, see progress, change settings, run the daily job by hand.
 
-Stack: Next.js (App Router, TypeScript, Tailwind) on Vercel · Supabase (Postgres, Auth, private Storage) · Claude through the Anthropic SDK · Resend for email · Vercel Cron.
+Stack: Next.js (App Router, TypeScript, Tailwind) on Vercel · Supabase (Postgres, Auth, private Storage) · Claude through the Anthropic SDK · Gmail or Resend for email · Vercel Schedules.
 
 ---
 
@@ -62,7 +62,8 @@ Copy `.env.example` to `.env.local` and fill it in. Every variable is explained 
 | `PIPELINE_BUDGET_SHARE` | Share of the monthly cap that set-writing may use. Default `0.7` |
 | `MAX_SETS_PER_RUN` | Practice sets written per run. Default `3` |
 | `INGEST_TOKEN` | A long random string you make up, for `POST /api/ingest` |
-| `CRON_SECRET` | A long random string you make up; Vercel Cron sends it |
+| `CRON_SECRET` | A long random string you make up; the Vercel schedules send it |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | A Gmail address and its app password, for sending email (see Daily email) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Resend key and a from-address on your verified domain |
 | `APP_URL` | Public address of the app, for links in emails |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | Optional. Lets the app read your Google Doc (below) |
@@ -95,19 +96,19 @@ Sign in with the student address to practice, or the parent address for the pare
 
 From the command line instead: `npx vercel link`, `npx vercel env add NAME production` for each variable, `npx vercel --prod`.
 
-### 6. The daily job (`vercel.json`)
+### 6. The daily jobs (`vercel.json`)
 
 ```json
-{ "crons": [{ "path": "/api/cron/daily", "schedule": "30 19 * * 0-5" }] }
+{
+  "schedules": {
+    "daily-run":   { "schedule": "30 14 * * *", "timezone": "America/New_York", "path": "/api/cron/daily", "requestMethod": "GET" },
+    "daily-email": { "schedule": "0 15 * * *",  "timezone": "America/New_York", "path": "/api/cron/email", "requestMethod": "GET" }
+  }
+}
 ```
 
-Vercel calls `/api/cron/daily` with `Authorization: Bearer $CRON_SECRET`; anything else gets a 401. The schedule is in UTC: 19:30 UTC is 2:30 PM Eastern in winter and 3:30 PM in summer, Sunday to Friday, a little before the student's 4:00 PM reminder. Change the hour if you live elsewhere.
+Two Vercel Schedules, both every day in Eastern time (they follow daylight saving; change `timezone` if you live elsewhere). At 2:30 PM `/api/cron/daily` reads the sources and updates everything; at 3:00 PM `/api/cron/email` sends the daily email. Vercel calls each with `Authorization: Bearer $CRON_SECRET`; anything else gets a 401. On the Hobby plan a schedule may start up to 15 minutes after its time.
 
-The Hobby plan allows one cron run a day and may start it any time within the hour, so:
-
-- the student reminder goes out when that run finishes (mid-afternoon), not at the exact minute in Settings;
-- the parent digest goes out on the digest day's run;
-- a run stops itself after about four minutes. Whatever is left is picked up by the next run, or straight away with **Settings → Run now**, which keeps going until everything is done.
 
 Running the job twice is harmless: imports are keyed by a hash of their content, assignments by class + title + due date (or their Classroom link), sets by what they were planned for, and emails by recipient + day + content.
 
@@ -196,6 +197,39 @@ Nothing else changes: storage, de-duplication, extraction and everything after i
 ---
 
 ## How it works
+
+### Homework tracking
+
+Every assignment the app learns about is a row in `assignments` (title, class, due date, Classroom's own status). **Homework** in both the student and parent views lists them as To do, Missing and Done. One rule (`lib/homework.ts`) decides the state:
+
+- **Done**: Classroom shows it turned in or graded, or a parent marked it done.
+- **Says done**: the student ticked "I did this" and Classroom has not confirmed it yet.
+- **Not needed**: a parent dismissed it (old, optional, excused). It leaves the lists and the daily email.
+- **Missing**: Classroom calls it missing, or the due date has passed. Otherwise **To do**.
+
+Homework is tracked for every class, including ones switched off for practice. Work that is done or not needed gets no practice set. Every appearance, status change and manual mark is logged in `homework_changes`.
+
+### Only new work is added
+
+Each day's material for a class is compared with what is already on record (`lib/ingest/changes.ts`):
+
+1. **By rule, no model.** A Classroom link identifies an assignment. If nothing meaningful about it changed (review timestamps are ignored), only its "last seen" date moves. If its status or due date changed, the same row is updated and the change is logged.
+2. **By a small model (Haiku), only for what is left.** Items that match nothing by rule while the class already has homework, and class text (announcements, materials, notes) that differs from the previous day's, go to one call per class that answers "same as an existing item, or new?" and "does this change what the class is studying?".
+
+The result is stored per class per day in `class_days` and shown under **Homework → What changed today**. The class notes (the expensive call) are rewritten only when something about the class changed.
+
+**Classes keep their identity when the school renames them.** A class is matched by its Classroom course id, then by any name it has been seen under, then by a small model's judgement of the name and teacher; only then is a new class created. If one is still created by mistake, open it under **Classes** and use **Merge into**.
+
+### Daily email
+
+Every day at 3:00 PM Eastern everyone on the sign-in list gets one email: what is due in the next 7 days, what is missing, what was done or changed since yesterday, and how practice is going. **Daily email** in the parent view shows today's email as it stands and can send you a copy. Each person can switch it off under Settings. The doc is read at 2:30 PM so the email reflects that day. Both times are in `vercel.json` (Vercel Schedules, `America/New_York`, so they follow daylight saving); on the Hobby plan a schedule can start up to 15 minutes late.
+
+To send, the app needs a mail account. The simplest is a Gmail account:
+
+1. On that Google account turn on 2-Step Verification, then create an app password at https://myaccount.google.com/apppasswords (name it "Study Coach").
+2. Set `GMAIL_USER` (the address) and `GMAIL_APP_PASSWORD` (the 16 letters) in Vercel and redeploy.
+
+`RESEND_API_KEY` with a verified domain works too. With neither set, emails are logged as "not sent".
 
 ### Weekly reports for teachers
 

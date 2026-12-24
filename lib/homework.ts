@@ -1,0 +1,58 @@
+import type { AssignmentRow } from "@/lib/types";
+
+/**
+ * The one rule for whether a piece of homework is done.
+ *  - done:       Classroom shows it turned in or graded, or a parent marked it done
+ *  - says_done:  the student ticked "I did this" and Classroom has not confirmed yet
+ *  - not_needed: a parent dismissed it (old, optional, excused)
+ *  - missing:    Classroom calls it missing, or its due date has passed
+ *  - todo:       everything else
+ */
+export type HomeworkState = "done" | "says_done" | "not_needed" | "missing" | "todo";
+
+type Marks = Pick<AssignmentRow, "status" | "due_date" | "student_done_at" | "parent_mark">;
+
+export function homeworkState(a: Marks, today: string): HomeworkState {
+  if (a.parent_mark === "not_needed") return "not_needed";
+  if (a.parent_mark === "done" || a.status === "submitted" || a.status === "graded") return "done";
+  if (a.student_done_at) return "says_done";
+  if (a.status === "missing" || (a.due_date !== null && a.due_date < today)) return "missing";
+  return "todo";
+}
+
+/** Still something to do (or to confirm). */
+export const isOpen = (a: Marks, today: string) => {
+  const s = homeworkState(a, today);
+  return s === "todo" || s === "missing" || s === "says_done";
+};
+
+/** Finished or dismissed: no practice set, no reminder. */
+export const isClosed = (a: Marks, today: string) => !isOpen(a, today);
+
+export const STATE_LABEL: Record<HomeworkState, string> = {
+  done: "Done",
+  says_done: "Says done",
+  not_needed: "Not needed",
+  missing: "Missing",
+  todo: "To do",
+};
+
+/** Label that names the student instead of a fixed name. */
+export function stateLabel(state: HomeworkState, studentName?: string | null): string {
+  if (state === "says_done") return `${studentName?.split(" ")[0] || "Student"} says done`;
+  return STATE_LABEL[state];
+}
+
+const ORDER = (a: Pick<AssignmentRow, "due_date">, b: Pick<AssignmentRow, "due_date">) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999");
+
+/** The three lists every homework page shows. */
+export function groupHomework<T extends Marks>(all: T[], today: string): { todo: T[]; missing: T[]; closed: T[] } {
+  const todo: T[] = [];
+  const missing: T[] = [];
+  const closed: T[] = [];
+  for (const a of all) {
+    const s = homeworkState(a, today);
+    (s === "missing" ? missing : s === "todo" || s === "says_done" ? todo : closed).push(a);
+  }
+  return { todo: todo.sort(ORDER), missing: missing.sort(ORDER).reverse(), closed: closed.sort(ORDER).reverse() };
+}

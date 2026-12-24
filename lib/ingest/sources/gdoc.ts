@@ -2,7 +2,7 @@ import { importPKCS8, SignJWT } from "jose";
 import { env } from "@/lib/env";
 import type { ExtractedAssignment } from "@/lib/schemas";
 import type { ImportRow } from "@/lib/types";
-import type { ImportSource, NewImport } from "../types";
+import type { ImportSource, IncomingAssignment, NewImport } from "../types";
 import { ensureClass } from "../index";
 
 /**
@@ -26,6 +26,16 @@ export type ArchiveBlock = { type: string; fields: Record<string, string>; body:
 export type ArchiveDay = { date: string; blocks: ArchiveBlock[] };
 
 const BODY_KEYS = new Set(["content", "text", "instructions", "notes"]);
+/** Fields that can follow the free-text body in an ASSIGNMENT block; each may run over several lines. */
+const AFTER_BODY = /^(work_review|teacher_feedback):\s?(.*)$/;
+/** Lines that change every time the record is looked at, without the work itself changing. */
+const VOLATILE = /^(checked|checked_at|detail_reviewed_at):.*$/gm;
+export const stableText = (text: string) => text.replace(VOLATILE, "");
+
+/** The Google Classroom course id in a stream, classwork or assignment link. */
+export function courseIdFrom(text: string): string | null {
+  return text.match(/classroom\.google\.com\/(?:u\/\d+\/)?(?:c|w)\/([A-Za-z0-9_-]{6,})/)?.[1] ?? null;
+}
 
 export function parseArchive(text: string): ArchiveDay[] {
   const days: ArchiveDay[] = [];
@@ -65,7 +75,18 @@ function finishBlock(type: string, lines: string[]): ArchiveBlock {
     const m = lines[i].match(/^([a-z_]+):\s?(.*)$/);
     if (!m) continue;
     if (BODY_KEYS.has(m[1])) {
-      body = [m[2], ...lines.slice(i + 1)].join("\n").trim();
+      const rest = [m[2], ...lines.slice(i + 1)];
+      const bodyLines: string[] = [];
+      let tail: string | null = null;
+      for (const line of rest) {
+        const after = line.match(AFTER_BODY);
+        if (after) {
+          tail = after[1];
+          fields[tail] = after[2].trim();
+        } else if (tail) fields[tail] = `${fields[tail]}\n${line}`.trim();
+        else bodyLines.push(line);
+      }
+      body = bodyLines.join("\n").trim();
       break;
     }
     fields[m[1]] = m[2].trim();
@@ -88,12 +109,14 @@ function mapStatus(raw: string): ExtractedAssignment["status"] {
   const s = raw.toLowerCase();
   if (s.includes("missing")) return "missing";
   if (s.includes("graded") || s.includes("returned")) return "graded";
-  if (s.includes("turned in") || s.includes("submitted") || s.includes("done")) return "submitted";
+  if (s.includes("turned in") || s.includes("submitted") || s.includes("done") || s.includes("handed in")) return "submitted";
   if (s.includes("assigned")) return "assigned";
   return "unknown";
 }
 
-export function assignmentFromBlock(b: ArchiveBlock): ExtractedAssignment | null {
+const blank = (v: string | undefined) => (!v || /^(not shown|not yet|none|n\/a|-)?$/i.test(v.trim()) ? null : v.trim());
+
+export function assignmentFromBlock(b: ArchiveBlock): IncomingAssignment | null {
   if (b.type !== "ASSIGNMENT" || !b.fields.title) return null;
   const due = b.fields.due?.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? null;
   const parts = [b.fields.topic ? `Topic: ${b.fields.topic}` : "", NOT_CAPTURED.test(b.body) ? "" : b.body];
@@ -103,15 +126,23 @@ export function assignmentFromBlock(b: ArchiveBlock): ExtractedAssignment | null
     title: b.fields.title,
     description: parts.filter(Boolean).join("\n"),
     due_date: due,
-    type: mapType(b.fields.type ?? ""),
+    // no explicit type: a title that names a quiz or test is one
+    type: mapType(b.fields.type || (/\b(quiz|test|exam)\b/i.test(b.fields.title) ? b.fields.title : "")),
     status: mapStatus(b.fields.status ?? ""),
     materials,
     source_url: b.fields.source || null,
+    extra: {
+      posted_date: b.fields.posted?.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? null,
+      classroom_status: blank(b.fields.status),
+      points: blank(b.fields.points),
+      grade: blank(b.fields.grade),
+      note: blank(b.fields.reminder_needed)?.slice(0, 500) ?? null,
+    },
   };
 }
 
 /** Group a day's blocks by class. Blocks without a class (the daily [CHECK]) are dropped. */
-export function importsFromArchive(text: string): (NewImport & { className: string; meta: { teacher: string | null; topic: string | null; hasWork: boolean } })[] {
+export function importsFromArchive(text: string): (NewImport & { className: string; meta: { teacher: string | null; topic: string | null; hasWork: boolean; courseId: string | null } })[] {
   const out: ReturnType<typeof importsFromArchive> = [];
   for (const day of parseArchive(text)) {
     const byClass = new Map<string, ArchiveBlock[]>();
@@ -124,7 +155,7 @@ export function importsFromArchive(text: string): (NewImport & { className: stri
       const course = blocks.find((b) => b.type === "COURSE");
       const rawText = blocks.map((b) => b.raw).join("\n\n");
       // The same block repeated on a later day is not new information.
-      const stable = rawText.replace(/^checked:.*$/gm, "");
+      const stable = stableText(rawText);
       out.push({
         source: "gdoc",
         className,
@@ -133,9 +164,10 @@ export function importsFromArchive(text: string): (NewImport & { className: stri
         importDate: day.date,
         hashOf: `gdoc|${className}|${stable}`,
         meta: {
-          teacher: course?.fields.teacher || null,
+          teacher: course?.fields.teacher || blocks.find((b) => b.fields.teacher)?.fields.teacher || null,
           topic: course?.fields.topic || null,
           hasWork: blocks.some((b) => b.type === "ASSIGNMENT" || b.type === "SYLLABUS"),
+          courseId: blocks.map((b) => courseIdFrom(`${b.fields.stream ?? ""} ${b.fields.classwork ?? ""} ${b.fields.source ?? ""}`)).find(Boolean) ?? null,
         },
       });
     }
@@ -192,6 +224,8 @@ export const gdocSource: ImportSource = {
       const cls = await ensureClass(item.className, {
         teacher: meta.teacher,
         active: Boolean(meta.teacher || meta.topic || meta.hasWork),
+        externalId: meta.courseId,
+        askModel: true,
       });
       out.push({ ...item, classId: cls.id });
     }
@@ -204,13 +238,13 @@ export const gdocSource: ImportSource = {
     const blocks = ((imp.raw_json as { blocks?: ArchiveBlock[] })?.blocks ?? []).filter((b) => b.type !== "ASSIGNMENT");
     const useful = blocks.filter((b) => !(NOT_CAPTURED.test(b.body) && b.type !== "COURSE"));
     return useful
-      .map((b) => `[${b.type}]\n${Object.entries(b.fields).map(([k, v]) => `${k}: ${v}`).join("\n")}\n${b.body}`)
+      .map((b) => `[${b.type}]\n${Object.entries(b.fields).filter(([k]) => !["class", "checked", "checked_at", "detail_reviewed_at"].includes(k)).map(([k, v]) => `${k}: ${v}`).join("\n")}\n${b.body}`)
       .join("\n\n");
   },
 };
 
 /** ASSIGNMENT blocks are already structured: no model needed for them. */
-export function gdocAssignments(imp: ImportRow): ExtractedAssignment[] {
+export function gdocAssignments(imp: ImportRow): IncomingAssignment[] {
   const blocks = (imp.raw_json as { blocks?: ArchiveBlock[] })?.blocks ?? [];
-  return blocks.map((b) => assignmentFromBlock({ ...b, raw: "" })).filter((a): a is ExtractedAssignment => a !== null);
+  return blocks.map((b) => assignmentFromBlock({ ...b, raw: "" })).filter((a): a is IncomingAssignment => a !== null);
 }

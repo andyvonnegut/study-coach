@@ -1,0 +1,78 @@
+import { Button, Heading, Link, Section, Text } from "@react-email/components";
+import type { DailyData, DailyItem } from "@/lib/daily";
+import { EmailLayout, styles } from "./layout";
+
+const muted = { color: "#78716c" };
+const tagStyle = { color: "#4338ca", fontWeight: 600 };
+
+function Items({ items, late }: { items: DailyItem[]; late?: boolean }) {
+  return (
+    <>
+      {items.map((a, i) => (
+        <Text key={i} style={styles.li}>
+          • {a.title} <span style={muted}>({a.className}{a.due ? `, ${late ? "was due" : "due"} ${a.due}` : ""})</span>
+          {a.tag ? <span style={tagStyle}> · {a.tag}</span> : null}
+        </Text>
+      ))}
+    </>
+  );
+}
+
+const counts = (rows: { className: string; count: number }[]) => rows.map((r) => `${r.className} (${r.count})`).join(", ");
+
+/** The 3 PM email: what is due, what is missing, what changed, and how practice is going. One version for everyone. */
+export function DailyUpdate(d: DailyData) {
+  const p = d.practice;
+  const older = d.olderMissing.reduce((n, o) => n + o.count, 0);
+  return (
+    <EmailLayout preview={`${d.due.length} due this week, ${d.missing.length + older} missing`}>
+      <Heading style={styles.h1}>{d.studentName}&apos;s homework · {d.prettyDate}</Heading>
+
+      <Section>
+        <Text style={styles.h2}>Due in the next 7 days</Text>
+        {d.due.length ? <Items items={d.due} /> : <Text style={styles.p}>Nothing with a due date in the next week.</Text>}
+        {d.noDate.length > 0 && <Text style={{ ...styles.li, ...muted }}>Also open with no due date: {counts(d.noDate)}.</Text>}
+      </Section>
+
+      {(d.missing.length > 0 || older > 0) && (
+        <Section>
+          <Text style={styles.h2}>Missing</Text>
+          <Items items={d.missing} late />
+          {older > 0 && <Text style={{ ...styles.li, ...muted }}>Plus {older} older than two weeks: {counts(d.olderMissing)}. A parent can mark old ones “not needed” in the app.</Text>}
+        </Section>
+      )}
+
+      {d.done.length > 0 && (
+        <Section>
+          <Text style={styles.h2}>Done since yesterday</Text>
+          <Items items={d.done} />
+        </Section>
+      )}
+
+      {d.changes.length > 0 && (
+        <Section>
+          <Text style={styles.h2}>New or changed since yesterday</Text>
+          {d.changes.map((c, i) => (
+            <Text key={i} style={styles.li}>• {c.title} <span style={muted}>({c.className})</span> · {c.what}</Text>
+          ))}
+          {d.moreChanges > 0 && <Text style={{ ...styles.li, ...muted }}>…and {d.moreChanges} more in the app.</Text>}
+        </Section>
+      )}
+
+      <Section>
+        <Text style={styles.h2}>Practice</Text>
+        <Text style={styles.li}>Today: {p.today.answered ? `${p.today.answered} answers checked, ${p.today.solved} questions solved` : "no practice yet"}.</Text>
+        <Text style={styles.li}>Last 7 days: {p.week.answered} answers checked, {p.week.solved} questions solved, {p.week.setsFinished} set{p.week.setsFinished === 1 ? "" : "s"} finished{p.week.taught ? `, “Teach me” used ${p.week.taught} time${p.week.taught === 1 ? "" : "s"}` : ""}.</Text>
+        {p.waiting.length > 0 ? (
+          <Text style={styles.li}>Ready to practise: {p.waiting.map((w, i) => (<span key={i}>{i ? ", " : ""}<Link href={w.url}>{w.title}</Link></span>))}.</Text>
+        ) : (
+          <Text style={styles.li}>No practice sets waiting.</Text>
+        )}
+      </Section>
+
+      <Section style={{ margin: "22px 0 4px" }}>
+        <Button href={d.appUrl} style={styles.button}>Open Study Coach</Button>
+      </Section>
+    </EmailLayout>
+  );
+}

@@ -14,10 +14,12 @@ export default async function ParentLayout({ children }: { children: React.React
       </header>
       <nav aria-label="Sections" className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b border-stone-200 pb-2 print:hidden">
         <NavLink href="/parent">Overview</NavLink>
+        <NavLink href="/parent/homework">Homework</NavLink>
         <NavLink href="/parent/add">Add</NavLink>
         <NavLink href="/parent/classes">Classes</NavLink>
         <NavLink href="/parent/progress">Progress</NavLink>
         <NavLink href="/parent/reports">Reports</NavLink>
+        <NavLink href="/parent/email">Daily email</NavLink>
         <NavLink href="/parent/settings">Settings</NavLink>
       </nav>
       {status && (

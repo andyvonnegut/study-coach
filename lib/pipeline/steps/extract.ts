@@ -2,13 +2,15 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { BUCKET, db, must } from "@/lib/supabase/admin";
 import { callStructured } from "@/lib/llm";
 import { extractPrompt } from "@/lib/prompts";
-import { ExtractionSchema, type ExtractedAssignment, type Extraction } from "@/lib/schemas";
+import { ExtractionSchema, type Extraction } from "@/lib/schemas";
 import { ensureClass, listClasses } from "@/lib/ingest";
 import { upsertAssignments } from "@/lib/ingest/assignments";
+import { judgeChanges, recordClassDay } from "@/lib/ingest/changes";
+import type { IncomingAssignment } from "@/lib/ingest/types";
 import { normTitle } from "@/lib/ingest/dedupe";
 import { SOURCES } from "@/lib/ingest/registry";
 import { gdocAssignments } from "@/lib/ingest/sources/gdoc";
-import type { AssignmentRow, ImportRow } from "@/lib/types";
+import type { AssignmentRow, ClassRow, ImportRow } from "@/lib/types";
 import type { StepContext, StepResult } from "../types";
 
 const EMPTY_UNIT: Extraction["unit_info"] = {
@@ -34,20 +36,37 @@ async function fileBlocks(paths: string[]): Promise<Anthropic.ContentBlockParam[
 
 export type ProcessResult = { status: ImportRow["status"]; assignments: AssignmentRow[]; extraction: Extraction | null; error?: string };
 
-/** Turn one raw import into normalized assignments. Imported text is data only. */
+/** The non-assignment text of the class's most recent earlier Google Doc import, to compare today's against. */
+async function previousDocText(imp: ImportRow): Promise<string | null> {
+  if (!imp.class_id) return null;
+  const others = must(
+    await db().from("imports").select("*").eq("class_id", imp.class_id).eq("source", "gdoc").neq("id", imp.id).order("import_date", { ascending: false }).limit(8),
+    "previous imports",
+  ) as ImportRow[];
+  const earlier = others
+    .filter((o) => o.import_date < imp.import_date || (o.import_date === imp.import_date && o.created_at < imp.created_at))
+    .sort((x, y) => (x.import_date === y.import_date ? y.created_at.localeCompare(x.created_at) : y.import_date.localeCompare(x.import_date)));
+  return earlier[0] ? (SOURCES.gdoc.modelText?.(earlier[0]) ?? "").trim() : null;
+}
+
+/**
+ * Turn one raw import into normalized assignments, adding only what is new
+ * compared with what is already on record. Imported text is data only.
+ */
 export async function processImport(imp: ImportRow, today: string): Promise<ProcessResult> {
   const classes = await listClasses();
   const own = imp.class_id ? classes.find((c) => c.id === imp.class_id) ?? null : null;
-  if (own && !own.active) {
-    await db().from("imports").update({ status: "skipped", error: null }).eq("id", imp.id);
-    return { status: "skipped", assignments: [], extraction: null };
-  }
+  // Homework is tracked for every class. A class switched off for practice gets no model calls and no class notes.
+  const allowModel = !own || own.active;
 
   const source = SOURCES[imp.source];
-  const structured = imp.source === "gdoc" ? gdocAssignments(imp) : source.structured?.(imp) ?? null;
+  const structured: IncomingAssignment[] | null = imp.source === "gdoc" ? gdocAssignments(imp) : source.structured?.(imp) ?? null;
   const text = (source.modelText ? source.modelText(imp) : imp.raw_text ?? "").trim();
   const hasFiles = imp.file_paths.length > 0;
-  const needsModel = hasFiles || (imp.source === "gdoc" ? text.length > 40 : structured === null && text.length > 0);
+  // For the daily doc, "other" class text (announcements, materials, notes) is compared with the previous day's.
+  const docText = imp.source === "gdoc" && own ? { previous: await previousDocText(imp), today: text } : null;
+  const otherTextIsNew = !docText || docText.previous !== docText.today;
+  const needsModel = allowModel && (hasFiles || (imp.source === "gdoc" ? text.length > 40 && otherTextIsNew : structured === null && text.length > 0));
 
   let extraction: Extraction = { class_name: own?.name ?? null, assignments: [], unit_info: EMPTY_UNIT, contained_instructions: false };
   if (needsModel) {
@@ -72,11 +91,15 @@ export async function processImport(imp: ImportRow, today: string): Promise<Proc
   }
 
   // Structured items win over the model's reading of the same title.
-  const merged = new Map<string, ExtractedAssignment>();
+  const merged = new Map<string, IncomingAssignment>();
   for (const a of extraction.assignments) merged.set(normTitle(a.title), a);
-  for (const a of structured ?? []) merged.set(normTitle(a.title), a);
+  for (const a of structured ?? []) {
+    merged.delete(normTitle(a.title));
+    // two different Classroom items can share a title: keep both
+    merged.set(a.source_url ? `${normTitle(a.title)}|${a.source_url}` : normTitle(a.title), a);
+  }
 
-  const byClass = new Map<string, ExtractedAssignment[]>();
+  const byClass = new Map<string, IncomingAssignment[]>();
   let unresolved = 0;
   for (const a of merged.values()) {
     const name = own?.name ?? a.class_name ?? extraction.class_name;
@@ -87,12 +110,30 @@ export async function processImport(imp: ImportRow, today: string): Promise<Proc
     byClass.set(name, [...(byClass.get(name) ?? []), a]);
   }
 
+  const groups: [ClassRow, IncomingAssignment[]][] = [];
+  for (const [name, items] of byClass) groups.push([own ?? (await ensureClass(name)), items]);
+  if (own && groups.length === 0) groups.push([own, []]); // nothing to do today, but the day is still compared and recorded
+
   const rows: AssignmentRow[] = [];
   let singleClassId = imp.class_id;
-  for (const [name, items] of byClass) {
-    const cls = own ?? (await ensureClass(name));
-    if (byClass.size === 1) singleClassId = cls.id;
-    rows.push(...(await upsertAssignments(cls.id, items, imp.id)).rows);
+  const change = { context_changed: false, created: 0, updated: 0, unchanged: 0, summary: "", judged: false };
+  for (const [cls, items] of groups) {
+    if (groups.length === 1) singleClassId = cls.id;
+    const mine = cls.id === own?.id ? docText : null;
+    const verdict = await judgeChanges({ cls, items, text: mine, allowModel });
+    const r = await upsertAssignments(cls.id, items, imp.id, { day: imp.import_date, sameAs: verdict.sameAs });
+    rows.push(...r.rows);
+    // No judgement: a first look at a class, or anything a parent dropped in by hand, counts as new information;
+    // doc text identical to the previous day's does not.
+    const byDefault = mine ? mine.previous === null && mine.today.length > 0 : true;
+    const contextChanged = (verdict.contextChanged ?? byDefault) || r.created > 0;
+    await recordClassDay({ classId: cls.id, day: imp.import_date, created: r.created, updated: r.updated, unchanged: r.unchanged, contextChanged, summary: r.created || contextChanged ? verdict.summary : "" });
+    change.context_changed ||= contextChanged;
+    change.created += r.created;
+    change.updated += r.updated;
+    change.unchanged += r.unchanged;
+    change.summary ||= verdict.summary;
+    change.judged ||= verdict.usedModel;
   }
   if (!singleClassId && extraction.class_name && byClass.size === 0) {
     singleClassId = (await ensureClass(extraction.class_name)).id;
@@ -110,7 +151,7 @@ export async function processImport(imp: ImportRow, today: string): Promise<Proc
       status: failed ? "failed" : "processed",
       error,
       class_id: singleClassId,
-      extraction: { ...extraction, assignments: [...merged.values()] },
+      extraction: { ...extraction, assignments: [...merged.values()], change },
       prompt_version: needsModel ? extractPrompt.version : "structured",
       processed_at: new Date().toISOString(),
     })

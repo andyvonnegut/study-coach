@@ -4,7 +4,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { DEFAULT_PREFS, requirePage } from "@/lib/auth";
+import { sendDailyUpdate } from "@/lib/daily";
+import { localDate } from "@/lib/dates";
+import { emailProvider } from "@/lib/email";
+import { markHomework } from "@/lib/homework-marks";
 import { dedupeKey } from "@/lib/ingest/dedupe";
+import { mergeClasses } from "@/lib/ingest/merge";
 import { docIdFrom } from "@/lib/ingest/sources/gdoc";
 import { latestContext } from "@/lib/pipeline/steps/refine";
 import { draftFromAuthored, authoredFromRows } from "@/lib/questions/authored";
@@ -278,4 +283,37 @@ export async function saveProfile(_prev: ActionState, form: FormData): Promise<A
   must(await db().from("profiles").update({ display_name: str(form, "display_name") || profile.display_name, timezone, reminder_prefs: prefs }).eq("id", id).select("id"), "save profile");
   revalidatePath("/parent/settings");
   return done("Saved.");
+}
+
+// ---------- homework marks, class merge, daily email ----------
+
+export async function setHomeworkMark(form: FormData) {
+  const profile = await requirePage("parent");
+  const id = z.string().uuid().parse(str(form, "id"));
+  const mark = z.enum(["parent_done", "not_needed", "parent_clear"]).parse(str(form, "mark"));
+  await markHomework(id, mark, localDate(profile.timezone));
+  revalidatePath("/parent", "layout");
+}
+
+/** The same class turned up under two names: fold this one into another. */
+export async function mergeClassInto(_prev: ActionState, form: FormData): Promise<ActionState> {
+  await requirePage("parent");
+  const parsed = z.object({ from: z.string().uuid(), into: z.string().uuid() }).safeParse({ from: str(form, "from"), into: str(form, "into") });
+  if (!parsed.success) return fail("Pick the class to merge into.");
+  if (form.get("sure") !== "on") return fail("Tick the box to confirm: merging can't be undone.");
+  try {
+    await mergeClasses(parsed.data.from, parsed.data.into);
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "Could not merge.");
+  }
+  revalidatePath("/parent", "layout");
+  redirect(`/parent/classes/${parsed.data.into}`);
+}
+
+export async function sendMeACopy(): Promise<ActionState> {
+  const profile = await requirePage("parent");
+  if (!emailProvider()) return fail("No mail account is set up yet, so nothing was sent.");
+  const r = await sendDailyUpdate({ onlyTo: profile.email });
+  revalidatePath("/parent/email");
+  return r.results.sent ? done(`Sent to ${profile.email}.`) : fail(`Not sent. ${r.errors[0] ?? "Check the mail account settings."}`);
 }

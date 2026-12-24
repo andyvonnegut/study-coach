@@ -115,7 +115,6 @@ describe("daily pipeline", () => {
     await createImport({ source: "paste", rawText: "Algebra 1: Lesson 5.3 Practice due Friday. Two-step inequalities, problems 1-20." });
     await runPipeline("manual");
     const before = snapshot();
-    expect(before.reminders).toBeGreaterThan(0); // the student reminder was logged
     const modelCalls = callStructured.mock.calls.length;
 
     const again = await runPipeline("cron");

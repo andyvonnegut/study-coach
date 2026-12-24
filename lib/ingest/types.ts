@@ -1,6 +1,10 @@
 import type { ExtractedAssignment } from "@/lib/schemas";
 import type { ImportRow, ImportSourceId } from "@/lib/types";
 
+/** Facts a structured source knows about an assignment beyond what the extraction schema carries. */
+export type AssignmentExtra = { posted_date: string | null; classroom_status: string | null; points: string | null; grade: string | null; note: string | null };
+export type IncomingAssignment = ExtractedAssignment & { extra?: AssignmentExtra };
+
 export type NewImport = {
   source: ImportSourceId;
   /** Class name if the source knows it (created on demand). */
@@ -29,7 +33,7 @@ export interface ImportSource {
    * If the raw import is already structured, map it to assignments without a
    * model call. Return null to send the import to the extraction model.
    */
-  structured?(imp: ImportRow): ExtractedAssignment[] | null;
+  structured?(imp: ImportRow): IncomingAssignment[] | null;
   /** The text handed to the extraction model (defaults to raw_text). Return "" to skip the model. */
   modelText?(imp: ImportRow): string;
 }

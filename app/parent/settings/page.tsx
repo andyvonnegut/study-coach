@@ -1,6 +1,7 @@
 import { ActionForm, Submit } from "@/components/Forms";
 import { Badge, Card, Empty, H2, input, label } from "@/components/ui";
 import { DEFAULT_PREFS, requirePage } from "@/lib/auth";
+import { emailProvider } from "@/lib/email";
 import { env } from "@/lib/env";
 import { spentThisMonthUsd } from "@/lib/llm";
 import type { JobRun } from "@/lib/pipeline/run";
@@ -20,7 +21,7 @@ export default async function SettingsPage() {
   const allowed = [...env.allowedEmails()];
   const waiting = allowed.filter(([email]) => !profiles.some((p) => p.email === email));
   const hasGoogle = Boolean(process.env.GOOGLE_SERVICE_ACCOUNT_JSON);
-  const hasResend = Boolean(process.env.RESEND_API_KEY);
+  const hasMail = emailProvider() !== null;
 
   return (
     <div className="space-y-5">
@@ -34,8 +35,8 @@ export default async function SettingsPage() {
       </Card>
 
       <Card>
-        <H2>Reminders</H2>
-        {!hasResend && <p className="mb-3 text-sm text-amber-800">No email key is set (RESEND_API_KEY), so reminders are logged but not sent.</p>}
+        <H2>People and emails</H2>
+        {!hasMail && <p className="mb-3 text-sm text-amber-800">No mail account is set up (GMAIL_USER and GMAIL_APP_PASSWORD), so emails are logged but not sent. See the README.</p>}
         <div className="space-y-6">
           {profiles.map((p) => {
             const prefs = { ...DEFAULT_PREFS[p.role], ...p.reminder_prefs } as Profile["reminder_prefs"];
@@ -47,19 +48,12 @@ export default async function SettingsPage() {
                   <div><label className={label} htmlFor={`n-${p.id}`}>Name</label><input id={`n-${p.id}`} name="display_name" defaultValue={p.display_name} className={input} /></div>
                   <div><label className={label} htmlFor={`z-${p.id}`}>Time zone</label><input id={`z-${p.id}`} name="timezone" defaultValue={p.timezone} className={input} /></div>
                   {p.role === "student" ? (
-                    <div><label className={label} htmlFor={`t-${p.id}`}>Reminder time</label><input id={`t-${p.id}`} name="time" type="time" defaultValue={prefs.time ?? "16:00"} className={input} /></div>
+                    <input type="hidden" name="time" value={prefs.time ?? "16:00"} />
                   ) : (
                     <div><label className={label} htmlFor={`t-${p.id}`}>Weekly digest time</label><input id={`t-${p.id}`} name="digest_time" type="time" defaultValue={prefs.digest_time ?? "18:00"} className={input} /></div>
                   )}
                 </div>
-                {p.role === "student" ? (
-                  <fieldset className="flex flex-wrap gap-x-4 gap-y-1">
-                    <legend className={label}>Days</legend>
-                    {DAYS.map((d, i) => (
-                      <label key={d} className="flex items-center gap-1.5 text-sm"><input type="checkbox" name={`day_${i}`} defaultChecked={(prefs.days ?? [1, 2, 3, 4, 5]).includes(i)} className="h-4 w-4 accent-indigo-600" />{d}</label>
-                    ))}
-                  </fieldset>
-                ) : (
+                {p.role === "student" ? null : (
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
                       <label className={label} htmlFor={`dd-${p.id}`}>Digest day</label>
@@ -68,14 +62,14 @@ export default async function SettingsPage() {
                     <label className="flex items-center gap-2 text-sm sm:col-span-2 sm:pt-7"><input type="checkbox" name="alerts" defaultChecked={prefs.alerts !== false} className="h-4 w-4 accent-indigo-600" />Email me the same day when an import fails or a set needs review</label>
                   </div>
                 )}
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={prefs.enabled !== false} className="h-4 w-4 accent-indigo-600" />{p.role === "student" ? "Send the afternoon reminder" : "Send the weekly digest"}</label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={prefs.enabled !== false} className="h-4 w-4 accent-indigo-600" />{p.role === "student" ? "Send the daily 3 PM email" : "Send the daily 3 PM email and the weekly digest"}</label>
                 <Submit secondary>Save</Submit>
               </ActionForm>
             );
           })}
           {waiting.map(([email, role]) => <p key={email} className="text-sm text-stone-600">{role === "student" ? "Student" : "Parent"} · {email} has not signed in yet. Default reminder settings apply until then.</p>)}
         </div>
-        <p className="mt-4 text-sm text-stone-500">Emails go to the sign-in addresses, which are set in the ALLOWED_EMAILS environment variable. On the free Vercel plan the job runs once a day, so reminders go out when that run finishes rather than at the exact minute; the digest goes out on its day.</p>
+        <p className="mt-4 text-sm text-stone-500">Emails go to the sign-in addresses, which are set in the ALLOWED_EMAILS environment variable. The daily email goes out at 3:00 PM Eastern (on the free Vercel plan, within about 15 minutes after). The class doc is read at 2:30 PM so the email reflects that day. The weekly digest goes out on its day.</p>
       </Card>
 
       <Card>

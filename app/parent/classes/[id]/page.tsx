@@ -7,7 +7,7 @@ import { requirePage } from "@/lib/auth";
 import { listClasses } from "@/lib/ingest";
 import { db, must } from "@/lib/supabase/admin";
 import type { AssignmentRow, ClassContextRow, ContextDoc, QuestionRow, QuestionSetRow } from "@/lib/types";
-import { saveClass } from "../../actions";
+import { mergeClassInto, saveClass } from "../../actions";
 import { ContextEditor } from "./ContextEditor";
 
 const EMPTY: ContextDoc = { current_unit: null, topics_covered: [], skills: [], textbook: null, teacher_question_styles: [], upcoming_assessments: [], student_strengths: [], recurring_mistakes: [], notes: [] };
@@ -101,6 +101,25 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
         <H2>Assignments</H2>
         {assignments.length === 0 ? <Empty>No assignments yet.</Empty> : <div className="space-y-2">{assignments.map((a) => <AssignmentEditor key={a.id} a={a} classes={classes} />)}</div>}
       </Card>
+
+      {classes.length > 1 && (
+        <Card>
+          <H2>Same class under another name?</H2>
+          <p className="mb-3 text-sm text-stone-600">If this is really one of your other classes (the school renamed it), merge it. Its homework, imports, notes and practice move to the class you pick and this entry goes away.{(cls.aliases ?? []).length > 0 && <> Also seen as: {(cls.aliases ?? []).join("; ")}.</>}</p>
+          <ActionForm action={mergeClassInto} className="flex flex-wrap items-end gap-3">
+            <input type="hidden" name="from" value={cls.id} />
+            <div>
+              <label className={label} htmlFor="into">Merge into</label>
+              <select id="into" name="into" className={input} defaultValue="">
+                <option value="" disabled>Choose a class</option>
+                {classes.filter((c) => c.id !== cls.id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+            <label className="flex items-center gap-2 pb-2.5 text-sm"><input type="checkbox" name="sure" className="h-4 w-4 accent-indigo-600" />Yes, merge (can&apos;t be undone)</label>
+            <Submit secondary>Merge</Submit>
+          </ActionForm>
+        </Card>
+      )}
     </div>
   );
 }

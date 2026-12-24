@@ -1,45 +1,99 @@
 import { db, must } from "@/lib/supabase/admin";
-import type { ExtractedAssignment } from "@/lib/schemas";
 import type { AssignmentRow } from "@/lib/types";
 import { dedupeKey, matchExisting } from "./dedupe";
+import { sha256 } from "./hash";
+import type { IncomingAssignment } from "./types";
 
 const VALID_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Insert or update normalized assignments for one class. Returns the affected rows. */
+/** Hash of everything about an assignment that matters; unchanged means "seen again, nothing new". */
+export function fingerprintOf(a: IncomingAssignment, due: string | null): string {
+  return sha256(
+    JSON.stringify([
+      a.title.trim(),
+      due,
+      a.status,
+      a.extra?.classroom_status ?? null,
+      a.description.trim(),
+      [...a.materials].sort(),
+      a.extra?.grade ?? null,
+      a.extra?.points ?? null,
+      a.extra?.note ?? null,
+    ]),
+  );
+}
+
+export type UpsertResult = { rows: AssignmentRow[]; created: number; updated: number; unchanged: number };
+
+async function logChange(a: AssignmentRow, day: string, kind: "new" | "status" | "due" | "details", from: string | null, to: string | null) {
+  await db().from("homework_changes").insert({ assignment_id: a.id, class_id: a.class_id, day, kind, from_value: from, to_value: to });
+}
+
+/**
+ * Insert or update normalized assignments for one class.
+ *  - An item already on record with the same content only has its "last seen" date moved.
+ *  - A changed item updates the existing row and logs what changed.
+ *  - Only an item that matches nothing on record becomes a new row.
+ * `sameAs` lets a caller (the change judge) say "item i is existing row X".
+ */
 export async function upsertAssignments(
   classId: string,
-  items: ExtractedAssignment[],
+  items: IncomingAssignment[],
   importId: string,
-): Promise<{ rows: AssignmentRow[]; created: number; updated: number }> {
+  opts: { day?: string; sameAs?: Map<number, string> } = {},
+): Promise<UpsertResult> {
+  const day = opts.day ?? new Date().toISOString().slice(0, 10);
   const existing = must(await db().from("assignments").select("*").eq("class_id", classId), "assignments") as AssignmentRow[];
-  const rows: AssignmentRow[] = [];
-  let created = 0;
-  let updated = 0;
-  for (const item of items) {
+  const out: UpsertResult = { rows: [], created: 0, updated: 0, unchanged: 0 };
+  for (const [index, item] of items.entries()) {
     const title = item.title.trim().slice(0, 500);
     if (!title) continue;
     const due = item.due_date && VALID_DATE.test(item.due_date) ? item.due_date : null;
     const incoming = { class_id: classId, title, due_date: due, source_url: item.source_url };
-    const match = matchExisting(existing, incoming);
+    const fingerprint = fingerprintOf(item, due);
+    const judged = opts.sameAs?.get(index);
+    const match = (judged ? existing.find((e) => e.id === judged) : null) ?? matchExisting(existing, incoming);
     if (match) {
       const prev = match as AssignmentRow;
+      if (prev.fingerprint === fingerprint) {
+        // seen again, nothing new: no rewrite, no change record
+        if (!prev.last_seen || prev.last_seen < day) {
+          await db().from("assignments").update({ last_seen: day }).eq("id", prev.id);
+          prev.last_seen = day;
+        }
+        out.rows.push(prev);
+        out.unchanged++;
+        continue;
+      }
       const sources = prev.source_import_ids.includes(importId) ? prev.source_import_ids : [...prev.source_import_ids, importId];
-      const patch: Partial<AssignmentRow> = { source_import_ids: sources, updated_at: new Date().toISOString() };
+      const patch: Partial<AssignmentRow> = { source_import_ids: sources, updated_at: new Date().toISOString(), fingerprint };
+      if (!prev.last_seen || prev.last_seen < day) patch.last_seen = day;
       if (item.status !== "unknown") patch.status = item.status;
+      if (item.extra) {
+        if (item.extra.classroom_status) patch.classroom_status = item.extra.classroom_status;
+        if (item.extra.posted_date) patch.posted_date = item.extra.posted_date;
+        if (item.extra.points) patch.points = item.extra.points;
+        if (item.extra.grade) patch.grade = item.extra.grade;
+        if (item.extra.note) patch.note = item.extra.note;
+      }
       if (!prev.parent_edited) {
         // newer information wins, but never blank out something we already know
-        patch.title = title;
+        if (!judged) patch.title = title; // a judged match keeps the wording already on record
         if (item.description.trim()) patch.description = item.description;
         if (due) patch.due_date = due;
         patch.type = item.type;
         if (item.materials.length) patch.materials = [...new Set([...prev.materials, ...item.materials])];
         if (item.source_url) patch.source_url = item.source_url;
-        patch.dedupe_key = dedupeKey({ class_id: classId, title, due_date: due ?? prev.due_date, source_url: item.source_url ?? prev.source_url });
+        patch.dedupe_key = dedupeKey({ class_id: classId, title: patch.title ?? prev.title, due_date: due ?? prev.due_date, source_url: item.source_url ?? prev.source_url });
       }
+      const before = { status: prev.status, due_date: prev.due_date, classroom: prev.classroom_status ?? null, hadFingerprint: Boolean(prev.fingerprint) };
       const row = must(await db().from("assignments").update(patch).eq("id", prev.id).select("*").single(), "update assignment") as AssignmentRow;
       Object.assign(prev, row);
-      rows.push(row);
-      updated++;
+      if (row.status !== before.status) await logChange(row, day, "status", before.classroom ?? before.status, row.classroom_status ?? row.status);
+      else if (row.due_date !== before.due_date) await logChange(row, day, "due", before.due_date, row.due_date);
+      else if (before.hadFingerprint) await logChange(row, day, "details", null, null);
+      out.rows.push(row);
+      out.updated++;
     } else {
       const row = must(
         await db()
@@ -55,15 +109,24 @@ export async function upsertAssignments(
             source_url: item.source_url,
             source_import_ids: [importId],
             dedupe_key: dedupeKey(incoming),
+            posted_date: item.extra?.posted_date ?? null,
+            classroom_status: item.extra?.classroom_status ?? null,
+            points: item.extra?.points ?? null,
+            grade: item.extra?.grade ?? null,
+            note: item.extra?.note ?? null,
+            fingerprint,
+            first_seen: day,
+            last_seen: day,
           })
           .select("*")
           .single(),
         "insert assignment",
       ) as AssignmentRow;
+      await logChange(row, day, "new", null, row.classroom_status ?? row.status);
       existing.push(row);
-      rows.push(row);
-      created++;
+      out.rows.push(row);
+      out.created++;
     }
   }
-  return { rows, created, updated };
+  return out;
 }

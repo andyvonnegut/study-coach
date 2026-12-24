@@ -8,3 +8,4 @@ export { authorPrompt, repairPrompt } from "./author";
 export { verifyPrompt, judgePrompt } from "./verify";
 export { tutorPrompt, summaryPrompt, VERDICT_TOOL } from "./tutor";
 export { teachPrompt, teachChatPrompt } from "./teach";
+export { classMatchPrompt, changesPrompt } from "./changes";

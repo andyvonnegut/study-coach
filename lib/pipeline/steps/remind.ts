@@ -1,19 +1,17 @@
 import { createElement } from "react";
 import { ParentAlert } from "@/emails/ParentAlert";
 import { ParentDigest } from "@/emails/ParentDigest";
-import { StudentReminder } from "@/emails/StudentReminder";
 import { DEFAULT_PREFS } from "@/lib/auth";
 import { addDays, isoWeek, prettyDate, weekday } from "@/lib/dates";
 import { sendOnce } from "@/lib/email";
 import { env } from "@/lib/env";
 import { getLlmStatus } from "@/lib/llm";
 import { classPerformance } from "@/lib/mastery";
-import { recommendedSets } from "@/lib/session/recommend";
 import { db, must } from "@/lib/supabase/admin";
 import type { AssignmentRow, ClassRow, ImportRow, Profile, QuestionSetRow, SessionRow } from "@/lib/types";
 import type { StepContext, StepResult } from "../types";
 
-const OPEN = (a: AssignmentRow) => a.status !== "submitted" && a.status !== "graded";
+import { isOpen } from "@/lib/homework";
 
 export async function remindStep(ctx: StepContext): Promise<StepResult> {
   const result: StepResult = { counts: { sent: 0, already_sent: 0, skipped: 0, no_provider: 0, failed: 0 }, errors: [], more: false };
@@ -30,34 +28,8 @@ export async function remindStep(ctx: StepContext): Promise<StepResult> {
     const profile = profiles.find((p) => p.email === email);
     const prefs = { ...DEFAULT_PREFS[role], ...(profile?.reminder_prefs ?? {}) } as Profile["reminder_prefs"];
     try {
-      if (role === "student") {
-        if (prefs.enabled === false || !(prefs.days ?? [1, 2, 3, 4, 5]).includes(dow)) {
-          tally("skipped");
-          continue;
-        }
-        const dueSoon = assignments.filter((a) => OPEN(a) && a.due_date! >= ctx.today && a.due_date! <= addDays(ctx.today, 3));
-        const overdue = assignments.filter((a) => OPEN(a) && (a.status === "missing" || a.due_date! < ctx.today));
-        const rec = (await recommendedSets(profile?.id ?? null))[0];
-        if (!dueSoon.length && !overdue.length && !rec) {
-          tally("skipped"); // nothing due and nothing to practice: no email
-          continue;
-        }
-        const r = await sendOnce({
-          kind: "student_reminder",
-          to: email,
-          subject: rec ? `Today's practice: ${rec.set.title}` : "What's due soon",
-          identity: [ctx.today],
-          body: createElement(StudentReminder, {
-            name: profile?.display_name || "there",
-            dueSoon: dueSoon.map((a) => ({ title: a.title, className: className(a.class_id), due: prettyDate(a.due_date!) })),
-            overdue: overdue.map((a) => ({ title: a.title, className: className(a.class_id), due: a.due_date ? prettyDate(a.due_date) : null })),
-            practice: rec ? { title: rec.set.title, url: `${appUrl}/practice/start?set=${rec.set.id}` } : null,
-            appUrl,
-          }),
-        });
-        tally(r);
-        continue;
-      }
+      // The student (and everyone else) gets the daily 3 PM update instead: see lib/daily.ts.
+      if (role === "student") continue;
 
       // ---- parent ----
       if (prefs.alerts !== false) {
@@ -105,7 +77,7 @@ export async function remindStep(ctx: StepContext): Promise<StepResult> {
           subject: "Study Coach: weekly digest",
           identity: [isoWeek(ctx.today)],
           body: createElement(ParentDigest, {
-            upcoming: assignments.filter((a) => OPEN(a) && a.due_date! >= ctx.today).map((a) => ({ title: a.title, className: className(a.class_id), due: prettyDate(a.due_date!) })),
+            upcoming: assignments.filter((a) => isOpen(a, ctx.today) && a.due_date! >= ctx.today).map((a) => ({ title: a.title, className: className(a.class_id), due: prettyDate(a.due_date!) })),
             sessions: sessions.map((s) => ({
               title: sets.find((x) => x.id === s.set_id)?.title ?? "Practice",
               date: prettyDate((s.finished_at ?? s.started_at).slice(0, 10)),

@@ -34,7 +34,10 @@ export async function refineClass(cls: ClassRow, ctx: Pick<StepContext, "today" 
 
   let q = db().from("imports").select("*").eq("class_id", cls.id).eq("status", "processed").order("processed_at").limit(20);
   if (since) q = q.gt("processed_at", since);
-  const imports = must(await q, "new imports") as ImportRow[];
+  // Only material that says something new about the class is worth rewriting the notes for.
+  const imports = (must(await q, "new imports") as ImportRow[]).filter(
+    (i) => (i.extraction as { change?: { context_changed?: boolean } } | null)?.change?.context_changed !== false,
+  );
   const perf = await classPerformance(cls.id, ctx.studentId, since);
   const practiceChanged = perf.attemptsSince >= 3;
   if (imports.length === 0 && !practiceChanged) return "nothing_new";

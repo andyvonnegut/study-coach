@@ -1,5 +1,6 @@
 import { addDays, daysBetween, isoWeek } from "@/lib/dates";
 import { reviewDue } from "@/lib/mastery";
+import { isClosed } from "@/lib/homework";
 import type { AssignmentRow, SetKind } from "@/lib/types";
 
 export type PlannedSet = {
@@ -15,7 +16,7 @@ export type PlannedSet = {
 export type PlanInput = {
   today: string;
   activeClassIds: string[];
-  assignments: Pick<AssignmentRow, "id" | "class_id" | "title" | "due_date" | "type" | "status">[];
+  assignments: (Pick<AssignmentRow, "id" | "class_id" | "title" | "due_date" | "type" | "status"> & Partial<Pick<AssignmentRow, "student_done_at" | "parent_mark">>)[];
   existingKeys: Set<string>;
   /** skills with the student's mastery, for spaced review */
   skills: { id: string; class_id: string; name: string; score: number; last_practiced_at: string | null }[];
@@ -32,7 +33,8 @@ export function planSets(input: PlanInput): PlannedSet[] {
 
   for (const a of input.assignments) {
     if (!active.has(a.class_id) || !a.due_date) continue;
-    if (a.status === "submitted" || a.status === "graded") continue;
+    // done in Classroom, marked done by a parent, or dismissed as not needed: no practice set
+    if (isClosed({ status: a.status, due_date: null, student_done_at: null, parent_mark: a.parent_mark ?? null }, input.today)) continue;
     const days = daysBetween(input.today, a.due_date);
     if (days < 0) continue;
     const isTest = a.type === "test";

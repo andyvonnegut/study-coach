@@ -33,6 +33,8 @@ function identifyingUrl(url: string | null): string | null {
   return /classroom\.google\.com\/.*\/(a|sa|mc)\//.test(url) ? normUrl(url) : null;
 }
 
+export const identifiesAssignment = (url: string | null) => identifyingUrl(url) !== null;
+
 export function dedupeKey(a: Incoming): string {
   const url = identifyingUrl(a.source_url);
   if (url) return `url:${url}`;
