@@ -8,15 +8,24 @@ import type { WorkedExample } from "@/lib/session/teach";
 /**
  * "Teach me" pop-up: a similar problem solved one step at a time. Each step
  * first asks him what he would do, and shows the working only when he asks.
+ * He can also ask the tutor about the example. Stays mounted while closed so
+ * his place and his questions are kept if he reopens it.
  */
-export function TeachModal({ example, onClose }: { example: WorkedExample; onClose: () => void }) {
+type Line = { role: "student" | "tutor"; content: string };
+
+export function TeachModal({ example, sessionId, open, onClose }: { example: WorkedExample; sessionId: string; open: boolean; onClose: () => void }) {
   const [shown, setShown] = useState(0); // how many steps are revealed
+  const [lines, setLines] = useState<Line[]>([]);
+  const [draft, setDraft] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const tailRef = useRef<HTMLDivElement>(null);
   const total = example.steps.length;
   const done = shown >= total;
 
   useEffect(() => {
+    if (!open) return;
     boxRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -28,11 +37,37 @@ export function TeachModal({ example, onClose }: { example: WorkedExample; onClo
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = overflow;
     };
-  }, [onClose]);
+  }, [open, onClose]);
 
   useEffect(() => {
-    if (shown > 0) tailRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [shown]);
+    if (shown > 0 || lines.length > 0) tailRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [shown, lines.length, asking]);
+
+  async function ask(text: string) {
+    const message = text.trim();
+    if (!message || asking) return;
+    const history = lines.slice(-12);
+    setDraft("");
+    setProblem(null);
+    setLines((l) => [...l, { role: "student", content: message }]);
+    setAsking(true);
+    try {
+      const res = await fetch("/api/student/teach/ask", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ session_id: sessionId, message, opened: shown, history }),
+      });
+      const j = (await res.json().catch(() => null)) as { reply?: string; error?: string } | null;
+      if (!res.ok || !j?.reply) throw new Error(j?.error ?? "Something went wrong. Try again.");
+      setLines((l) => [...l, { role: "tutor", content: j.reply! }]);
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : "Something went wrong. Try again.");
+    } finally {
+      setAsking(false);
+    }
+  }
+
+  if (!open) return null;
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-stone-900/50 p-0 sm:items-center sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -75,10 +110,42 @@ export function TeachModal({ example, onClose }: { example: WorkedExample; onClo
               <Markdown>{example.takeaway}</Markdown>
             </div>
           )}
+
+          {(lines.length > 0 || asking) && (
+            <div className="space-y-2 border-t border-stone-200 pt-4" aria-live="polite">
+              <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">Your questions about this example</p>
+              {lines.map((m, i) => (
+                <div key={i} className={m.role === "student" ? "flex justify-end" : "flex justify-start"}>
+                  <div className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 ${m.role === "student" ? "bg-indigo-600 text-white" : "bg-stone-100 text-stone-900"}`}>
+                    {m.role === "tutor" ? <Markdown>{m.content}</Markdown> : <p className="whitespace-pre-wrap break-words">{m.content}</p>}
+                  </div>
+                </div>
+              ))}
+              {asking && <div className="flex justify-start"><div className="rounded-2xl bg-stone-100 px-3.5 py-2.5 text-stone-500">Thinking…</div></div>}
+            </div>
+          )}
+          {problem && <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-900">{problem}</p>}
           <div ref={tailRef} />
         </div>
 
-        <div className="flex items-center gap-3 border-t border-stone-200 px-5 py-3">
+        <div className="border-t border-stone-200 px-5 pt-3">
+          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void ask(draft); }}>
+            <label htmlFor="teach-ask" className="sr-only">Ask the tutor about this example</label>
+            <input id="teach-ask" value={draft} maxLength={600} onChange={(e) => setDraft(e.target.value)} disabled={asking}
+              placeholder={shown > 0 ? `Ask about step ${Math.min(shown, total)}…` : "Ask about this example…"}
+              className="min-w-0 flex-1 rounded-xl border border-stone-300 px-3 py-2.5 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-200" />
+            <button disabled={asking || !draft.trim()} className="rounded-xl bg-stone-800 px-4 py-2.5 font-semibold text-white disabled:opacity-40">Ask</button>
+          </form>
+          {shown > 0 && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {["Why did we do that?", "Can you explain this step another way?"].map((t) => (
+                <button key={t} type="button" disabled={asking} onClick={() => void ask(`About step ${Math.min(shown, total)}: ${t}`)} className="rounded-full border border-stone-300 px-3 py-1 text-sm text-stone-700 disabled:opacity-50">{t}</button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3 px-5 py-3">
           {shown > 0 && !done && <button type="button" onClick={() => setShown(total)} className="text-sm text-stone-600 underline">Show all steps</button>}
           {done ? (
             <button type="button" onClick={onClose} className="ml-auto rounded-xl bg-emerald-600 px-4 py-2.5 font-semibold text-white">Now try my question →</button>

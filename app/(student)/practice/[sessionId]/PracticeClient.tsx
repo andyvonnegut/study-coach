@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CoordinatePlaneInput } from "@/components/figures/CoordinatePlaneInput";
 import { Figure } from "@/components/figures/Figure";
 import { NumberLineInput } from "@/components/figures/NumberLineInput";
@@ -195,6 +195,8 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
     }
     void send({ kind: "answer", response: hasResponse ? response : undefined, photo_path: photo?.path, scratch: scratch.trim() || undefined }, echo || "Here's my work.", Boolean(photo));
   }
+
+  const closeTeach = useCallback(() => setTeachOpen(false), []);
 
   /** "Teach me": fetch (once per question) and open a worked example of a similar problem. */
   async function openTeach() {
@@ -410,7 +412,7 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
         )}
       </section>
       </div>
-      {teachOpen && teach && <TeachModal key={teach.questionId} example={teach.example} onClose={() => setTeachOpen(false)} />}
+      {teach && <TeachModal key={teach.questionId} example={teach.example} sessionId={view.session_id} open={teachOpen} onClose={closeTeach} />}
     </div>
   );
 }
