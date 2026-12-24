@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 export type LlmErrorCode =
   | "out_of_credit" // the Claude account has no money left or hit its monthly limit
   | "monthly_cap" // our own MONTHLY_SPEND_CAP_USD guard
-  | "pipeline_budget" // the share of the monthly cap released to set-writing so far is spent; tutoring continues
+  | "pipeline_budget" // set-writing's share of the monthly cap is spent; tutoring continues
   | "auth" // missing or rejected API key
   | "rate_limited"
   | "overloaded"
@@ -76,7 +76,7 @@ export function friendlyLlmMessage(code: LlmErrorCode, audience: "student" | "pa
     case "monthly_cap":
       return "This month's spend cap (MONTHLY_SPEND_CAP_USD) has been reached. Tutoring and set-writing resume on the 1st, or raise the cap in the environment settings.";
     case "pipeline_budget":
-      return "The budget for writing practice sets is used up for now (it is released a little each day), so the rest will be written on the next daily run. Tutoring still works.";
+      return "This month's budget for writing practice sets is used up, so no new sets will be written until the 1st (or raise MONTHLY_SPEND_CAP_USD). Tutoring still works.";
     case "auth":
       return "The Claude API key is missing or was rejected. Check ANTHROPIC_API_KEY in the environment settings.";
     case "rate_limited":

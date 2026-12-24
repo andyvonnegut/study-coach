@@ -68,14 +68,9 @@ export async function spentThisMonthUsd(): Promise<number> {
   return (await monthUsage()).total;
 }
 
-/**
- * How much set-writing may have spent by today: its share of the monthly cap,
- * released evenly through the month (with a few days' head start), so a busy
- * first week cannot use up the whole month's practice-writing money.
- */
-export function setWritingAllowance(cap: number, share: number, now = new Date()): number {
-  const daysInMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
-  return cap * share * Math.min(1, (now.getUTCDate() + 3) / daysInMonth);
+/** How much of the month's cap set-writing may use. Checked against the month's total only: no daily or weekly pacing. */
+export function setWritingAllowance(cap: number, share: number): number {
+  return cap * share;
 }
 
 /**
@@ -90,7 +85,7 @@ async function assertBudget(purpose: string) {
   }
   const allowance = setWritingAllowance(cap, env.pipelineBudgetShare());
   if (!INTERACTIVE.has(purpose) && setWriting >= allowance) {
-    throw new LlmError("pipeline_budget", `Set-writing budget so far this month is used ($${setWriting.toFixed(2)} of $${allowance.toFixed(2)}).`);
+    throw new LlmError("pipeline_budget", `Set-writing budget for this month is used ($${setWriting.toFixed(2)} of $${allowance.toFixed(2)}).`);
   }
 }
 

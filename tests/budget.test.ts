@@ -34,13 +34,11 @@ describe("monthly budget", () => {
     expect(u.setWriting).toBeCloseTo(3);
   });
 
-  it("releases the set-writing share evenly through the month", () => {
-    const early = setWritingAllowance(45, 0.7, new Date(Date.UTC(2027, 0, 1)));
-    const mid = setWritingAllowance(45, 0.7, new Date(Date.UTC(2027, 0, 15)));
-    const end = setWritingAllowance(45, 0.7, new Date(Date.UTC(2027, 0, 31)));
-    expect(early).toBeCloseTo((31.5 * 4) / 31);
-    expect(mid).toBeGreaterThan(early);
-    expect(end).toBeCloseTo(31.5); // never more than the share
+  it("has no daily or weekly pacing: the whole set-writing share is available from the 1st", async () => {
+    expect(setWritingAllowance(45, 0.7)).toBeCloseTo(31.5);
+    await spend(thisMonth, "author", 31);
+    // $31 of set-writing in one day is still under the month's share, so the budget check passes
+    await expect(call("author")).rejects.toMatchObject({ code: "auth" });
   });
 
   it("stops every call at the monthly cap, before reaching the API", async () => {

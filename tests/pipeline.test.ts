@@ -181,7 +181,7 @@ describe("daily pipeline", () => {
     });
     const run = await runPipeline("cron");
     expect(run.status).toBe("done");
-    expect(run.error).toMatch(/next daily run/);
+    expect(run.error).toMatch(/until the 1st/);
     expect(fake.rows("assignments")).toHaveLength(1); // earlier steps kept their work
     expect(fake.rows<{ status: string }>("question_sets")[0].status).toBe("draft"); // written on a later run
     expect(fake.rows<{ kind: string }>("reminders_log").some((r) => r.kind === "parent_alert")).toBe(false);

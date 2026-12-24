@@ -251,7 +251,7 @@ Pasted pages, screenshots, the Google Doc and the student's own answers and phot
 ### Spend and "out of money"
 
 - `MONTHLY_SPEND_CAP_USD` (default 45) is a hard stop per calendar month (UTC), counted from logged token usage. The default sits under a $50 monthly limit on the API key.
-- Writing practice sets may use only 70% of the month's cap (`PIPELINE_BUDGET_SHARE`), and that share is released evenly through the month with a few days' head start, so a busy week cannot use up the month and authoring cannot leave the tutor without money. When the released amount is used up, remaining sets are written on a later run.
+- Writing practice sets may use only 70% of the month's cap (`PIPELINE_BUDGET_SHARE`), so authoring cannot leave the tutor without money. There is no daily or weekly pacing: both limits are checked against the month's total only. When the set-writing share is used up, no new sets are written until the 1st; tutoring continues.
 - A measured run with the default models: one verified 15-question set cost about $0.85; a tutor reply about a cent.
 - If the Claude account runs out of credit or hits its monthly limit, or the app's own monthly cap is reached: the student sees a plain message ("The tutor is out of money for now… Please tell your parent. Your work so far is saved."), exact answers are still graded by code so practice can continue, the parent screens show a red banner with what to do, the run log records it, and the parent gets a same-day email. Nothing is lost: pending work resumes when the money is back.
 
@@ -287,7 +287,7 @@ Covered: answer comparison, the exactly-one-correct check, figure/answer agreeme
 - **Parent edits to the class context create a new version**, exactly like automatic refinements, so the history is complete.
 - **Flagged questions** ("this question is wrong") are hidden from practice until the parent clears the flag, edits or deletes them.
 - **Reminder timing on the Hobby plan** follows the single daily run (see above). The times in Settings are kept so a move to a plan with more frequent cron needs no data change.
-- **Monthly spend cap of $45 with a 70% share for set-writing, released through the month**, sized for a $50 monthly limit.
+- **Monthly spend cap of $45 with a 70% share for set-writing**, both enforced per month only, sized for a $50 monthly limit.
 - **Sign-in with Google is offered alongside the email link.** Either way only addresses in `ALLOWED_EMAILS` get in.
 - **Photos**: JPEG, PNG or WebP, shrunk in the browser, stored in the private bucket under the student's id. Import uploads are limited to 4 MB per request (Vercel's request size limit).
 - **One student.** The schema allows more, but planning, reminders and progress assume the first student profile.
