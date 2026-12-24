@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Markdown } from "@/components/Markdown";
 import type { WorkedExample } from "@/lib/session/teach";
@@ -9,7 +9,8 @@ import type { WorkedExample } from "@/lib/session/teach";
  * "Teach me" pop-up: a similar problem solved one step at a time. Each step
  * first asks him what he would do, and shows the working only when he asks.
  * He can also ask the tutor about the example. Stays mounted while closed so
- * his place and his questions are kept if he reopens it.
+ * his place and his questions are kept if he reopens it. He can drag it by its
+ * heading to see the page underneath; it never leaves the page.
  */
 type Line = { role: "student" | "tutor"; content: string };
 
@@ -21,6 +22,10 @@ export function TeachModal({ example, sessionId, open, onClose }: { example: Wor
   const [problem, setProblem] = useState<string | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const tailRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const moved = useRef({ x: 0, y: 0 }); // how far he has dragged it from its usual place
+  const drag = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
+  const justDragged = useRef(false);
   const total = example.steps.length;
   const done = shown >= total;
 
@@ -38,6 +43,36 @@ export function TeachModal({ example, sessionId, open, onClose }: { example: Wor
       document.body.style.overflow = overflow;
     };
   }, [open, onClose]);
+
+  /** Put the pop-up (x, y) away from its usual place, stopping at the edges of the page. */
+  const moveTo = useCallback((x: number, y: number) => {
+    const box = boxRef.current;
+    const page = pageRef.current;
+    if (!box || !page) return;
+    const b = box.getBoundingClientRect();
+    const p = page.getBoundingClientRect();
+    const left = b.left - moved.current.x; // where it sits before any dragging
+    const top = b.top - moved.current.y;
+    const nx = Math.max(p.left - left, Math.min(x, p.right - left - b.width));
+    const ny = Math.max(p.top - top, Math.min(y, p.bottom - top - b.height));
+    moved.current = { x: nx, y: ny };
+    box.style.transform = `translate(${nx}px, ${ny}px)`;
+  }, []);
+
+  // Put it back where he left it, and pull it back inside whenever it grows or the window shrinks.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const box = boxRef.current;
+    const page = pageRef.current;
+    if (!box || !page) return;
+    box.style.transform = `translate(${moved.current.x}px, ${moved.current.y}px)`;
+    const keepInside = () => moveTo(moved.current.x, moved.current.y);
+    keepInside();
+    const sizes = new ResizeObserver(keepInside);
+    sizes.observe(box);
+    sizes.observe(page);
+    return () => sizes.disconnect();
+  }, [open, moveTo]);
 
   useEffect(() => {
     if (shown > 0 || lines.length > 0) tailRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -70,11 +105,26 @@ export function TeachModal({ example, sessionId, open, onClose }: { example: Wor
   if (!open) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-stone-900/50 p-0 sm:items-center sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div ref={pageRef} className="fixed inset-0 z-50 flex items-end justify-center bg-stone-900/50 p-0 sm:items-center sm:p-4"
+      onPointerDown={() => { justDragged.current = false; }}
+      onClick={(e) => { if (e.target === e.currentTarget && !justDragged.current) onClose(); }}>
       <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="teach-title" tabIndex={-1} className="flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-t-2xl bg-white shadow-xl outline-none sm:rounded-2xl">
-        <div className="flex items-start gap-3 border-b border-stone-200 px-5 py-4">
+        <div className="flex cursor-grab touch-none select-none items-start gap-3 border-b border-stone-200 px-5 py-4 active:cursor-grabbing"
+          onPointerDown={(e) => {
+            if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+            drag.current = { px: e.clientX, py: e.clientY, x: moved.current.x, y: moved.current.y };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            const d = drag.current;
+            if (!d) return;
+            justDragged.current = true; // so letting go over the dimmed page does not close it
+            moveTo(d.x + e.clientX - d.px, d.y + e.clientY - d.py);
+          }}
+          onPointerUp={() => { drag.current = null; }}
+          onPointerCancel={() => { drag.current = null; }}>
           <div className="min-w-0 flex-1">
-            <h2 id="teach-title" className="text-lg font-bold">📘 Teach me: a similar problem</h2>
+            <h2 id="teach-title" className="text-lg font-bold">Teach me: a similar problem</h2>
             <p className="text-sm text-stone-600">This is a different problem of the same kind, worked out step by step. Your own question is still waiting for you.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg border border-stone-300 px-2.5 py-1 text-lg leading-none">×</button>

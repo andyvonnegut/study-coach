@@ -404,7 +404,7 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
             <div className="mt-3 flex items-center justify-between">
               <div className="flex gap-2">
                 <button type="button" disabled={busy} onClick={() => sendChat("I'm stuck. Can I have a hint?")} className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium disabled:opacity-50">I&apos;m stuck</button>
-                <button type="button" disabled={busy || teachLoading} onClick={() => void openTeach()} className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-900 disabled:opacity-50">{teachLoading ? "Writing an example…" : "📘 Teach me"}</button>
+                <button type="button" disabled={busy || teachLoading} onClick={() => void openTeach()} className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-900 disabled:opacity-50">{teachLoading ? "Writing an example…" : "Teach me"}</button>
               </div>
               <button type="button" disabled={busy} onClick={() => void send({ kind: "skip" }, null)} className="px-2 py-2 text-sm text-stone-500 underline disabled:opacity-50">Skip this one</button>
             </div>
