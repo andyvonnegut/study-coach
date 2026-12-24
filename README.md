@@ -197,6 +197,12 @@ Nothing else changes: storage, de-duplication, extraction and everything after i
 
 ## How it works
 
+### Weekly reports for teachers
+
+**Reports** in the parent view lists each active class with the last six weeks. A report shows every problem he worked on that week for that class (result, tries, help used) and links each one to an appendix with his scratch-pad text, the full tutor conversation and, if he pressed **Teach me**, the worked example he was shown and his questions about it. **Save as PDF / Print** opens the browser's print dialog; choose "Save as PDF" (Chrome keeps the links inside the file clickable). Reports are only visible to a signed-in parent and never contain answer keys.
+
+What is recorded for this: `question_work` (one row per question per session: `taught` true/false and `teach_example`, the exact Markdown/LaTeX he was shown), `attempts.scratch` (up to 500 characters of scratch pad per checked answer), and `messages` with `channel` `tutor` or `teach` plus `prompt_version` and `meta` (model, steps opened) so a conversation can be replayed later.
+
 ### The daily pipeline (`lib/pipeline`)
 
 Each step works from what is in the database, records what it did in `job_runs`, and catches errors per class so one class cannot block the others.

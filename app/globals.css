@@ -22,3 +22,9 @@ input, textarea, select {
 .prose-math .katex-display { margin: 0.5rem 0; overflow-x: auto; overflow-y: hidden; }
 .prose-math table { border-collapse: collapse; margin: 0.5rem 0; }
 .prose-math th, .prose-math td { border: 1px solid #d6d3d1; padding: 0.25rem 0.6rem; }
+
+/* Printed reports and PDFs: plain white page, colours kept for the result labels. */
+@media print {
+  body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  @page { margin: 14mm; }
+}

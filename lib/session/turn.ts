@@ -3,7 +3,7 @@ import { z } from "zod";
 import { HttpError } from "@/lib/auth";
 import { gradeDeterministic, ResponseInput, type Grade } from "@/lib/grading/compare";
 import { leaksAnswer } from "@/lib/grading/leak";
-import { callStructured, streamWithTool } from "@/lib/llm";
+import { callStructured, modelFor, streamWithTool } from "@/lib/llm";
 import { classifyLlmError, friendlyLlmMessage, type LlmErrorCode } from "@/lib/llm-errors";
 import { outcomeValue, recordMastery } from "@/lib/mastery";
 import { latestContext } from "@/lib/pipeline/steps/refine";
@@ -14,7 +14,7 @@ import { toStudentQuestion } from "@/lib/student/project";
 import type { ClassRow, Profile, QuestionProgress, QuestionRow, QuestionSecretsRow, QuestionSetRow, SessionRow, SessionSummary, SkillRow, Verdict } from "@/lib/types";
 import { nextQueue, type Outcome, type QMeta } from "./adaptive";
 import { AnswerGate } from "./gate";
-import { ownSession, sessionView, type SessionView } from "./service";
+import { ensureWork, ownSession, sessionView, type SessionView } from "./service";
 
 export const TurnInput = z.object({
   session_id: z.string().uuid(),
@@ -95,6 +95,7 @@ export async function handleTurn(profile: Profile, input: TurnInput, emit: (e: T
   const q = must(await db().from("questions").select("*").eq("id", session.current_question_id).single(), "question") as QuestionRow;
   const secrets = must(await db().from("question_secrets").select("*").eq("question_id", q.id).single(), "secrets") as QuestionSecretsRow;
   const progress: QuestionProgress = { ...blank(), ...(session.progress[q.id] ?? {}) };
+  await ensureWork(session, q.id, profile.id);
 
   if (input.kind === "skip") {
     progress.outcome = "skipped";
@@ -137,10 +138,10 @@ export async function handleTurn(profile: Profile, input: TurnInput, emit: (e: T
     const set = must(await db().from("question_sets").select("*").eq("id", session.set_id).single(), "set") as QuestionSetRow;
     const cls = must(await db().from("classes").select("*").eq("id", set.class_id).single(), "class") as ClassRow;
     const context = await latestContext(cls.id);
-    const history = must(
-      await db().from("messages").select("role, content, photo_path").eq("session_id", session.id).eq("question_id", q.id).order("created_at"),
+    const history = (must(
+      await db().from("messages").select("role, content, photo_path, channel").eq("session_id", session.id).eq("question_id", q.id).order("created_at"),
       "history",
-    ) as { role: "student" | "tutor"; content: string; photo_path: string | null }[];
+    ) as { role: "student" | "tutor"; content: string; photo_path: string | null; channel?: string | null }[]).filter((m) => m.channel !== "teach");
     const prior: Anthropic.MessageParam[] = history.slice(0, -1).map((m) =>
       m.role === "tutor"
         ? { role: "assistant", content: m.content }
@@ -212,7 +213,7 @@ export async function handleTurn(profile: Profile, input: TurnInput, emit: (e: T
 
   // 3. record
   must(
-    await db().from("messages").insert({ session_id: session.id, question_id: q.id, student_id: profile.id, role: "tutor", content: replyText.trim(), prompt_version: tutorPrompt.version }).select("id").single(),
+    await db().from("messages").insert({ session_id: session.id, question_id: q.id, student_id: profile.id, role: "tutor", content: replyText.trim(), prompt_version: tutorPrompt.version, meta: { model: modelFor("tutor"), verdict, code_graded: Boolean(codeVerdict) } }).select("id").single(),
     "save reply",
   );
   progress.hint_level = Math.max(progress.hint_level, Math.min(3, Math.round(tool?.hint_level ?? 0)));

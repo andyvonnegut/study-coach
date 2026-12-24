@@ -53,10 +53,11 @@ export async function sessionView(session: SessionRow): Promise<SessionView> {
     const q = (await db().from("questions").select("*").eq("id", session.current_question_id).maybeSingle()).data as QuestionRow | null;
     if (q) question = toStudentQuestion(q);
     const rows = must(
-      await db().from("messages").select("id, role, content, photo_path").eq("session_id", session.id).eq("question_id", session.current_question_id).order("created_at"),
+      await db().from("messages").select("id, role, content, photo_path, channel").eq("session_id", session.id).eq("question_id", session.current_question_id).order("created_at"),
       "messages",
-    ) as { id: string; role: "student" | "tutor"; content: string; photo_path: string | null }[];
-    messages = rows.map((m) => ({ id: m.id, role: m.role, content: m.content, has_photo: Boolean(m.photo_path) }));
+    ) as { id: string; role: "student" | "tutor"; content: string; photo_path: string | null; channel?: string | null }[];
+    // the chat inside "Teach me" is its own conversation and is not shown in the main one
+    messages = rows.filter((m) => m.channel !== "teach").map((m) => ({ id: m.id, role: m.role, content: m.content, has_photo: Boolean(m.photo_path) }));
   }
   const doneCount = session.done.length;
   return {
@@ -76,4 +77,12 @@ export async function ownSession(studentId: string, sessionId: string): Promise<
   const s = (await db().from("sessions").select("*").eq("id", sessionId).maybeSingle()).data as SessionRow | null;
   if (!s || s.student_id !== studentId) throw new HttpError(404, "Session not found.");
   return s;
+}
+
+/** Make sure the per-question work record exists (taught = false until he uses "Teach me"). */
+export async function ensureWork(session: Pick<SessionRow, "id">, questionId: string, studentId: string): Promise<string> {
+  const found = (await db().from("question_work").select("id").eq("session_id", session.id).eq("question_id", questionId).maybeSingle()).data as { id: string } | null;
+  if (found) return found.id;
+  const made = must(await db().from("question_work").insert({ session_id: session.id, question_id: questionId, student_id: studentId, taught: false }).select("id").single(), "work record") as { id: string };
+  return made.id;
 }

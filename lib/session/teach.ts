@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { HttpError } from "@/lib/auth";
 import { leaksAnswer } from "@/lib/grading/leak";
-import { callStructured } from "@/lib/llm";
+import { callStructured, modelFor } from "@/lib/llm";
 import { teachChatPrompt, teachPrompt } from "@/lib/prompts";
 import { AnswerGate } from "./gate";
 import { db, must } from "@/lib/supabase/admin";
 import { toStudentQuestion } from "@/lib/student/project";
 import type { Profile, QuestionProgress, QuestionRow, QuestionSecretsRow } from "@/lib/types";
-import { ownSession, sessionView, type SessionView } from "./service";
+import { ensureWork, ownSession, sessionView, type SessionView } from "./service";
 
 /** A worked example of a problem like the current one. Safe to send to the browser: it never contains the real answer. */
 export const WorkedExample = z.object({
@@ -60,6 +60,9 @@ export async function teachExample(profile: Profile, sessionId: string): Promise
   const progress: QuestionProgress = { tries: 0, outcome: null, first_try_correct: false, ...prev, hint_level: Math.max(prev.hint_level ?? 0, TEACH_HINT_LEVEL), teach: example };
   const updated = { ...session.progress, [q.id]: progress };
   await db().from("sessions").update({ progress: updated }).eq("id", session.id);
+  // The durable record: that he was taught, and exactly what he was shown.
+  const workId = await ensureWork(session, q.id, profile.id);
+  await db().from("question_work").update({ taught: true, teach_example: example, teach_prompt_version: teachPrompt.version, taught_at: new Date().toISOString() }).eq("id", workId);
   // Shows in the chat, and tells the tutor (and the parent) that he has seen a worked example.
   must(
     await db().from("messages").insert({ session_id: session.id, question_id: q.id, student_id: profile.id, role: "student", content: NOTE, photo_path: null }).select("id").single(),
@@ -94,12 +97,17 @@ export async function teachAsk(profile: Profile, input: TeachAsk): Promise<{ rep
   const secrets = must(await db().from("question_secrets").select("*").eq("question_id", q.id).single(), "secrets") as QuestionSecretsRow;
 
   const opened = Math.min(input.opened, example.steps.length);
+  // Earlier turns come from the stored record, not from what the browser sends.
+  const stored = (must(await db().from("messages").select("role, content, channel").eq("session_id", session.id).eq("question_id", q.id).order("created_at"), "teach history") as { role: "student" | "tutor"; content: string; channel?: string | null }[])
+    .filter((m) => m.channel === "teach")
+    .slice(-12)
+    .map((m) => ({ role: m.role, content: m.content }));
   const out = await callStructured({
     purpose: "teach",
     tier: "tutor",
     promptVersion: teachChatPrompt.version,
     system: [{ type: "text", text: teachChatPrompt.system }],
-    content: teachChatPrompt.build({ question: toStudentQuestion(q), example, opened, askingAbout: opened > 0 ? opened - 1 : null, history: input.history, message: input.message }),
+    content: teachChatPrompt.build({ question: toStudentQuestion(q), example, opened, askingAbout: opened > 0 ? opened - 1 : null, history: stored, message: input.message }),
     schema: TeachReply,
     effort: "low",
     maxTokens: 2000,
@@ -108,6 +116,13 @@ export async function teachAsk(profile: Profile, input: TeachAsk): Promise<{ rep
   let released = "";
   const gate = new AnswerGate("guard", secrets.answer_key, secrets.accepted_forms, (t) => (released += t));
   gate.push(out.reply);
-  const reply = gate.finish(false).trim();
-  return { reply: reply || "Let's stay with the example. Which part of this step is confusing?" };
+  const reply = gate.finish(false).trim() || "Let's stay with the example. Which part of this step is confusing?";
+  // Keep both sides, in order, with what is needed to replay the turn later.
+  const base = { session_id: session.id, question_id: q.id, student_id: profile.id, channel: "teach", photo_path: null };
+  must(await db().from("messages").insert({ ...base, role: "student", content: input.message, meta: { steps_opened: opened } }).select("id").single(), "save question");
+  must(
+    await db().from("messages").insert({ ...base, role: "tutor", content: reply, prompt_version: teachChatPrompt.version, meta: { steps_opened: opened, model: modelFor("tutor") } }).select("id").single(),
+    "save reply",
+  );
+  return { reply };
 }
