@@ -33,7 +33,9 @@ You need accounts with Supabase, Vercel, Anthropic (Claude Console) and Resend. 
 4. **Auth settings** (Authentication → URL Configuration):
    - Site URL: your production address, e.g. `https://study-coach.vercel.app`
    - Redirect URLs: add `https://YOUR-APP/auth/callback` and `http://localhost:3000/auth/callback`
-5. **Sign-in email** (Authentication → Emails → Magic Link). Supabase's built-in mail service only sends a few emails an hour, which is enough for two people. So the link works even when the email is opened on a different device, set the template body to:
+   **Through Vercel instead:** `vercel integration add supabase` (or the Marketplace page) creates the database under your Vercel team and adds the Supabase variables to the project. Then `vercel env pull .env.vercel.local --environment production` and `npx supabase db push --db-url "$POSTGRES_URL_NON_POOLING"` apply the migrations without a Supabase login. `node --env-file=.env.vercel.local scripts/check-db.mjs` confirms the tables, the private bucket and that a signed-out visitor can read nothing.
+
+5. **Sign-in email needs custom SMTP.** Supabase's built-in mail service only delivers to members of the Supabase organization and does not allow editing the email text, so set up SMTP first: Authentication → Emails → SMTP Settings (with Resend: host `smtp.resend.com`, port 465, user `resend`, password = your Resend API key, sender on your verified domain). Then, so the link works even when the email is opened on a different device, set the Magic Link template body to:
 
    ```html
    <h2>Sign in to Study Coach</h2>
@@ -41,7 +43,7 @@ You need accounts with Supabase, Vercel, Anthropic (Claude Console) and Resend. 
    <p>Or type this code on the sign-in page: <strong>{{ .Token }}</strong></p>
    ```
 
-   For reliable delivery, add Resend as custom SMTP under Authentication → SMTP Settings (host `smtp.resend.com`, port 465, user `resend`, password = your Resend API key).
+   With the default template the emailed link still works when opened in the same browser that asked for it; the typed code needs the template above.
 
 ### 2. Environment variables
 
