@@ -7,7 +7,7 @@ import { ensureClass, listClasses } from "@/lib/ingest";
 import { upsertAssignments } from "@/lib/ingest/assignments";
 import { judgeChanges, recordClassDay } from "@/lib/ingest/changes";
 import type { IncomingAssignment } from "@/lib/ingest/types";
-import { normTitle } from "@/lib/ingest/dedupe";
+import { identifiesAssignment, normTitle } from "@/lib/ingest/dedupe";
 import { SOURCES } from "@/lib/ingest/registry";
 import { gdocAssignments } from "@/lib/ingest/sources/gdoc";
 import type { AssignmentRow, ClassRow, ImportRow } from "@/lib/types";
@@ -120,19 +120,25 @@ export async function processImport(imp: ImportRow, today: string): Promise<Proc
   for (const [cls, items] of groups) {
     if (groups.length === 1) singleClassId = cls.id;
     const mine = cls.id === own?.id ? docText : null;
-    const verdict = await judgeChanges({ cls, items, text: mine, allowModel });
-    const r = await upsertAssignments(cls.id, items, imp.id, { day: imp.import_date, sameAs: verdict.sameAs });
+    // Items with their own Classroom link are settled by rule and recorded first, so that looser
+    // mentions of the same work (a course summary, a weekly agenda) are compared against them too.
+    const linked = items.filter((i) => identifiesAssignment(i.source_url));
+    const loose = items.filter((i) => !identifiesAssignment(i.source_url));
+    const first = await upsertAssignments(cls.id, linked, imp.id, { day: imp.import_date });
+    const verdict = await judgeChanges({ cls, items: loose, text: mine, allowModel });
+    const second = await upsertAssignments(cls.id, loose, imp.id, { day: imp.import_date, sameAs: verdict.sameAs });
+    const r = { rows: [...first.rows, ...second.rows], created: first.created + second.created, updated: first.updated + second.updated, unchanged: first.unchanged + second.unchanged };
     rows.push(...r.rows);
     // No judgement: a first look at a class, or anything a parent dropped in by hand, counts as new information;
     // doc text identical to the previous day's does not.
     const byDefault = mine ? mine.previous === null && mine.today.length > 0 : true;
     const contextChanged = (verdict.contextChanged ?? byDefault) || r.created > 0;
-    await recordClassDay({ classId: cls.id, day: imp.import_date, created: r.created, updated: r.updated, unchanged: r.unchanged, contextChanged, summary: r.created || contextChanged ? verdict.summary : "" });
+    await recordClassDay({ classId: cls.id, day: imp.import_date, created: r.created, updated: r.updated, unchanged: r.unchanged, contextChanged, summary: verdict.contextChanged ? verdict.summary : "" });
     change.context_changed ||= contextChanged;
     change.created += r.created;
     change.updated += r.updated;
     change.unchanged += r.unchanged;
-    change.summary ||= verdict.summary;
+    if (verdict.contextChanged) change.summary ||= verdict.summary;
     change.judged ||= verdict.usedModel;
   }
   if (!singleClassId && extraction.class_name && byClass.size === 0) {

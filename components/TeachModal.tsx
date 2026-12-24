@@ -6,28 +6,45 @@ import { Markdown } from "@/components/Markdown";
 import type { WorkedExample } from "@/lib/session/teach";
 
 /**
- * "Teach me" pop-up: a similar problem solved one step at a time. Each step
- * first asks him what he would do, and shows the working only when he asks.
- * He can also ask the tutor about the example. Stays mounted while closed so
- * his place and his questions are kept if he reopens it. He can drag it by its
- * heading to see the page underneath; it never leaves the page.
+ * "Teach me" pop-up: a similar problem solved step by step, all steps shown.
+ * It opens at once and fills in as the example is written, so `example` may
+ * be partly empty while `writing` is true. He can ask the tutor about the
+ * example or about one step. Stays mounted while closed so his questions are
+ * kept if he reopens it. He can drag it by its heading to see the page
+ * underneath; it never leaves the page.
  */
 type Line = { role: "student" | "tutor"; content: string };
+type Props = {
+  example: WorkedExample;
+  /** The example is still being written. */
+  writing: boolean;
+  /** A first try was dropped and it is being written again. */
+  again: boolean;
+  /** Why it could not be written, if it could not. */
+  failed: string | null;
+  onRetry: () => void;
+  sessionId: string;
+  open: boolean;
+  onClose: () => void;
+};
 
-export function TeachModal({ example, sessionId, open, onClose }: { example: WorkedExample; sessionId: string; open: boolean; onClose: () => void }) {
-  const [shown, setShown] = useState(0); // how many steps are revealed
+const arriving = "motion-safe:animate-[teach-in_0.3s_ease-out]";
+
+export function TeachModal({ example, writing, again, failed, onRetry, sessionId, open, onClose }: Props) {
+  const [askStep, setAskStep] = useState<number | null>(null); // the step he is asking about (1 = the first)
   const [lines, setLines] = useState<Line[]>([]);
   const [draft, setDraft] = useState("");
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const tailRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const moved = useRef({ x: 0, y: 0 }); // how far he has dragged it from its usual place
   const drag = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
   const justDragged = useRef(false);
   const total = example.steps.length;
-  const done = shown >= total;
+  const ready = !writing && !failed;
 
   useEffect(() => {
     if (!open) return;
@@ -74,13 +91,14 @@ export function TeachModal({ example, sessionId, open, onClose }: { example: Wor
     return () => sizes.disconnect();
   }, [open, moveTo]);
 
+  // Follow his own questions, but not the example as it arrives: he is reading that from the top.
   useEffect(() => {
-    if (shown > 0 || lines.length > 0) tailRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [shown, lines.length, asking]);
+    if (lines.length > 0) tailRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [lines.length, asking]);
 
   async function ask(text: string) {
     const message = text.trim();
-    if (!message || asking) return;
+    if (!message || asking || !ready) return;
     const history = lines.slice(-12);
     setDraft("");
     setProblem(null);
@@ -90,7 +108,7 @@ export function TeachModal({ example, sessionId, open, onClose }: { example: Wor
       const res = await fetch("/api/student/teach/ask", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ session_id: sessionId, message, opened: shown, history }),
+        body: JSON.stringify({ session_id: sessionId, message, step: askStep ?? undefined, history }),
       });
       const j = (await res.json().catch(() => null)) as { reply?: string; error?: string } | null;
       if (!res.ok || !j?.reply) throw new Error(j?.error ?? "Something went wrong. Try again.");
@@ -130,36 +148,47 @@ export function TeachModal({ example, sessionId, open, onClose }: { example: Wor
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg border border-stone-300 px-2.5 py-1 text-lg leading-none">×</button>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
-          <div className="rounded-xl bg-indigo-50 p-4 ring-1 ring-indigo-200">
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-indigo-800">Example problem</p>
-            <Markdown className="text-lg leading-relaxed">{example.problem}</Markdown>
-          </div>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4" aria-busy={writing}>
+          {failed ? (
+            <div role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-red-900">
+              <p>{failed}</p>
+              <button type="button" onClick={onRetry} className="mt-3 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-sm font-medium">Try again</button>
+            </div>
+          ) : (
+            <div className="rounded-xl bg-indigo-50 p-4 ring-1 ring-indigo-200">
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-indigo-800">Example problem</p>
+              {example.problem.trim() ? (
+                <Markdown className={`text-lg leading-relaxed ${arriving}`}>{example.problem}</Markdown>
+              ) : (
+                <p className="animate-pulse text-stone-600">{again ? "Writing a better example…" : "Writing an example…"}</p>
+              )}
+            </div>
+          )}
 
           <ol className="space-y-3">
-            {example.steps.slice(0, shown).map((s, i) => (
-              <li key={i} className="rounded-xl border border-stone-200 p-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">Step {i + 1} of {total}</p>
-                {s.ask.trim() && <Markdown className="mt-1 text-sm italic text-stone-600">{s.ask}</Markdown>}
-                <Markdown className="mt-2 leading-relaxed">{s.work}</Markdown>
-                {s.why.trim() && <Markdown className="mt-2 rounded-lg bg-stone-100 px-3 py-2 text-sm text-stone-800">{`**Why:** ${s.why}`}</Markdown>}
+            {example.steps.map((s, i) => (
+              <li key={i} className={`rounded-xl border p-4 ${arriving} ${askStep === i + 1 ? "border-indigo-400 ring-2 ring-indigo-200" : "border-stone-200"}`}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">Step {i + 1}{ready && ` of ${total}`}</p>
+                  {ready && (
+                    <button type="button" onClick={() => { setAskStep(i + 1); inputRef.current?.focus(); }} className="text-sm text-indigo-700 underline">Ask about this step</button>
+                  )}
+                </div>
+                {s.ask.trim() && <Markdown className={`mt-1 text-sm italic text-stone-600 ${arriving}`}>{s.ask}</Markdown>}
+                {s.work.trim() && <Markdown className={`mt-2 leading-relaxed ${arriving}`}>{s.work}</Markdown>}
+                {s.why.trim() && <Markdown className={`mt-2 rounded-lg bg-stone-100 px-3 py-2 text-sm text-stone-800 ${arriving}`}>{`**Why:** ${s.why}`}</Markdown>}
               </li>
             ))}
           </ol>
 
-          {!done && (
-            <div className="rounded-xl border-2 border-dashed border-indigo-300 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-indigo-800">Step {shown + 1} of {total}: think first</p>
-              <Markdown className="mt-1 text-base">{example.steps[shown].ask.trim() || "What would you do next?"}</Markdown>
-            </div>
-          )}
-
-          {done && (
-            <div className="rounded-xl bg-emerald-50 p-4 ring-1 ring-emerald-200">
+          {example.takeaway.trim() && (
+            <div className={`rounded-xl bg-emerald-50 p-4 ring-1 ring-emerald-200 ${arriving}`}>
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-emerald-800">The idea to take with you</p>
               <Markdown>{example.takeaway}</Markdown>
             </div>
           )}
+
+          {writing && example.problem.trim() && <p className="animate-pulse text-sm text-stone-500">Still writing…</p>}
 
           {(lines.length > 0 || asking) && (
             <div className="space-y-2 border-t border-stone-200 pt-4" aria-live="polite">
@@ -181,29 +210,23 @@ export function TeachModal({ example, sessionId, open, onClose }: { example: Wor
         <div className="border-t border-stone-200 px-5 pt-3">
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void ask(draft); }}>
             <label htmlFor="teach-ask" className="sr-only">Ask the tutor about this example</label>
-            <input id="teach-ask" value={draft} maxLength={600} onChange={(e) => setDraft(e.target.value)} disabled={asking}
-              placeholder={shown > 0 ? `Ask about step ${Math.min(shown, total)}…` : "Ask about this example…"}
-              className="min-w-0 flex-1 rounded-xl border border-stone-300 px-3 py-2.5 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-200" />
-            <button disabled={asking || !draft.trim()} className="rounded-xl bg-stone-800 px-4 py-2.5 font-semibold text-white disabled:opacity-40">Ask</button>
+            <input ref={inputRef} id="teach-ask" value={draft} maxLength={600} onChange={(e) => setDraft(e.target.value)} disabled={asking || !ready}
+              placeholder={writing ? "You can ask once the example is written…" : askStep ? `Ask about step ${askStep}…` : "Ask about this example…"}
+              className="min-w-0 flex-1 rounded-xl border border-stone-300 px-3 py-2.5 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-200 disabled:bg-stone-50" />
+            <button disabled={asking || !ready || !draft.trim()} className="rounded-xl bg-stone-800 px-4 py-2.5 font-semibold text-white disabled:opacity-40">Ask</button>
           </form>
-          {shown > 0 && (
-            <div className="mt-2 flex flex-wrap gap-2">
+          {ready && askStep !== null && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => setAskStep(null)} aria-label={`Stop asking about step ${askStep}`} className="rounded-full bg-indigo-100 px-3 py-1 text-sm font-medium text-indigo-900">Step {askStep} ×</button>
               {["Why did we do that?", "Can you explain this step another way?"].map((t) => (
-                <button key={t} type="button" disabled={asking} onClick={() => void ask(`About step ${Math.min(shown, total)}: ${t}`)} className="rounded-full border border-stone-300 px-3 py-1 text-sm text-stone-700 disabled:opacity-50">{t}</button>
+                <button key={t} type="button" disabled={asking} onClick={() => void ask(`About step ${askStep}: ${t}`)} className="rounded-full border border-stone-300 px-3 py-1 text-sm text-stone-700 disabled:opacity-50">{t}</button>
               ))}
             </div>
           )}
         </div>
 
-        <div className="flex items-center gap-3 px-5 py-3">
-          {shown > 0 && !done && <button type="button" onClick={() => setShown(total)} className="text-sm text-stone-600 underline">Show all steps</button>}
-          {done ? (
-            <button type="button" onClick={onClose} className="ml-auto rounded-xl bg-emerald-600 px-4 py-2.5 font-semibold text-white">Now try my question →</button>
-          ) : (
-            <button type="button" onClick={() => setShown(shown + 1)} className="ml-auto rounded-xl bg-indigo-600 px-4 py-2.5 font-semibold text-white">
-              {shown === 0 ? "Show me step 1" : `Show me step ${shown + 1}`}
-            </button>
-          )}
+        <div className="flex min-h-3 items-center gap-3 px-5 py-3">
+          {ready && <button type="button" onClick={onClose} className="ml-auto rounded-xl bg-emerald-600 px-4 py-2.5 font-semibold text-white">Now try my question →</button>}
         </div>
       </div>
     </div>,

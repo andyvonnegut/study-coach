@@ -1,6 +1,6 @@
 import { db, must } from "@/lib/supabase/admin";
 import type { AssignmentRow } from "@/lib/types";
-import { dedupeKey, matchExisting } from "./dedupe";
+import { dedupeKey, identifiesAssignment, matchExisting } from "./dedupe";
 import { sha256 } from "./hash";
 import type { IncomingAssignment } from "./types";
 
@@ -55,7 +55,8 @@ export async function upsertAssignments(
     const match = (judged ? existing.find((e) => e.id === judged) : null) ?? matchExisting(existing, incoming);
     if (match) {
       const prev = match as AssignmentRow;
-      if (prev.fingerprint === fingerprint) {
+      // A loose mention judged to be an item that Classroom itself describes adds nothing: Classroom's record stands.
+      if (prev.fingerprint === fingerprint || (judged && identifiesAssignment(prev.source_url))) {
         // seen again, nothing new: no rewrite, no change record
         if (!prev.last_seen || prev.last_seen < day) {
           await db().from("assignments").update({ last_seen: day }).eq("id", prev.id);

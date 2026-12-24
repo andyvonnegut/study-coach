@@ -23,7 +23,7 @@ Teacher: ${input.teacher ?? "(not given)"}
 /** Compare what arrived today for one class with what is already recorded. */
 export const changesPrompt = {
   id: "changes",
-  version: "changes-v1",
+  version: "changes-v2",
   system: `You compare today's school information for one class with what a homework helper already has on record, so that nothing is added twice.
 
 ${DATA_ONLY_RULE}
@@ -31,7 +31,7 @@ ${DATA_ONLY_RULE}
 You get: the homework already recorded for the class (numbered), candidate items found today (lettered), and sometimes the class's other information (announcements, materials, syllabus, course notes) from the previous day and from today.
 
 For each candidate decide:
-- same_as: the number of the recorded item it is the same piece of work as, when it is the same assignment reworded, renamed, re-dated or re-posted. Otherwise null, meaning it is new work. Two different chapters, lessons, worksheets or parts are different work even if the titles look alike. When unsure, answer null.
+- same_as: the number of the recorded item it is the same piece of work as, when it is the same assignment reworded, renamed, re-dated or re-posted. A candidate that is a shorter or vaguer mention of a recorded item (for example a line in a course summary or weekly agenda that refers to it) is the same work. Otherwise null, meaning it is new work. Two different chapters, lessons, worksheets or parts are different work even if the titles look alike. When unsure, answer null.
 
 Then decide context_changed: true only if today's other information tells you something new about what the class is studying or will be assessed on (a new unit or topic, a new quiz or test, new material). Rewording, timestamps, "nothing new" notes, status bookkeeping and coverage notes are not a change. If no other information was supplied, answer false.
 

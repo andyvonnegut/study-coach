@@ -138,6 +138,10 @@ export type StructuredCall<S extends z.ZodType> = {
   effort?: Effort;
   maxTokens?: number;
   timeoutMs?: number;
+  /** The JSON as it is written, for showing a reply while it is still coming. It is not validated yet. */
+  onDelta?: (delta: string) => void;
+  /** The request is being made again: anything received through onDelta belongs to a reply that was dropped. */
+  onRetry?: () => void;
 };
 
 /** One request, JSON back, validated against the zod schema before anything is stored. */
@@ -147,6 +151,7 @@ export async function callStructured<S extends z.ZodType>(call: StructuredCall<S
   let last: LlmError | null = null;
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
+      if (attempt > 0) call.onRetry?.();
       await assertBudget(call.purpose);
       const stream = anthropic().messages.stream(
         {
@@ -158,6 +163,7 @@ export async function callStructured<S extends z.ZodType>(call: StructuredCall<S
         },
         { timeout: call.timeoutMs ?? 240_000 },
       );
+      if (call.onDelta) stream.on("text", call.onDelta);
       const message = await stream.finalMessage();
       await logUsage(call.purpose, model, call.promptVersion, message.usage);
       if (message.stop_reason === "refusal") throw new LlmError("refusal", `${call.purpose}: the model declined the request`);

@@ -12,7 +12,11 @@ import type { TurnEvent } from "@/lib/session/turn";
 import type { StudentQuestion } from "@/lib/types";
 import { ScratchPad } from "@/components/ScratchPad";
 import { TeachModal } from "@/components/TeachModal";
-import type { WorkedExample } from "@/lib/session/teach";
+import type { TeachEvent, WorkedExample } from "@/lib/session/teach";
+
+/** The "Teach me" example for one question. While `writing`, the example holds only the parts that have arrived. */
+type Teach = { questionId: string; example: WorkedExample; writing: boolean; again: boolean; failed: string | null };
+const blankExample: WorkedExample = { problem: "", steps: [], takeaway: "" };
 
 type Answer = { text: string; choice: string | null; line: NumberLineDraft; plane: PlaneDraft; table: string[][] };
 
@@ -48,9 +52,8 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
   const [photo, setPhoto] = useState<{ path: string; preview: string } | null>(null);
   const [chat, setChat] = useState("");
   const [scratch, setScratch] = useState("");
-  const [teach, setTeach] = useState<{ questionId: string; example: WorkedExample } | null>(null);
+  const [teach, setTeach] = useState<Teach | null>(null);
   const [teachOpen, setTeachOpen] = useState(false);
-  const [teachLoading, setTeachLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +62,12 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const q = view.question;
+
+  // What is on screen right now, for work that finishes later (the "Teach me" example is written in the background).
+  const live = useRef({ questionId: q?.id, busy });
+  useEffect(() => {
+    live.current = { questionId: q?.id, busy };
+  });
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -198,26 +207,69 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
 
   const closeTeach = useCallback(() => setTeachOpen(false), []);
 
-  /** "Teach me": fetch (once per question) and open a worked example of a similar problem. */
+  /**
+   * "Teach me": open the pop-up at once and fill it in as a worked example of a
+   * similar problem is written. Written once per question; after that it just reopens.
+   */
   async function openTeach() {
-    if (!q || teachLoading) return;
-    if (teach?.questionId === q.id) return setTeachOpen(true);
-    setTeachLoading(true);
+    if (!q) return;
+    setTeachOpen(true);
+    if (teach?.questionId === q.id && !teach.failed) return;
+    const questionId = q.id;
     setError(null);
+    setTeach({ questionId, example: blankExample, writing: true, again: false, failed: null });
+    // He may have moved on to another question by the time a part arrives.
+    const change = (f: (t: Teach) => Teach) => setTeach((t) => (t && t.questionId === questionId ? f(t) : t));
+    let finished = false;
     try {
       const res = await fetch("/api/student/teach", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session_id: view.session_id }) });
-      const j = (await res.json().catch(() => null)) as { example?: WorkedExample; view?: SessionView; error?: string } | null;
-      if (!res.ok || !j?.example) throw new Error(j?.error ?? "Something went wrong. Try again.");
-      setTeach({ questionId: q.id, example: j.example });
-      if (j.view) {
-        setView(j.view);
-        setMessages(j.view.messages);
+      if (!res.ok || !res.body) {
+        const j = await res.json().catch(() => null);
+        throw new Error(j?.error ?? "Something went wrong. Try again.");
       }
-      setTeachOpen(true);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let nl: number;
+        while ((nl = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, nl).trim();
+          buffer = buffer.slice(nl + 1);
+          if (!line) continue;
+          const event = JSON.parse(line) as TeachEvent;
+          if (event.t === "problem") {
+            change((t) => ({ ...t, example: { ...t.example, problem: event.v } }));
+          } else if (event.t === "step") {
+            change((t) => {
+              const steps = t.example.steps.slice();
+              while (steps.length <= event.i) steps.push({ ask: "", work: "", why: "" });
+              steps[event.i] = { ...steps[event.i], [event.part]: event.v };
+              return { ...t, example: { ...t.example, steps } };
+            });
+          } else if (event.t === "takeaway") {
+            change((t) => ({ ...t, example: { ...t.example, takeaway: event.v } }));
+          } else if (event.t === "restart") {
+            change((t) => ({ ...t, example: blankExample, again: true }));
+          } else if (event.t === "error") {
+            throw new Error(event.message);
+          } else if (event.t === "done") {
+            finished = true;
+            change((t) => ({ ...t, example: event.example, writing: false }));
+            // Show the note in the chat, unless he has moved on or is in the middle of answering.
+            if (event.view.question?.id === questionId && live.current.questionId === questionId && !live.current.busy) {
+              setView(event.view);
+              setMessages(event.view.messages);
+            }
+          }
+        }
+      }
+      if (!finished) throw new Error("Something went wrong. Try again.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
-    } finally {
-      setTeachLoading(false);
+      const failed = e instanceof Error ? e.message : "Something went wrong. Try again.";
+      change((t) => ({ ...t, example: blankExample, writing: false, failed }));
     }
   }
 
@@ -404,7 +456,7 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
             <div className="mt-3 flex items-center justify-between">
               <div className="flex gap-2">
                 <button type="button" disabled={busy} onClick={() => sendChat("I'm stuck. Can I have a hint?")} className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium disabled:opacity-50">I&apos;m stuck</button>
-                <button type="button" disabled={busy || teachLoading} onClick={() => void openTeach()} className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-900 disabled:opacity-50">{teachLoading ? "Writing an example…" : "Teach me"}</button>
+                <button type="button" disabled={busy} onClick={() => void openTeach()} className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-900 disabled:opacity-50">Teach me</button>
               </div>
               <button type="button" disabled={busy} onClick={() => void send({ kind: "skip" }, null)} className="px-2 py-2 text-sm text-stone-500 underline disabled:opacity-50">Skip this one</button>
             </div>
@@ -412,7 +464,7 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
         )}
       </section>
       </div>
-      {teach && <TeachModal key={teach.questionId} example={teach.example} sessionId={view.session_id} open={teachOpen} onClose={closeTeach} />}
+      {teach && <TeachModal key={teach.questionId} example={teach.example} writing={teach.writing} again={teach.again} failed={teach.failed} onRetry={() => void openTeach()} sessionId={view.session_id} open={teachOpen} onClose={closeTeach} />}
     </div>
   );
 }

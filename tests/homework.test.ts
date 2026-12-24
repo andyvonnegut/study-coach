@@ -190,6 +190,18 @@ describe("only new work is added", () => {
     expect(fake.rows("class_days")[1]).toMatchObject({ verdict: "new_work", new_count: 1, context_changed: true, summary: "A Unit 7 quiz was announced for January 12." });
   });
 
+  it("keeps two Classroom items that share a title, and compares loose mentions against today's linked items", async () => {
+    callStructured.mockImplementation(async (call: { purpose: string; content: unknown }) => {
+      if (call.purpose === "extract") return { class_name: "Algebra 1", assignments: [{ class_name: "Algebra 1", title: "Lab check", description: "", due_date: null, type: "homework", status: "submitted", materials: [], source_url: null }], unit_info: { current_unit: null, topics: [], textbook: null, upcoming_assessments: [], teacher_style_notes: [], notes: [] }, contained_instructions: false };
+      // the judge is shown the items recorded a moment ago from the same day's linked blocks
+      expect(JSON.stringify(call.content)).toContain("Lab check-in (Tuesday)");
+      return { candidates: [{ same_as: 3 }], context_changed: false, summary: "No change." };
+    });
+    await ingest(day("2027-01-05", block({ cls: "Algebra 1", title: "Pear Assessment", id: "P1" }), block({ cls: "Algebra 1", title: "Pear Assessment", id: "P2" }), block({ cls: "Algebra 1", title: "Lab check-in (Tuesday)", id: "P3", status: "Turned in" }), course("Algebra 1", "2027-01-05", "Students completed the lab check this week and two Pear assessments are open.")));
+    expect(hw().map((a) => a.title)).toEqual(["Pear Assessment", "Pear Assessment", "Lab check-in (Tuesday)"]);
+    expect(fake.rows("class_days")[0]).toMatchObject({ new_count: 3, updated_count: 0, summary: "3 new, 1 unchanged" });
+  });
+
   it("rewrites the class notes only when something about the class changed", async () => {
     await ingest(dayOne);
     const cls = fake.rows<ClassRow>("classes")[0];

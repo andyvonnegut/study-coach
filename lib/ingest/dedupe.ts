@@ -52,7 +52,8 @@ export function matchExisting(existing: Existing[], incoming: Incoming): Existin
     if (byUrl) return byUrl;
   }
   const title = normTitle(incoming.title);
-  const sameTitle = existing.filter((e) => e.class_id === incoming.class_id && normTitle(e.title) === title);
+  // Two Classroom items with their own links are different work even when the teacher reused the title.
+  const sameTitle = existing.filter((e) => e.class_id === incoming.class_id && normTitle(e.title) === title && !(url && identifyingUrl(e.source_url)));
   // exact date match, or one side has no date yet (the date arrived later)
   return (
     sameTitle.find((e) => e.due_date === incoming.due_date) ??

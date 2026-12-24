@@ -28,3 +28,11 @@ input, textarea, select {
   body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   @page { margin: 14mm; }
 }
+
+/* Parts of the "Teach me" example fade in as they are written. */
+@keyframes teach-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
