@@ -4,7 +4,7 @@ import { handleTurn, TurnInput, type TurnEvent } from "@/lib/session/turn";
 export const maxDuration = 120;
 
 /**
- * One practice turn (answer, chat message or skip). Replies as newline-
+ * One practice turn (answer or chat message). Replies as newline-
  * delimited JSON events: tutor text as it streams, then one "done" event.
  * Only handleTurn decides what goes on the wire.
  */

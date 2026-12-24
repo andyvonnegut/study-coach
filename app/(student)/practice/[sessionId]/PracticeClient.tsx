@@ -127,7 +127,7 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
             const reply = text.trim();
             if (event.advanced) {
               if (reply) setMessages((m) => [...m, { id: `tutor-${Date.now()}`, role: "tutor", content: reply, has_photo: false }]);
-              if (event.verdict === "skipped" || !reply) {
+              if (!reply) {
                 // nothing to read: go straight on
                 setView(event.view);
                 setMessages(event.view.messages);
@@ -453,12 +453,9 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
               <input id="chat" value={chat} onChange={(e) => setChat(e.target.value)} disabled={busy} placeholder="Ask the tutor…" className="min-w-0 flex-1 rounded-xl border border-stone-300 px-3 py-2.5 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-200" />
               <button disabled={busy || !chat.trim()} className="rounded-xl bg-stone-800 px-4 py-2.5 font-semibold text-white disabled:opacity-40">Send</button>
             </form>
-            <div className="mt-3 flex items-center justify-between">
-              <div className="flex gap-2">
-                <button type="button" disabled={busy} onClick={() => sendChat("I'm stuck. Can I have a hint?")} className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium disabled:opacity-50">I&apos;m stuck</button>
-                <button type="button" disabled={busy} onClick={() => void openTeach()} className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-900 disabled:opacity-50">Teach me</button>
-              </div>
-              <button type="button" disabled={busy} onClick={() => void send({ kind: "skip" }, null)} className="px-2 py-2 text-sm text-stone-500 underline disabled:opacity-50">Skip this one</button>
+            <div className="mt-3 flex gap-2">
+              <button type="button" disabled={busy} onClick={() => sendChat("I'm stuck. Can I have a hint?")} className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium disabled:opacity-50">I&apos;m stuck</button>
+              <button type="button" disabled={busy} onClick={() => void openTeach()} className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-900 disabled:opacity-50">Teach me</button>
             </div>
           </>
         )}

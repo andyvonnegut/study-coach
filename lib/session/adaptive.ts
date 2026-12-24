@@ -5,11 +5,11 @@ export function initialQueue(questions: QMeta[]): string[] {
   return questions.filter((q) => !q.is_spare).sort((a, b) => a.position - b.position).map((q) => q.id);
 }
 
-export type Outcome = { result: "correct" | "skipped" | "flagged"; hintLevel: number; tries: number };
+export type Outcome = { result: "correct" | "flagged"; hintLevel: number; tries: number };
 
 /**
  * What comes after a question.
- * - Needed two or more hints (or skipped it): one extra question at the same
+ * - Needed two or more hints: one extra question at the same
  *   level on the same skill, from the pre-verified spares, before moving up.
  * - Right on the first try with no hints: move up, skipping a following
  *   question that is the same skill at the same difficulty.
@@ -26,7 +26,7 @@ export function nextQueue(
   let inserted: string | null = null;
   let skipped: string | null = null;
 
-  const struggled = outcome.result === "skipped" || (outcome.result === "correct" && outcome.hintLevel >= 2);
+  const struggled = outcome.result === "correct" && outcome.hintLevel >= 2;
   if (struggled && !current.is_spare) {
     const used = new Set([...done, ...remaining, current.id]);
     const spare = all

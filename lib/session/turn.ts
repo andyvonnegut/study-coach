@@ -18,7 +18,7 @@ import { ensureWork, ownSession, sessionView, type SessionView } from "./service
 
 export const TurnInput = z.object({
   session_id: z.string().uuid(),
-  kind: z.enum(["answer", "chat", "skip"]),
+  kind: z.enum(["answer", "chat"]),
   response: ResponseInput.optional(),
   photo_path: z.string().max(300).optional(),
   text: z.string().max(4000).optional(),
@@ -30,7 +30,7 @@ export type TurnInput = z.infer<typeof TurnInput>;
 /** Events streamed to the browser. Nothing here may carry key material. */
 export type TurnEvent =
   | { t: "text"; v: string }
-  | { t: "done"; verdict: Verdict | "none" | "skipped"; advanced: boolean; view: SessionView }
+  | { t: "done"; verdict: Verdict | "none"; advanced: boolean; view: SessionView }
   | { t: "error"; code: LlmErrorCode | "bad_request"; message: string };
 
 /** How much scratch-pad text is kept with an attempt. */
@@ -96,14 +96,6 @@ export async function handleTurn(profile: Profile, input: TurnInput, emit: (e: T
   const secrets = must(await db().from("question_secrets").select("*").eq("question_id", q.id).single(), "secrets") as QuestionSecretsRow;
   const progress: QuestionProgress = { ...blank(), ...(session.progress[q.id] ?? {}) };
   await ensureWork(session, q.id, profile.id);
-
-  if (input.kind === "skip") {
-    progress.outcome = "skipped";
-    if (q.skill_id) await recordMastery(profile.id, q.skill_id, 0);
-    const view = await advance(session, q, progress, { result: "skipped", hintLevel: progress.hint_level, tries: progress.tries }, profile);
-    emit({ t: "done", verdict: "skipped", advanced: true, view });
-    return;
-  }
 
   const hasPhoto = Boolean(input.photo_path);
   const isAnswer = input.kind === "answer";

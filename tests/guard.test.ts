@@ -21,7 +21,7 @@ vi.mock("@/lib/llm", () => ({
   getLlmStatus: async () => null,
 }));
 
-import { handleTurn, type TurnEvent } from "@/lib/session/turn";
+import { handleTurn, TurnInput, type TurnEvent } from "@/lib/session/turn";
 import { teachAsk, teachExample, type TeachPiece } from "@/lib/session/teach";
 import { ownSession, sessionView, startSession } from "@/lib/session/service";
 import { recommendedSets } from "@/lib/session/recommend";
@@ -95,7 +95,7 @@ describe("student-facing payloads never contain answer material", () => {
     assertClean(await sessionView(session));
   });
 
-  it("a wrong answer, a hint request, a right answer, a skip and the final summary are all clean", async () => {
+  it("a wrong answer, a hint request, right answers and the final summary are all clean", async () => {
     const session = await startSession(student.id, "set1");
     const all: TurnEvent[] = [];
 
@@ -126,8 +126,16 @@ describe("student-facing payloads never contain answer material", () => {
     const right = await turn({ session_id: session.id, kind: "answer", response: { text: "4217" } });
     expect(right.at(-1)).toMatchObject({ t: "done", verdict: "correct", advanced: true });
 
-    all.push(...(await turn({ session_id: session.id, kind: "skip" })));
-    all.push(...(await turn({ session_id: (await ownSession(student.id, session.id)).id, kind: "skip" })));
+    all.push(...right);
+
+    // the rest of the set, each right first time
+    streamWithTool.mockImplementation(async (call: { onText: (t: string) => void }) => {
+      call.onText("Yes, that's it.");
+      return { text: "", toolInput: { verdict: "correct", misconception: null, hint_level: 0, flag_question: false, flag_reason: null } };
+    });
+    for (let left = 0; left < 5 && (await ownSession(student.id, session.id)).state === "active"; left++) {
+      all.push(...(await turn({ session_id: session.id, kind: "answer", response: { text: "4217" } })));
+    }
 
     const finished = await ownSession(student.id, session.id);
     expect(finished.state).toBe("finished");
@@ -136,7 +144,7 @@ describe("student-facing payloads never contain answer material", () => {
     // the stored tutor transcript is readable by the student too (his own typed answer is his to see)
     assertClean(fake.rows<{ role: string }>("messages").filter((m) => m.role === "tutor"));
     assertClean(fake.rows("attempts").map((a) => ({ ...(a as object), response_text: undefined, response_json: undefined })));
-    expect(fake.rows("attempts")).toHaveLength(2);
+    expect(fake.rows("attempts")).toHaveLength(4);
     expect(fake.rows("mastery")).toHaveLength(1);
   });
 
@@ -154,7 +162,14 @@ describe("student-facing payloads never contain answer material", () => {
 
   it("another student's session id is rejected", async () => {
     const session = await startSession(student.id, "set1");
-    await expect(handleTurn({ ...student, id: "someone-else" }, { session_id: session.id, kind: "skip" }, () => undefined)).rejects.toThrow(/not found/i);
+    await expect(handleTurn({ ...student, id: "someone-else" }, { session_id: session.id, kind: "chat", text: "hi" }, () => undefined)).rejects.toThrow(/not found/i);
+  });
+
+  it("a question cannot be skipped: the request is refused before it reaches the session", () => {
+    const session_id = "5b0b4f0e-8a3b-4c59-9a55-0d6c1f0a7e11";
+    expect(TurnInput.safeParse({ session_id, kind: "skip" }).success).toBe(false);
+    expect(TurnInput.safeParse({ session_id, kind: "chat", text: "hi" }).success).toBe(true);
+    expect(TurnInput.safeParse({ session_id, kind: "answer", response: { text: "12" } }).success).toBe(true);
   });
 });
 
