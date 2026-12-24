@@ -126,7 +126,7 @@ export function TeachModal({ example, writing, again, failed, onRetry, sessionId
     <div ref={pageRef} className="fixed inset-0 z-50 flex items-end justify-center bg-stone-900/50 p-0 sm:items-center sm:p-4"
       onPointerDown={() => { justDragged.current = false; }}
       onClick={(e) => { if (e.target === e.currentTarget && !justDragged.current) onClose(); }}>
-      <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="teach-title" tabIndex={-1} className="flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-t-2xl bg-white shadow-xl outline-none sm:rounded-2xl">
+      <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="teach-title" tabIndex={-1} className="flex h-[min(92dvh,46rem)] w-full max-w-2xl flex-col rounded-t-2xl bg-white shadow-xl outline-none sm:rounded-2xl">
         <div className="flex cursor-grab touch-none select-none items-start gap-3 border-b border-stone-200 px-5 py-4 active:cursor-grabbing"
           onPointerDown={(e) => {
             if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
