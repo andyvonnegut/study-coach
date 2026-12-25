@@ -163,6 +163,17 @@ export async function readySheets(classworkIds: string[]): Promise<Map<string, H
   return out;
 }
 
+/** Every worksheet that can be done here on work Classroom still shows as open, with its classwork item. */
+export async function openSheets(): Promise<{ sheet: HomeworkSheetRow; item: ClassworkRow }[]> {
+  const sheets = must(await db().from("homework_sheets").select("*").eq("status", "ready").order("created_at"), "sheets") as HomeworkSheetRow[];
+  if (!sheets.length) return [];
+  const items = must(await db().from("classwork").select("*").in("id", [...new Set(sheets.map((s) => s.classwork_id))]).is("removed_at", null), "classwork") as ClassworkRow[];
+  return sheets.flatMap((sheet) => {
+    const item = items.find((i) => i.id === sheet.classwork_id);
+    return item && open(item.classroom_status) ? [{ sheet, item }] : [];
+  });
+}
+
 export type SheetView = { sheet: HomeworkSheetRow; questions: (HomeworkQuestionRow & { answer: string; checks: number })[] };
 
 export async function sheetView(sheetId: string, studentId: string | null): Promise<SheetView | null> {

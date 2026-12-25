@@ -2,13 +2,13 @@ import Link from "next/link";
 import { WorkFeedback } from "@/components/coach/Feedback";
 import { Badge, Card, Empty, H2 } from "@/components/ui";
 import { catchUpList } from "@/lib/catchup";
-import { latestFeedback } from "@/lib/coach/feedback";
-import { readySheets } from "@/lib/coach/sheets";
+import { feedbackSince, latestFeedback } from "@/lib/coach/feedback";
+import { openSheets, readySheets } from "@/lib/coach/sheets";
 import { requirePage } from "@/lib/auth";
-import { daysBetween, localDate, prettyDate } from "@/lib/dates";
+import { addDays, daysBetween, localDate, prettyDate } from "@/lib/dates";
 import { groupHomework, homeworkState } from "@/lib/homework";
 import { db, must } from "@/lib/supabase/admin";
-import type { AssignmentRow, ClassRow } from "@/lib/types";
+import type { AssignmentRow, ClassRow, ClassworkRow } from "@/lib/types";
 import { tickHomework } from "./actions";
 
 export default async function StudentHomework() {
@@ -25,6 +25,12 @@ export default async function StudentHomework() {
   const sheets = await readySheets(linked);
   // TEMPORARY (lib/catchup.ts): older work Classroom still shows as not handed in, that is not already listed below.
   const older = (await catchUpList()).filter((c) => !linked.includes(c.classworkId));
+  // Worksheets and feedback on classwork that is not in the lists below: work with no due date, and work already marked done.
+  const listed = new Set([...linked, ...older.map((c) => c.classworkId)]);
+  const moreSheets = (await openSheets()).filter((s) => !listed.has(s.item.id));
+  const moreWork = [...new Map(moreSheets.map((s) => [s.item.id, s.item])).values()];
+  const recent = (await feedbackSince(`${addDays(today, -21)}T00:00:00Z`)).filter((f) => !linked.includes(f.classwork_id));
+  const recentItems = recent.length ? (must(await db().from("classwork").select("id, title, class_id, due_date, classroom_status, source_url").in("id", recent.map((f) => f.classwork_id)), "classwork") as Pick<ClassworkRow, "id" | "title" | "class_id" | "due_date" | "classroom_status" | "source_url">[]) : [];
   // Homework has a date to hand it in by; notes and classwork without one are under Lessons.
   const todo = open.filter((a) => a.due_date);
   const due = (a: AssignmentRow) => {
@@ -77,6 +83,47 @@ export default async function StudentHomework() {
           <H2>Missing <Badge tone="red">{missing.length}</Badge></H2>
           <p className="mb-1 text-sm text-stone-600">Classroom shows these as not handed in. Some old ones may not be needed any more: ask a parent or your teacher.</p>
           <ul className="divide-y divide-stone-100">{missing.map((a) => <Row key={a.id} a={a} />)}</ul>
+        </Card>
+      )}
+      {moreWork.length > 0 && (
+        <Card>
+          <H2>Classwork you can do here <Badge>{moreWork.length}</Badge></H2>
+          <p className="mb-1 text-sm text-stone-600">These have no due date in Classroom, so they are not in the lists above. Classroom still shows them as not handed in.</p>
+          <ul className="divide-y divide-stone-100">
+            {moreWork.map((item) => {
+              const mine = moreSheets.filter((s) => s.item.id === item.id);
+              return (
+                <li key={item.id} className="py-3">
+                  <p className="font-medium">{item.source_url ? <a href={item.source_url} target="_blank" rel="noreferrer" className="underline decoration-stone-300">{item.title}</a> : item.title}</p>
+                  <p className="text-sm text-stone-500">{className(item.class_id)}{item.due_date ? ` · due ${prettyDate(item.due_date)}` : ""}</p>
+                  <p className="mt-1 flex flex-wrap gap-2">
+                    {mine.map(({ sheet }) => (
+                      <Link key={sheet.id} href={`/homework/work/${sheet.id}`} className="inline-flex rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700">{mine.length === 1 ? "Work on it here" : `Work on it here: ${sheet.title}`}</Link>
+                    ))}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
+      {recent.length > 0 && (
+        <Card>
+          <H2>Feedback on your work <Badge>{recent.length}</Badge></H2>
+          <p className="mb-1 text-sm text-stone-600">What Study Coach made of work you attached in Classroom in the last three weeks, before your teacher grades it.</p>
+          <ul className="divide-y divide-stone-100">
+            {recent.map((f) => {
+              const item = recentItems.find((i) => i.id === f.classwork_id);
+              if (!item) return null;
+              return (
+                <li key={f.id} className="py-3">
+                  <p className="font-medium">{item.source_url ? <a href={item.source_url} target="_blank" rel="noreferrer" className="underline decoration-stone-300">{item.title}</a> : item.title}</p>
+                  <p className="text-sm text-stone-500">{[className(item.class_id), item.due_date ? `due ${prettyDate(item.due_date)}` : "", item.classroom_status ?? ""].filter(Boolean).join(" · ")}</p>
+                  <WorkFeedback fb={f} timezone={profile.timezone} />
+                </li>
+              );
+            })}
+          </ul>
         </Card>
       )}
       {older.length > 0 && (
