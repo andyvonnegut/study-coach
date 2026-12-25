@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { latestFeedback } from "@/lib/coach/feedback";
+import { sheetProgress } from "@/lib/coach/sheets";
 import { ClassworkItem, TopicList, type ItemOptions } from "@/components/classwork/Items";
 import { Badge, Card, Empty, H2 } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
@@ -58,7 +59,8 @@ export default async function ParentClasswork({ searchParams }: { searchParams: 
     </details>
   );
   const feedback = await latestFeedback(rows.filter((r) => r.submitted.length > 0).map((r) => r.id));
-  const options: ItemOptions = { files, fileBase: "/api/parent/classwork/file", fresh, control, feedback, thumbs: tab !== "assignments" };
+  const progress = await sheetProgress(rows.filter((r) => r.submitted.length > 0 && !/graded|returned/i.test(r.classroom_status ?? "")).map((r) => r.id));
+  const options: ItemOptions = { files, fileBase: "/api/parent/classwork/file", fresh, control, feedback, progress, thumbs: tab !== "assignments" };
   const shown = cls ? [cls] : withWork;
   const counts = { assignments: rows.filter(isAssigned).length, lessons: rows.filter(isLesson).length, days: rows.length };
 

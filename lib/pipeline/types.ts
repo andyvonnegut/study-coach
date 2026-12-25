@@ -21,4 +21,4 @@ export type StepContext = {
   blockIfFatal(e: unknown): boolean;
 };
 
-export type StepName = "pull" | "extract" | "evaluate" | "refine" | "plan" | "author" | "verify" | "remind";
+export type StepName = "pull" | "extract" | "sheets" | "evaluate" | "refine" | "plan" | "author" | "verify" | "remind";

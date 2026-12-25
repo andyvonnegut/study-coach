@@ -4,6 +4,7 @@ import { applySnapshot, recordFailedRun } from "@/lib/classroom/apply";
 import { offerUploads } from "@/lib/classroom/files";
 import { filesAwaitingReview } from "@/lib/classroom/review";
 import { workAwaitingEvaluation } from "@/lib/coach/pick";
+import { sheetsAwaiting } from "@/lib/coach/sheets";
 import { missingFiles } from "@/lib/ingest/classwork-files";
 import { classroomFreshness } from "@/lib/classroom/fresh";
 import { FailedRun, Snapshot } from "@/lib/classroom/snapshot";
@@ -54,7 +55,7 @@ export async function POST(request: Request) {
     // New lessons or homework go through the daily steps now rather than at the next 2:30 PM,
     // and so do attachments that are still waiting to be read into the class notes.
     const day = localDate(TZ, taken);
-    if (result.newImports > 0 || result.homeworkChanged || (await workAwaitingEvaluation(day)) > 0 || (await filesAwaitingReview(day)) > 0) {
+    if (result.newImports > 0 || result.homeworkChanged || (await sheetsAwaiting(day)) > 0 || (await workAwaitingEvaluation(day)) > 0 || (await filesAwaitingReview(day)) > 0) {
       after(async () => {
         try {
           await runPipeline("manual", { remind: false });

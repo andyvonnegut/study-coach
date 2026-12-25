@@ -9,6 +9,7 @@
 import { createElement } from "react";
 import { CatchUp, CatchUpDone } from "@/emails/CatchUp";
 import { classroomFreshness } from "@/lib/classroom/fresh";
+import { readySheets } from "@/lib/coach/sheets";
 import { localDate, prettyDate } from "@/lib/dates";
 import { sendOnce, type SendResult } from "@/lib/email";
 import { env } from "@/lib/env";
@@ -17,7 +18,7 @@ import type { AssignmentRow, ClassRow, ClassworkRow, Profile } from "@/lib/types
 
 export const CATCH_UP_THROUGH = "2026-12-10";
 
-export type CatchUpItem = { title: string; className: string; due: string; url: string | null; hasWork: boolean };
+export type CatchUpItem = { title: string; className: string; due: string; url: string | null; hasWork: boolean; /** Where the worksheet can be done in Study Coach, when it can. */ workUrl: string | null };
 
 /** Classroom's own word for the item decides, not the marks made in this app. */
 const open = (status: string | null) => !status || /missing|assigned/i.test(status);
@@ -28,9 +29,16 @@ export async function catchUpList(): Promise<CatchUpItem[]> {
   const homework = must(await db().from("assignments").select("classwork_id, parent_mark").eq("parent_mark", "not_needed"), "assignments") as Pick<AssignmentRow, "classwork_id" | "parent_mark">[];
   // A parent's "Not needed" is the one mark that takes an item off: work the teacher no longer accepts.
   const notNeeded = new Set(homework.map((h) => h.classwork_id));
-  return rows
-    .filter((r) => r.due_date && r.kind !== "material" && r.kind !== "announcement" && open(r.classroom_status) && !notNeeded.has(r.id))
-    .map((r) => ({ title: r.title, className: classes.find((c) => c.id === r.class_id)?.name ?? "", due: prettyDate(r.due_date!), url: r.source_url, hasWork: (r.submitted ?? []).length > 0 }));
+  const left = rows.filter((r) => r.due_date && r.kind !== "material" && r.kind !== "announcement" && open(r.classroom_status) && !notNeeded.has(r.id));
+  const sheets = await readySheets(left.map((r) => r.id));
+  return left.map((r) => ({
+    title: r.title,
+    className: classes.find((c) => c.id === r.class_id)?.name ?? "",
+    due: prettyDate(r.due_date!),
+    url: r.source_url,
+    hasWork: (r.submitted ?? []).length > 0,
+    workUrl: sheets.has(r.id) ? `${env.appUrl()}/homework/work/${sheets.get(r.id)!.id}` : null,
+  }));
 }
 
 export type CatchUpResult = { state: "sent" | "stale" | "finished" | "nobody"; left: number; results: SendResult[] };

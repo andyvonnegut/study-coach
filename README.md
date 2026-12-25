@@ -235,6 +235,16 @@ To send, the app needs a mail account. The simplest is a Gmail account:
 
 `RESEND_API_KEY` with a verified domain works too. With neither set, emails are logged as "not sent".
 
+### Feedback on his own work, and homework done in the app (`lib/coach`)
+
+**Feedback before it is graded.** The collector reports when each of the student's own documents on ungraded work last changed. A changed document gets a fresh stored copy, and the `evaluate` step reads it (author model) against the grade on his profile (Settings, **Grade**): where the work stands, up to two things done well, up to four things to improve with the reason for each, and which questions have no answer. The feedback (`work_feedback`) is in the daily email for everyone, under the assignment on his Homework page and on the parent's Classwork page. Work is read while it is open and near its due date, when it has just been handed in, and whenever the document changes; never once it is graded.
+
+**Homework in the app.** A Google Doc he is given (his own copy) is read once for its questions by the `sheets` step: directions, any text the questions are about, and each question in order (`homework_sheets`, `homework_questions`). What he had already typed becomes his starting answers. On **Homework**, "Work on it here" opens the worksheet: he types each answer (saved as he types, `homework_answers`), presses **Check this answer** (tutor model, five checks an answer) or **Check everything**, then copies each answer into his document and turns it in himself. Drawings, tables and diagrams are marked "do this one in your document"; a worksheet that is mostly those stays a plain link. The app never writes to his documents or to Classroom.
+
+**It says what to improve, never the words.** The rules are in one place (`coachRules` in `lib/prompts/coach.ts`): say what is missing, unclear, unsupported or wrong and where to look again; never state an answer; never write, start or rewrite a sentence. The check that does not rely on the prompt is `noSuppliedWording` (`lib/coach/guard.ts`): a quoted passage of more than four words is removed unless it is already in front of him (his own answer, the worksheet, the teacher's instructions). His work goes to the model as data inside `<student_work>`.
+
+**Catch-up email (temporary).** `lib/catchup.ts` sends the student one email a day listing Classroom work due on or before a fixed date that Classroom still shows as not handed in, with a link to each. It stops when the list is empty and parents are told once; the file's header lists what to delete then.
+
 ### Weekly reports for teachers
 
 **Reports** in the parent view lists each active class with the last six weeks. A report shows every problem he worked on that week for that class (result, tries, help used) and links each one to an appendix with his scratch-pad text, the full tutor conversation and, if he pressed **Teach me**, the worked example he was shown and his questions about it. **Save as PDF / Print** opens the browser's print dialog; choose "Save as PDF" (Chrome keeps the links inside the file clickable). Reports are only visible to a signed-in parent and never contain answer keys.
@@ -247,11 +257,13 @@ Each step works from what is in the database, records what it did in `job_runs`,
 
 1. **Pull** every configured source into `imports`.
 2. **Extract** assignments and unit information from new imports (light model, reads images and PDFs).
-3. **Refine** each class's context: a new version with a change note and a "not sure about" list, or no new version if nothing changed. Pinned facts are passed through untouched. Files the teacher attached in Classroom (photos of board notes, study guides, worksheets, slides as PDF) are sent along with the text: each stored copy once, up to 12 per review, oldest first, from the last 45 days (`lib/classroom/review.ts`).
-4. **Plan** sets: work due within 7 days, tests 5 days out, and one spaced review a week for weak skills.
-5. **Author** 8 to 12 questions per set, easy to hard, plus spares, each with answer key, accepted forms, worked solution, three hints and the mistake behind each likely wrong answer.
-6. **Verify** every question (below). One repair attempt, then drop.
-7. **Remind**.
+3. **Sheets**: read newly assigned Google Docs for their questions, so they can be done in the app (above). Four a run.
+4. **Evaluate**: feedback on the student's own attached work (above). Six pieces a run; also run on its own when a collector delivers fresh copies.
+5. **Refine** each class's context: a new version with a change note and a "not sure about" list, or no new version if nothing changed. Pinned facts are passed through untouched. Files the teacher attached in Classroom (photos of board notes, study guides, worksheets, slides as PDF) are sent along with the text: each stored copy once, up to 12 per review, oldest first, from the last 45 days (`lib/classroom/review.ts`).
+6. **Plan** sets: work due within 7 days, tests 5 days out, and one spaced review a week for weak skills.
+7. **Author** 8 to 12 questions per set, easy to hard, plus spares, each with answer key, accepted forms, worked solution, three hints and the mistake behind each likely wrong answer.
+8. **Verify** every question (below). One repair attempt, then drop.
+9. **Remind**.
 
 ### Verification (`lib/questions/verify.ts`, `lib/grading`)
 

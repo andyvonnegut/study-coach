@@ -2,6 +2,7 @@ import Link from "next/link";
 import { WorkFeedback } from "@/components/coach/Feedback";
 import { Badge, Card, Empty, H2 } from "@/components/ui";
 import { latestFeedback } from "@/lib/coach/feedback";
+import { readySheets } from "@/lib/coach/sheets";
 import { requirePage } from "@/lib/auth";
 import { daysBetween, localDate, prettyDate } from "@/lib/dates";
 import { groupHomework, homeworkState } from "@/lib/homework";
@@ -17,7 +18,10 @@ export default async function StudentHomework() {
   const all = must(await db().from("assignments").select("*"), "assignments") as AssignmentRow[];
   const { todo: open, missing, closed } = groupHomework(all, today);
   // What Study Coach made of the work he has attached in Classroom, while there is still time to improve it.
-  const feedback = await latestFeedback([...open, ...missing].map((a) => a.classwork_id).filter((id): id is string => Boolean(id)));
+  const linked = [...open, ...missing].map((a) => a.classwork_id).filter((id): id is string => Boolean(id));
+  const feedback = await latestFeedback(linked);
+  // Google Doc worksheets whose questions can be answered here.
+  const sheets = await readySheets(linked);
   // Homework has a date to hand it in by; notes and classwork without one are under Lessons.
   const todo = open.filter((a) => a.due_date);
   const due = (a: AssignmentRow) => {
@@ -29,11 +33,13 @@ export default async function StudentHomework() {
   const Row = ({ a }: { a: AssignmentRow }) => {
     const ticked = homeworkState(a, today) === "says_done";
     const fb = a.classwork_id ? feedback.get(a.classwork_id) : undefined;
+    const sheet = a.classwork_id ? sheets.get(a.classwork_id) : undefined;
     return (
       <li className="flex items-start justify-between gap-3 py-3">
         <div className="min-w-0">
           <p className="font-medium">{a.source_url ? <a href={a.source_url} target="_blank" rel="noreferrer" className="underline decoration-stone-300">{a.title}</a> : a.title}</p>
           <p className="text-sm text-stone-500">{className(a.class_id)} · {due(a)}</p>
+          {sheet && <p className="mt-1"><Link href={`/homework/work/${sheet.id}`} className="inline-flex rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700">Work on it here</Link></p>}
           {ticked && <p className="mt-0.5 text-sm text-indigo-700">You said it&apos;s done. It shows as done once Classroom has it turned in.</p>}
           {fb && <WorkFeedback fb={fb} timezone={profile.timezone} />}
         </div>

@@ -107,7 +107,7 @@ describe("daily pipeline", () => {
     expect(questions.every((q) => q.verification_status === "verified")).toBe(true);
     expect(questions.every((q) => Boolean(q.prompt_version))).toBe(true); // prompt version is stored on what it produced
     expect(fake.rows("question_secrets")).toHaveLength(10);
-    expect(Object.keys(run.steps)).toEqual(["pull", "extract", "evaluate", "refine", "plan", "author", "verify", "remind"]);
+    expect(Object.keys(run.steps)).toEqual(["pull", "extract", "sheets", "evaluate", "refine", "plan", "author", "verify", "remind"]);
     expect(fake.rows("job_runs")).toHaveLength(1);
   });
 

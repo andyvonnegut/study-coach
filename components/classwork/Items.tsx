@@ -60,11 +60,14 @@ export type ItemOptions = {
   plain?: boolean;
   /** The newest feedback on the student's own work, by item id. */
   feedback?: Map<string, WorkFeedbackRow>;
+  /** How far along the worksheet is, when it is being done in the app, by item id. */
+  progress?: Map<string, { answered: number; total: number; checks: number }>;
   thumbs?: boolean;
 };
 
-export function ClassworkItem({ row, files, fileBase, fresh, lead, control, plain, thumbs, feedback }: { row: ClassworkRow } & ItemOptions) {
+export function ClassworkItem({ row, files, fileBase, fresh, lead, control, plain, thumbs, feedback, progress }: { row: ClassworkRow } & ItemOptions) {
   const fb = plain ? undefined : feedback?.get(row.id);
+  const inApp = plain ? undefined : progress?.get(row.id);
   const copies = files.filter((f) => f.classwork_id === row.id);
   const isNew = fresh?.get(row.id);
   const removed = Boolean(row.removed_at);
@@ -98,6 +101,7 @@ export function ClassworkItem({ row, files, fileBase, fresh, lead, control, plai
       {body && <p className={`mt-0.5 whitespace-pre-line text-sm text-stone-600 ${post ? "line-clamp-6" : "line-clamp-3"}`} title={body}>{body}</p>}
       <Attachments list={row.materials} copies={copies} fileBase={fileBase} thumbs={thumbs} />
       {!plain && <Attachments list={row.submitted} copies={copies} fileBase={fileBase} mine />}
+      {inApp && <p className="mt-1 text-xs text-stone-600">Can be done in Study Coach: {inApp.answered} of {inApp.total} answered{inApp.checks ? `, ${inApp.checks} ${inApp.checks === 1 ? "check" : "checks"} of single answers` : ""}.</p>}
       {fb && <WorkFeedback fb={fb} />}
       {control?.(row)}
     </li>
