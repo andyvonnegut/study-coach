@@ -108,7 +108,9 @@ describe("rules for practice made from lessons", () => {
     expect(sizeFor(4)).toMatchObject({ size: 20, parts: 2 });
     expect(sizeFor(10)).toMatchObject({ size: 20, parts: 2 });
     expect(sizeFor(11)).toMatchObject({ size: 30, parts: 3 });
-    expect(sizeFor(11).est_usd).toBeCloseTo(1.65);
+    expect(sizeFor(1).est_usd).toBeCloseTo(0.8);
+    expect(sizeFor(5).est_usd).toBeCloseTo(1.2);
+    expect(sizeFor(11).est_usd).toBeCloseTo(1.8);
   });
 
   it("splits lessons into shares that keep their order and lose none", () => {
@@ -188,7 +190,7 @@ describe("asking for practice", () => {
     await seed(3);
     const first = await requestSet(student, ["L2"]);
     expect(first.created).toBe(true);
-    expect(first.set).toMatchObject({ kind: "lesson", title: "Practice: Lesson 2 notes", status: "draft", plan_key: "lesson:L2", requested_by: KID, class_id: "c1", build: { size: 10, parts: 1, est_usd: 0.55 } });
+    expect(first.set).toMatchObject({ kind: "lesson", title: "Practice: Lesson 2 notes", status: "draft", plan_key: "lesson:L2", requested_by: KID, class_id: "c1", build: { size: 10, parts: 1, est_usd: 0.8 } });
     const again = await requestSet(student, ["L2"]);
     expect(again.created).toBe(false);
     expect(again.set.id).toBe(first.set.id);
@@ -219,15 +221,15 @@ describe("asking for practice", () => {
   it("stops at the day's limit, counting a set still being written at its estimate", async () => {
     await seed(40);
     fake.rows<Record<string, unknown>>("settings")[0].asked_sets_daily_usd = 2;
-    const big = Array.from({ length: 12 }, (_, i) => `L${i + 1}`); // about $1.65
+    const big = Array.from({ length: 12 }, (_, i) => `L${i + 1}`); // about $1.80
     await requestSet(student, big);
-    expect((await allowance(KID, "America/New_York")).spent).toBeCloseTo(1.65);
+    expect((await allowance(KID, "America/New_York")).spent).toBeCloseTo(1.8);
     await expect(requestSet(student, ["L20"])).rejects.toMatchObject({ status: 429, message: LIMIT_MESSAGE });
     // once it is finished, what it really cost is what counts
     const set = sets()[0];
     await fake.from("question_sets").update({ status: "ready" }).eq("id", set.id);
-    await fake.from("llm_usage").insert({ set_id: set.id, cost_usd: 1.2, purpose: "author" });
-    expect((await allowance(KID, "America/New_York")).left).toBeCloseTo(0.8);
+    await fake.from("llm_usage").insert({ set_id: set.id, cost_usd: 1, purpose: "author" });
+    expect((await allowance(KID, "America/New_York")).left).toBeCloseTo(1);
     expect((await requestSet(student, ["L20"])).created).toBe(true);
   });
 

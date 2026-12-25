@@ -4,7 +4,7 @@ import { MakePractice, PRACTICE_NOTICES, SetAction } from "@/components/practice
 import { Card, Empty, H2, Notice } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
 import { isLesson, lessonsTab } from "@/lib/classroom/view";
-import { canPractise, EST_PER_PART_USD } from "@/lib/practice/lessons";
+import { canPractise, MIN_SET_USD } from "@/lib/practice/lessons";
 import { byLesson, library } from "@/lib/practice/library";
 import { allowance } from "@/lib/practice/limit";
 import { db, must } from "@/lib/supabase/admin";
@@ -29,7 +29,7 @@ export default async function StudentLessons({ searchParams }: { searchParams: P
   const files = rows.length ? (must(await db().from("classwork_files").select("*").in("classwork_id", rows.map((r) => r.id)), "classwork files") as ClassworkFileRow[]) : [];
   const sets = byLesson(await library(profile.id));
   const { left } = await allowance(profile.id, profile.timezone);
-  const capped = left < EST_PER_PART_USD;
+  const capped = left < MIN_SET_USD;
   const back = cls ? `/lessons?class=${cls.id}` : "/lessons";
   const usable = new Set(rows.filter((r) => canPractise(r, files)).map((r) => r.id));
 

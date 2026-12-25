@@ -57,7 +57,7 @@ export function ReviewPicker({ groups, chosen, action, back, capped }: { groups:
       })}
       <div className="sticky bottom-0 -mx-4 border-t border-stone-200 bg-stone-50 px-4 py-3">
         <p className="mb-2 text-sm text-stone-700" aria-live="polite">
-          {count === 0 ? "Tick the lessons to practise." : count > MAX_LESSONS ? `That is more than ${MAX_LESSONS} lessons. Untick some.` : `${count} ${count === 1 ? "lesson" : "lessons"}: about ${size.size} questions. It takes about ${size.parts === 1 ? "5 to 10" : "10 to 15"} minutes to write.`}
+          {count === 0 ? "Tick the lessons to practise." : count > MAX_LESSONS ? `That is more than ${MAX_LESSONS} lessons. Untick some.` : `${count} ${count === 1 ? "lesson" : "lessons"}: about ${size.size} questions. It takes about 5 minutes to write.`}
         </p>
         <Submit count={count} capped={capped} />
       </div>

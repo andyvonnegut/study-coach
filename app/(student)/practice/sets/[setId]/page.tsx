@@ -5,7 +5,7 @@ import { KIND_LABEL, MakePractice, SetAction } from "@/components/practice/SetAc
 import { Card, H2 } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
 import { prettyDate, localDate } from "@/lib/dates";
-import { EST_PER_PART_USD } from "@/lib/practice/lessons";
+import { MIN_SET_USD } from "@/lib/practice/lessons";
 import { entryFor } from "@/lib/practice/library";
 import { allowance } from "@/lib/practice/limit";
 import { db } from "@/lib/supabase/admin";
@@ -24,7 +24,7 @@ export default async function PracticeSet({ params }: { params: Promise<{ setId:
   const units = [...new Set(lessons.map((l) => l.topic ?? "No unit"))];
   const waiting = state === "writing" || state === "checking";
   const { left } = await allowance(profile.id, profile.timezone);
-  const capped = left < EST_PER_PART_USD;
+  const capped = left < MIN_SET_USD;
   const lessonIds = lessons.map((l) => l.id);
   const back = lessons.length === 1 && cls ? `/lessons?class=${cls.id}` : "/lessons";
 
@@ -40,7 +40,7 @@ export default async function PracticeSet({ params }: { params: Promise<{ setId:
         {waiting && (
           <div className="space-y-3">
             <Waiting setId={set.id} state={state} />
-            <p className="text-sm text-stone-600">This takes about {(set.build?.parts ?? 1) > 1 ? "10 to 15" : "5 to 10"} minutes. You can leave this page: it will be under Practice when it is ready.</p>
+            <p className="text-sm text-stone-600">This takes about 5 minutes. You can leave this page: it will be under Practice when it is ready.</p>
           </div>
         )}
         {state === "ready" && (

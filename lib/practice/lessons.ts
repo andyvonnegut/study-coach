@@ -11,7 +11,7 @@ import type { ClassworkFileRow, ClassworkRow } from "@/lib/types";
  * each lesson, in parts, so a whole term fits.
  */
 
-export { EST_PER_PART_USD, FILES_DIRECT, MAX_LESSONS, sizeFor } from "./size";
+export { FILES_DIRECT, MAX_LESSONS, MIN_SET_USD, sizeFor } from "./size";
 
 export const FILES_PER_LESSON = 8;
 /** A lesson with no file needs at least this much written by the teacher to practise from. */

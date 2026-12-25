@@ -4,7 +4,7 @@ import { Card, Empty, Notice } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
 import { dayOf, isLesson, lessonsTab } from "@/lib/classroom/view";
 import { prettyDate } from "@/lib/dates";
-import { canPractise, EST_PER_PART_USD } from "@/lib/practice/lessons";
+import { canPractise, MIN_SET_USD } from "@/lib/practice/lessons";
 import { allowance } from "@/lib/practice/limit";
 import { db, must } from "@/lib/supabase/admin";
 import type { ClassRow, ClassworkFileRow, ClassworkRow } from "@/lib/types";
@@ -28,7 +28,7 @@ export default async function BuildReview({ searchParams }: { searchParams: Prom
   }
   const chosen = unit ? groups.filter((g) => g.topic === unit).flatMap((g) => g.items.map((i) => i.id)) : [];
   const { left } = await allowance(profile.id, profile.timezone);
-  const capped = left < EST_PER_PART_USD;
+  const capped = left < MIN_SET_USD;
 
   return (
     <div className="space-y-5">

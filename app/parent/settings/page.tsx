@@ -111,7 +111,7 @@ export default async function SettingsPage() {
       <Card>
         <H2>Practice he asks for</H2>
         <p className="mb-3 text-sm text-stone-600">
-          The student can make practice from any lesson, and reviews from several lessons of one class. A set of about 10 questions costs about $0.55 to write and check; a review of a whole term about $1.65. This is the most he can spend that way in one day. Sets written by themselves for new lessons are not counted, and the monthly limit above still applies to everything.
+          The student can make practice from any lesson, and reviews from several lessons of one class. A set from one lesson (about 10 questions) costs about $0.80 to write and check; a review of a whole term (about 30) about $1.80. This is the most he can spend that way in one day. Sets written by themselves for new lessons are not counted, and the monthly limit above still applies to everything.
         </p>
         <ActionForm action={savePracticeLimit} className="flex flex-wrap items-end gap-3">
           <div><label className={label} htmlFor="asked">Dollars a day</label><input id="asked" name="asked_sets_daily_usd" type="number" min={0} max={100} step="0.5" defaultValue={asked?.limit ?? 4} className={`${input} w-28`} /></div>
