@@ -68,7 +68,8 @@ export async function refineClass(cls: ClassRow, ctx: Pick<StepContext, "today" 
     content: attached.blocks.length ? [...attached.blocks, { type: "text", text: prompt }] : prompt,
     schema: ContextRefineSchema,
     effort: "medium",
-    maxTokens: 8000,
+    // The notes for a class with a lot of material, plus the thinking before them, pass 8,000 tokens.
+    maxTokens: 20_000,
     timeoutMs: attached.blocks.length ? 240_000 : 150_000,
   });
   // Shown once, whatever the review made of them. A copy that could not be read is not offered again either.
