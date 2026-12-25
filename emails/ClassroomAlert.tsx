@@ -9,7 +9,7 @@ export function ClassroomAlert({ what, lastRead, fix, appUrl }: ClassroomAlertPr
     <EmailLayout preview="Google Classroom was not read today">
       <Heading style={styles.h1}>Google Classroom was not read today</Heading>
       <Text style={styles.p}>{what}</Text>
-      <Text style={styles.p}>{lastRead ? `It was last read ${lastRead}.` : "It has not been read yet."} Today&apos;s homework email uses what was known then. The collector tries again every hour, and what it finds is added as soon as it arrives.</Text>
+      <Text style={styles.p}>{lastRead ? `It was last read ${lastRead}.` : "It has not been read yet."} Today&apos;s homework email uses what was known then. The collector tries again at its next reading (6:00 AM, 2:30 PM and 6:00 PM), and what it finds is added as soon as it arrives.</Text>
       {fix.length > 0 && (
         <Section>
           <Text style={styles.h2}>What to check</Text>

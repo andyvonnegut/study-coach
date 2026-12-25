@@ -57,7 +57,7 @@ export default async function SettingsPage() {
                 <ul className="ml-5 list-disc text-stone-700">{classroom.lastOk!.problems.map((p, i) => <li key={i}>{p}</li>)}</ul>
               </details>
             )}
-            <p className="text-stone-500">Classroom is read every hour during the day. If a day is missed, parents get one email saying so.</p>
+            <p className="text-stone-500">Classroom is read three times a day (about 6:00 AM, 2:30 PM and 6:00 PM). If a day is missed, parents get one email saying so.</p>
           </div>
         )}
       </Card>
@@ -76,7 +76,12 @@ export default async function SettingsPage() {
                   <div><label className={label} htmlFor={`n-${p.id}`}>Name</label><input id={`n-${p.id}`} name="display_name" defaultValue={p.display_name} className={input} /></div>
                   <div><label className={label} htmlFor={`z-${p.id}`}>Time zone</label><input id={`z-${p.id}`} name="timezone" defaultValue={p.timezone} className={input} /></div>
                   {p.role === "student" ? (
-                    <input type="hidden" name="time" value={prefs.time ?? "16:00"} />
+                    <div>
+                      <input type="hidden" name="time" value={prefs.time ?? "16:00"} />
+                      <label className={label} htmlFor={`g-${p.id}`}>Grade</label>
+                      <input id={`g-${p.id}`} name="grade_level" type="number" min={1} max={12} defaultValue={p.grade_level ?? ""} className={input} />
+                      <p className="mt-1 text-xs text-stone-500">Feedback on homework is judged against this grade.</p>
+                    </div>
                   ) : (
                     <div><label className={label} htmlFor={`t-${p.id}`}>Weekly digest time</label><input id={`t-${p.id}`} name="digest_time" type="time" defaultValue={prefs.digest_time ?? "18:00"} className={input} /></div>
                   )}

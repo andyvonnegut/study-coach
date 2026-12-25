@@ -71,6 +71,17 @@ export async function filesToReview(classId: string, today: string): Promise<Rev
   return pickForReview(rows, files, today);
 }
 
+/** How many of the teacher's files are still to be read into the class notes, over every class that is switched on. */
+export async function filesAwaitingReview(today: string): Promise<number> {
+  const classes = must(await db().from("classes").select("id").eq("active", true), "classes") as { id: string }[];
+  let n = 0;
+  for (const c of classes) {
+    const pick = await filesToReview(c.id, today);
+    n += pick.send.length + pick.waiting;
+  }
+  return n;
+}
+
 /** One line per file for the prompt, numbered the way the file blocks are labelled. */
 export function describeFiles(files: ReviewFile[]): string[] {
   return files.map(({ file, item }, i) => {

@@ -10,6 +10,8 @@ export type Profile = {
   timezone: string;
   /** Classwork changes after this moment show as "New". */
   classwork_seen_at?: string | null;
+  /** The student's school grade, 1 to 12. Feedback on their own work is judged against it. */
+  grade_level?: number | null;
   reminder_prefs: {
     enabled?: boolean;
     time?: string;

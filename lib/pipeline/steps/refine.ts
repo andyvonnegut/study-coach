@@ -8,6 +8,8 @@ import type { ClassContextRow, ClassRow, ImportRow } from "@/lib/types";
 import type { StepContext, StepResult } from "../types";
 
 const MAX_IMPORT_CHARS = 12_000;
+/** Batches of attachments one class gets in one run. */
+const MAX_ROUNDS = 6;
 
 export async function latestContext(classId: string): Promise<ClassContextRow | null> {
   const { data } = await db().from("class_context").select("*").eq("class_id", classId).order("version", { ascending: false }).limit(1);
@@ -104,10 +106,16 @@ export async function refineStep(ctx: StepContext): Promise<StepResult> {
       break;
     }
     try {
-      const r = await refineClass(cls, ctx);
-      result.counts[r.outcome]++;
-      // more attachments than one review takes: the next run carries on
-      if (r.filesWaiting > 0) result.more = true;
+      // A class with a pile of attachments is read a batch at a time until the pile is gone or the run is out of time.
+      for (let round = 0; round < MAX_ROUNDS; round++) {
+        const r = await refineClass(cls, ctx);
+        result.counts[r.outcome]++;
+        if (r.filesWaiting === 0) break;
+        if (round === MAX_ROUNDS - 1 || ctx.outOfTime()) {
+          result.more = true;
+          break;
+        }
+      }
     } catch (e) {
       if (ctx.blockIfFatal(e)) {
         result.more = true;

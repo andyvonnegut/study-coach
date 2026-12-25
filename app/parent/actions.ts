@@ -266,11 +266,18 @@ export async function saveProfile(_prev: ActionState, form: FormData): Promise<A
     return fail("That time zone isn't recognized. Use a name like America/New_York.");
   }
   const prefs: Profile["reminder_prefs"] = { ...DEFAULT_PREFS[profile.role], ...profile.reminder_prefs, enabled: form.get("enabled") === "on" };
+  let grade: number | null | undefined;
   if (profile.role === "student") {
     const t = time.safeParse(str(form, "time"));
     if (!t.success) return fail("Enter a time.");
     prefs.time = t.data;
     prefs.days = [0, 1, 2, 3, 4, 5, 6].filter((d) => form.get(`day_${d}`) === "on");
+    const g = str(form, "grade_level");
+    if (g) {
+      const parsed = z.coerce.number().int().min(1).max(12).safeParse(g);
+      if (!parsed.success) return fail("Grade is a number from 1 to 12.");
+      grade = parsed.data;
+    } else grade = null;
   } else {
     const t = time.safeParse(str(form, "digest_time"));
     if (!t.success) return fail("Enter a time.");
@@ -278,7 +285,7 @@ export async function saveProfile(_prev: ActionState, form: FormData): Promise<A
     prefs.digest_day = Math.min(6, Math.max(0, Number(str(form, "digest_day")) || 0));
     prefs.alerts = form.get("alerts") === "on";
   }
-  must(await db().from("profiles").update({ display_name: str(form, "display_name") || profile.display_name, timezone, reminder_prefs: prefs }).eq("id", id).select("id"), "save profile");
+  must(await db().from("profiles").update({ display_name: str(form, "display_name") || profile.display_name, timezone, reminder_prefs: prefs, ...(grade !== undefined ? { grade_level: grade } : {}) }).eq("id", id).select("id"), "save profile");
   revalidatePath("/parent/settings");
   return done("Saved.");
 }

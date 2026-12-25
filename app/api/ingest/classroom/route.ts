@@ -2,6 +2,7 @@ import { after } from "next/server";
 import { collectorOk, errorResponse, HttpError } from "@/lib/auth";
 import { applySnapshot, recordFailedRun } from "@/lib/classroom/apply";
 import { offerUploads } from "@/lib/classroom/files";
+import { filesAwaitingReview } from "@/lib/classroom/review";
 import { missingFiles } from "@/lib/ingest/classwork-files";
 import { classroomFreshness } from "@/lib/classroom/fresh";
 import { FailedRun, Snapshot } from "@/lib/classroom/snapshot";
@@ -49,8 +50,10 @@ export async function POST(request: Request) {
     if (Number.isNaN(taken.getTime())) throw new HttpError(400, "taken_at is not a time.");
     const result = await applySnapshot(parsed.data, { day: localDate(TZ, taken) });
     const { offers, waiting } = await offerUploads();
-    // New lessons or homework go through the daily steps now rather than at the next 2:30 PM.
-    if (result.newImports > 0 || result.homeworkChanged) {
+    // New lessons or homework go through the daily steps now rather than at the next 2:30 PM,
+    // and so do attachments that are still waiting to be read into the class notes.
+    const day = localDate(TZ, taken);
+    if (result.newImports > 0 || result.homeworkChanged || (await filesAwaitingReview(day)) > 0) {
       after(async () => {
         try {
           await runPipeline("manual", { remind: false });

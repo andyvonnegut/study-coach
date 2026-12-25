@@ -12,6 +12,8 @@ export type StepContext = {
   today: string;
   timezone: string;
   studentId: string | null;
+  /** The student's school grade, when a parent has set it. */
+  gradeLevel: number | null;
   outOfTime(): boolean;
   /** Set when the Claude API is unusable (out of credit, spend cap, bad key). */
   blocked: LlmError | null;

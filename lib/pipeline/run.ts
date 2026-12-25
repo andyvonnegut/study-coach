@@ -53,6 +53,7 @@ export async function runPipeline(trigger: "cron" | "manual" | "seed", opts: { b
     today: localDate(timezone),
     timezone,
     studentId: profiles[0]?.id ?? null,
+    gradeLevel: profiles[0]?.grade_level ?? null,
     outOfTime: () => Date.now() - started > budget,
     get blocked() {
       return blocked;
