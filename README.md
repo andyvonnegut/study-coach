@@ -185,17 +185,40 @@ Read at the start of every run. Leave a field empty to skip that source.
 - **Google Sheet.** File → Share → Publish to web → CSV. Columns: `class`, `title`, `due`, and optionally `description`, `type`, `status`, `link`.
 - **Calendar.** Any ICS address, such as a Google Calendar's "secret address in iCal format". Each event becomes an assignment due on the event's date.
 
-### The Classwork tab (the whole course so far)
+### Google Classroom (the collector)
 
-The daily doc only carries what is new. To have everything a teacher has posted, the Classwork tab of each course is read straight off Google Classroom, in a browser signed in as the student, and kept in the `classwork` table: one row per item with its topic, kind (assignment, quiz, question, material), posted and due dates, Classroom's status, the teacher's attachments and what the student handed in. Each class page in the parent view shows it as a table under **Classwork**.
+Classroom is read by a script, not a model: the same steps every time, and everything keyed by Classroom's own ids. A **collector** reads three pages of every course and posts one **snapshot**: the Classwork tab (every item; Classroom hides all but the first ten of a topic behind "View more", which the reader opens), the student's "Your work" page (the only place grades show, and a second list of the work to check the first against), and the Stream tab (the teacher's announcements, which are nowhere on Classwork: the day's homework, photos of finished notes, the weekly agenda). It posts the snapshot to `POST /api/ingest/classroom` (bearer `INGEST_TOKEN`). The format is in `lib/classroom/snapshot.ts`; `lib/classroom/apply.ts` takes it in:
 
-1. `npm run classwork -- receive` (waits on this computer for the browser).
-2. In any Classroom page, paste `scripts/classwork-scrape.js` into the console. It walks every course in the side menu and opens each item; watch `__classwork.phase`. When it says `done`, run `__classwork.send()`. The export lands in `classwork-export.json` (git-ignored: it is real coursework).
-3. `npm run classwork -- load` puts it in the database. Add `--dry-run` to only look.
+1. **Classwork** (`classwork` table): one row per item with its topic, kind (assignment, quiz, question, material, announcement), posted and due dates, Classroom's status, grade and points, the teacher's attachments and what the student handed in. Announcements sit under a unit of their own, "Announcements". Each row gets a **category** by rule (`lib/classroom/category.ts`): assignment, test or quiz, lesson, practice, resource. A parent can correct one on the Classwork page; the choice sticks.
+2. **What changed** (`classwork_changes`): new, status, grade, due date, edited, attachments, taken down. The first load of a class is the starting point and logs nothing. An item missing from a page that was read to the end is marked removed, never deleted; a page that suddenly shows a quarter fewer items is treated as not fully read.
+3. **Homework** follows from classwork: an item with a due date, or one Classroom calls Missing, is homework. Undated items (board notes, slides, review games) are the record of what was taught and stay out of the homework list.
+4. **Class notes**: new and reworded lessons become one `classroom` import per class, and the teacher's attachments are shown to the class-notes review (below).
+5. **A run record** (`classroom_runs`), shown under Settings → Classroom.
 
-Running it again is safe: items are keyed by their Classroom id, changed ones are updated in place, unchanged ones only have their "last seen" date moved. A course is matched to a class by its Classroom course id; a course no class has is reported, not created.
+The response lists attachments that have no stored copy yet, each with a one-time upload address; the collector uploads the file straight to the private bucket and confirms with `POST /api/ingest/classroom/files`. `GET /api/ingest/classroom` says when Classroom was last read.
 
-**Attachments.** `npm run classwork -- wanted` lists the attached files that have no stored copy yet (PDFs, pictures, Word files, and Google Docs and Slides as PDF; not videos, forms or web links), each with a download link that works in the student's browser. Download them into a folder and run `npm run classwork -- files <folder>`: each file is matched to its item by name, copied to the private `uploads` bucket under `classwork/` and recorded in `classwork_files`. A parent opens a stored copy from the class page through a link that lasts a minute.
+**Collector A: Apps Script, in the student's Google account** (`collectors/apps-script`). Free, runs on Google's servers every hour, needs the school to allow it.
+
+1. Signed in as the student, create a project at https://script.google.com and paste in `Code.gs`; under Project Settings tick "Show appsscript.json" and paste in `appsscript.json`.
+2. Run `probe`. Google asks for permission once (read-only Classroom and Drive). If it lists the courses, the school allows it.
+3. Under Project Settings → Script properties set `APP_URL` and `INGEST_TOKEN`. The token is either the app's `INGEST_TOKEN` or, when that one cannot be read back (Vercel hides a sensitive variable for good), a new one saved on Vercel as `CLASSROOM_INGEST_TOKEN`: the Classroom endpoints accept both.
+4. Run `dryRun`: it reads everything, sends nothing, and prints one line per class. `npm run classwork -- ids` prints the same line from the database, so the two can be compared. Then run `run` once, and `install` for the hourly timer.
+
+**Collector B: a computer that stays on** (`collectors/browser`). Drives Chrome in its own profile, signed in as the student. Put `CLASSROOM_APP_URL` and `CLASSROOM_INGEST_TOKEN` in `.env.local`, then:
+
+```bash
+npm run classroom -- login      # once: sign in as the student in the window that opens, then close it
+npm run classroom               # read Classroom now and send it (add --show to watch, --force to ignore the 3-hour rule)
+npm run classroom -- install    # every hour from 7 AM to 9 PM (launchd); uninstall removes it
+```
+
+It needs no database keys. A run that finds Classroom was read in the last three hours exits at once, so a missed or failed hour is simply retried the next hour. Classroom's page can change; when the reader no longer finds what it expects, the run is reported as failed instead of loading bad data.
+
+**When a day is missed.** The 2:30 PM job checks the run record. If the last good reading is more than 20 hours old, or the last attempt failed (for example the student was signed out), each parent gets one email that day saying what happened and what to do. The daily email carries the same warning.
+
+**History by hand.** `scripts/classwork-scrape.js` is the page reader on its own: paste it into the console of a Classroom page with `npm run classwork -- receive` running, call `__classwork.send()` when `__classwork.phase` is `done`, then `npm run classwork -- load`. A load by hand is history: nothing in it is reported as news. `npm run classwork -- wanted` and `-- files <folder>` do the same for attachment copies downloaded by hand.
+
+**One-time cleanup.** `npm run cleanup` prints what it would do and changes nothing; `-- --apply` does it: removes the sample data from `npm run seed` (its imports are set aside, not deleted: imports are a permanent record), sets every category, connects homework rows to their classwork item, takes undated lesson notes out of the homework list, and marks open work from before a date (`--before=2026-11-01`) done without calling it news.
 
 ### Adding another source
 
@@ -219,6 +242,8 @@ Every assignment the app learns about is a row in `assignments` (title, class, d
 - **Not needed**: a parent dismissed it (old, optional, excused). It leaves the lists and the daily email.
 - **Missing**: Classroom calls it missing, or the due date has passed. Otherwise **To do**.
 
+Homework is the classwork that has to be handed in by a date: an item with a due date, or one Classroom calls missing. Everything else a teacher posts is under **Classwork** (parent) and **Lessons** (student), split into Assignments, Lessons and Class days, with what is new since you last looked.
+
 Homework is tracked for every class, including ones switched off for practice. Work that is done or not needed gets no practice set. Every appearance, status change and manual mark is logged in `homework_changes`.
 
 ### Only new work is added
@@ -234,7 +259,7 @@ The result is stored per class per day in `class_days` and shown under **Homewor
 
 ### Daily email
 
-Every day at 3:00 PM Eastern everyone on the sign-in list gets one email: what is due in the next 7 days, what is missing, what was done or changed since yesterday, and how practice is going. **Daily email** in the parent view shows today's email as it stands and can send you a copy. Each person can switch it off under Settings. The doc is read at 2:30 PM so the email reflects that day. Both times are in `vercel.json` (Vercel Schedules, `America/New_York`, so they follow daylight saving); on the Hobby plan a schedule can start up to 15 minutes late.
+Every day at 3:00 PM Eastern everyone on the sign-in list gets one email: what is due in the next 7 days, what is missing, what was done or changed since yesterday, what else is new in Classroom (lessons, materials, grades), and how practice is going. The last line says when Classroom was last read, and warns when today's reading is missing. **Daily email** in the parent view shows today's email as it stands and can send you a copy. Each person can switch it off under Settings. The doc is read at 2:30 PM so the email reflects that day. Both times are in `vercel.json` (Vercel Schedules, `America/New_York`, so they follow daylight saving); on the Hobby plan a schedule can start up to 15 minutes late.
 
 To send, the app needs a mail account. The simplest is a Gmail account:
 
@@ -255,7 +280,7 @@ Each step works from what is in the database, records what it did in `job_runs`,
 
 1. **Pull** every configured source into `imports`.
 2. **Extract** assignments and unit information from new imports (light model, reads images and PDFs).
-3. **Refine** each class's context: a new version with a change note and a "not sure about" list, or no new version if nothing changed. Pinned facts are passed through untouched.
+3. **Refine** each class's context: a new version with a change note and a "not sure about" list, or no new version if nothing changed. Pinned facts are passed through untouched. Files the teacher attached in Classroom (photos of board notes, study guides, worksheets, slides as PDF) are sent along with the text: each stored copy once, up to 12 per review, oldest first, from the last 45 days (`lib/classroom/review.ts`).
 4. **Plan** sets: work due within 7 days, tests 5 days out, and one spaced review a week for weak skills.
 5. **Author** 8 to 12 questions per set, easy to hard, plus spares, each with answer key, accepted forms, worked solution, three hints and the mistake behind each likely wrong answer.
 6. **Verify** every question (below). One repair attempt, then drop.
@@ -314,14 +339,14 @@ Pasted pages, screenshots, the Google Doc and the student's own answers and phot
 ## Tests
 
 ```bash
-npm test             # 190+ unit tests, no network
+npm test             # 230+ unit tests, no network
 npm run test:live    # optional: real Claude calls, about $1 (needs ANTHROPIC_API_KEY in .env.local)
 npm run typecheck
 npm run lint
 npm run build
 ```
 
-Covered: answer comparison, the exactly-one-correct check, figure/answer agreement, assignment de-duplication, the Google Doc parser, the figure renderer, the hint and answer leak guards, adaptive flow, planning, the whole pipeline including idempotency and out-of-credit behavior (with the model mocked), the seed set, and the guard that no student-facing response contains an answer key or solution.
+Covered: answer comparison, the exactly-one-correct check, figure/answer agreement, assignment de-duplication, the Google Doc parser, the figure renderer, the hint and answer leak guards, adaptive flow, planning, the whole pipeline including idempotency and out-of-credit behavior (with the model mocked), the Classroom snapshot path (validation, categories, the change log, the homework rule, the missed-reading alert, which attachments are reviewed, the one-time cleanup), the seed set, and the guard that no student-facing response contains an answer key or solution.
 
 ---
 

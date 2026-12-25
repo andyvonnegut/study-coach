@@ -19,7 +19,10 @@ export default async function ParentHomework({ searchParams }: { searchParams: P
   const className = (id: string) => classes.find((c) => c.id === id)?.name ?? "";
   const everything = must(await db().from("assignments").select("*"), "assignments") as AssignmentRow[];
   const all = only ? everything.filter((a) => a.class_id === only) : everything;
-  const { todo, missing, closed } = groupHomework(all, today);
+  const { todo: open, missing, closed } = groupHomework(all, today);
+  // Homework is work with a date to hand it in by. Anything open without one is kept out of the count.
+  const todo = open.filter((a) => a.due_date);
+  const undated = open.filter((a) => !a.due_date);
   const days = must(await db().from("class_days").select("*").eq("day", today), "class days") as ClassDayRow[];
   const withWork = classes.filter((c) => everything.some((a) => a.class_id === c.id));
 
@@ -58,7 +61,7 @@ export default async function ParentHomework({ searchParams }: { searchParams: P
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-bold tracking-tight">Homework</h1>
-      <p className="text-sm text-stone-600">Done means Classroom shows it turned in or graded, or you marked it done. “Not needed” takes an old or optional item off the lists and out of the daily email.</p>
+      <p className="text-sm text-stone-600">Homework is work with a due date, or that Classroom calls missing. Done means Classroom shows it turned in or graded, or you marked it done. “Not needed” takes an old or optional item off the lists and out of the daily email. Notes, slides and everything else a teacher posted are under <Link href="/parent/classwork" className="underline">Classwork</Link>.</p>
 
       <nav aria-label="Filter by class" className="flex flex-wrap gap-1.5 text-sm">
         <Link href="/parent/homework" className={`rounded-full border px-3 py-1 ${!only ? "border-indigo-600 bg-indigo-50 font-medium text-indigo-800" : "border-stone-300"}`}>All classes</Link>
@@ -86,6 +89,13 @@ export default async function ParentHomework({ searchParams }: { searchParams: P
       <Card>
         <H2>To do <Badge>{todo.length}</Badge></H2>
         {todo.length === 0 ? <Empty>Nothing open.</Empty> : <ul className="divide-y divide-stone-100">{todo.map((a) => <Row key={a.id} a={a} />)}</ul>}
+        {undated.length > 0 && (
+          <details className="mt-3 border-t border-stone-100 pt-3">
+            <summary className="cursor-pointer text-sm text-stone-600">{undated.length} open with no due date (not counted as homework)</summary>
+            <p className="mt-1 text-sm text-stone-500">Usually notes or classwork a teacher posted without a date. Mark one “Not needed” to clear it; lesson material is under <Link href="/parent/classwork?tab=lessons" className="underline">Classwork</Link>.</p>
+            <ul className="divide-y divide-stone-100">{undated.map((a) => <Row key={a.id} a={a} />)}</ul>
+          </details>
+        )}
       </Card>
       <Card>
         <H2>Missing <Badge tone="red">{missing.length}</Badge></H2>

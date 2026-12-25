@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "test:live": "sh scripts/live.sh",
     "seed": "tsx --env-file=.env.local scripts/seed.ts",
-    "classwork": "tsx --env-file=.env.local scripts/classwork.ts"
+    "classwork": "tsx --env-file=.env.local scripts/classwork.ts",
+    "classroom": "tsx --env-file=.env.local collectors/browser/run.ts",
+    "cleanup": "tsx --env-file=.env.local scripts/cleanup.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
@@ -41,6 +43,7 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
+    "playwright-core": "^1.66.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.16",
     "typescript": "^5",

@@ -5,6 +5,7 @@
  *   npm run classwork -- load [file]        put a saved export into the database (add --dry-run to only look)
  *   npm run classwork -- wanted             list the attachments that have no stored copy yet, with download links
  *   npm run classwork -- files <folder>     match downloaded files in a folder to their items and store them
+ *   npm run classwork -- ids                per class: what is on record, in the form the Apps Script collector's dryRun prints
  *
  * The export comes from scripts/classwork-scrape.js, run in a signed-in
  * Classroom page; `__classwork.send()` there posts it to `receive` here. The
@@ -13,10 +14,13 @@
  */
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { localDate } from "@/lib/dates";
 import { loadClasswork, type ClassworkExport } from "@/lib/ingest/classwork";
 import { matchFiles, missingFiles, storeFile } from "@/lib/ingest/classwork-files";
+import { db, must } from "@/lib/supabase/admin";
+import type { ClassRow, ClassworkRow } from "@/lib/types";
 
 const PORT = 4317;
 const DEFAULT_FILE = "classwork-export.json";
@@ -63,7 +67,7 @@ async function load(file: string, dryRun: boolean) {
   const loads = await loadClasswork(data, { today, dryRun, account });
   for (const l of loads) {
     const counts = l.result ? `${l.result.created} new, ${l.result.updated} updated, ${l.result.unchanged} unchanged` : dryRun && l.className ? "not written (dry run)" : "skipped";
-    console.log(`${l.course} -> ${l.className ?? "?"}: ${l.items} items, ${counts}${l.unread ? `, ${l.unread} with details unread` : ""}${l.note ? ` (${l.note})` : ""}`);
+    console.log(`${l.course} -> ${l.className ?? "?"}: ${l.items} items (${l.graded} with a grade), ${counts}${l.unread ? `, ${l.unread} with details unread` : ""}${l.note ? ` (${l.note})` : ""}`);
   }
 }
 
@@ -89,11 +93,33 @@ async function files(folder: string, dryRun: boolean) {
   console.log(`${(await missingFiles()).length} attachments still have no stored copy.`);
 }
 
+/**
+ * What is on record for each class, printed the way the Apps Script collector's
+ * `dryRun` prints what it read: the two lines for a class should be the same.
+ */
+async function ids() {
+  const classes = must(await db().from("classes").select("*").not("external_id", "is", null).order("name"), "classes") as ClassRow[];
+  for (const cls of classes) {
+    const rows = (must(await db().from("classwork").select("*").eq("class_id", cls.id).is("removed_at", null), "classwork") as ClassworkRow[]);
+    if (!rows.length) continue;
+    const tally: Record<string, number> = {};
+    for (const r of rows) tally[r.classroom_status ?? r.kind] = (tally[r.classroom_status ?? r.kind] ?? 0) + 1;
+    const digest = createHash("sha256").update(rows.map((r) => r.external_id).sort().join(",")).digest("hex").slice(0, 12);
+    const files = rows.reduce((n, r) => n + r.materials.length, 0);
+    console.log(`${cls.name}: ${rows.length} items, ${rows.filter((r) => r.grade).length} graded, ${files} files, ${JSON.stringify(tally)}, ids ${digest}`);
+  }
+}
+
 const [mode, ...rest] = process.argv.slice(2);
 const file = rest.find((a) => !a.startsWith("--")) ?? DEFAULT_FILE;
 if (mode === "receive") receive(file);
 else if (mode === "load")
   load(file, rest.includes("--dry-run")).catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+else if (mode === "ids")
+  ids().catch((e) => {
     console.error(e);
     process.exit(1);
   });
@@ -103,6 +129,6 @@ else if (mode === "wanted" || mode === "files")
     process.exit(1);
   });
 else {
-  console.log("Usage: npm run classwork -- receive [file] | load [file] [--dry-run] | wanted [--json] | files <folder> [--dry-run]");
+  console.log("Usage: npm run classwork -- receive [file] | load [file] [--dry-run] | wanted [--json] | files <folder> [--dry-run] | ids");
   process.exit(1);
 }

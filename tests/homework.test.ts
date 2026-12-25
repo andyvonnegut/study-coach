@@ -210,7 +210,7 @@ describe("only new work is added", () => {
     // pretend today's import was judged to carry nothing new
     imp.extraction.change.context_changed = false;
     callStructured.mockClear();
-    expect(await refineClass(cls, { today, studentId: null })).toBe("nothing_new");
+    expect(await refineClass(cls, { today, studentId: null })).toMatchObject({ outcome: "nothing_new" });
     expect(callStructured).not.toHaveBeenCalled();
   });
 
@@ -289,7 +289,7 @@ describe("daily email", () => {
     const d = await buildDailyUpdate({ now });
     expect(d.studentName).toBe("Sam");
     expect(d.due.map((i) => [i.title, i.due, i.tag])).toEqual([["Due tomorrow", "tomorrow", null], ["Ticked", "Thu, Jan 7", "Sam says done"]]);
-    expect(d.noDate).toEqual([{ className: "Algebra 1", count: 1 }]);
+    expect(d.due.map((i) => i.title)).not.toContain("No date"); // undated work is not homework
     expect(d.missing.map((i) => i.title)).toEqual(["Missing last week"]);
     expect(d.olderMissing).toEqual([{ className: "Algebra 1", count: 1 }]); // the dismissed one is gone
     expect(d.done.map((i) => [i.title, i.tag])).toEqual([["Handed in", "Classroom: Turned in"]]);

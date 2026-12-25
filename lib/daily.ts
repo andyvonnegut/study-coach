@@ -1,13 +1,15 @@
 import { createElement } from "react";
 import { DailyUpdate } from "@/emails/DailyUpdate";
 import { DEFAULT_PREFS } from "@/lib/auth";
+import { classroomFreshness } from "@/lib/classroom/fresh";
+import { news } from "@/lib/classroom/view";
 import { addDays, daysBetween, localDate, prettyDate } from "@/lib/dates";
 import { sendOnce, type SendResult } from "@/lib/email";
 import { env } from "@/lib/env";
 import { homeworkState, type HomeworkState } from "@/lib/homework";
 import { recommendedSets } from "@/lib/session/recommend";
 import { db, must } from "@/lib/supabase/admin";
-import type { AssignmentRow, ClassRow, HomeworkChangeRow, Profile, SessionRow } from "@/lib/types";
+import type { AssignmentRow, ClassRow, ClassworkChangeRow, ClassworkRow, HomeworkChangeRow, Profile, SessionRow } from "@/lib/types";
 
 export type DailyItem = { title: string; className: string; due: string | null; tag: string | null };
 export type DailyData = {
@@ -17,9 +19,17 @@ export type DailyData = {
   due: DailyItem[];
   missing: DailyItem[];
   olderMissing: { className: string; count: number }[];
-  noDate: { className: string; count: number }[];
   changes: { what: string; title: string; className: string }[];
   moreChanges: number;
+  /** What appeared or changed on the Classwork pages that is not homework: lessons, notes, materials, grades. */
+  classroom: {
+    items: { title: string; className: string; what: string }[];
+    more: number;
+    /** When Classroom was last read, in words. Null until a collector has reported. */
+    lastRead: string | null;
+    /** Set when today's reading is missing: why. */
+    stale: string | null;
+  };
   done: DailyItem[];
   practice: {
     today: { answered: number; solved: number };
@@ -65,8 +75,6 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
   const missing = missingAll.filter(recent).sort(byDue).reverse().map((a) => item(a));
   const older = new Map<string, number>();
   for (const a of missingAll.filter((a) => !recent(a))) older.set(className(a.class_id), (older.get(className(a.class_id)) ?? 0) + 1);
-  const noDate = new Map<string, number>();
-  for (const a of all.filter((a) => !a.due_date && ["todo", "says_done"].includes(state.get(a.id)!))) noDate.set(className(a.class_id), (noDate.get(className(a.class_id)) ?? 0) + 1);
 
   // What changed since this time yesterday.
   const since = new Date(now.getTime() - 24 * 3600_000).toISOString();
@@ -87,7 +95,25 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
     else if (c.kind === "status") changes.push({ what: `Now ${c.to_value}`, title: a.title, className: className(a.class_id) });
     else if (c.kind === "due") changes.push({ what: c.to_value ? `Due date now ${prettyDate(c.to_value)}` : "Due date removed", title: a.title, className: className(a.class_id) });
     else if (c.kind === "marked" && c.to_value === "not_needed") changes.push({ what: "Marked not needed", title: a.title, className: className(a.class_id) });
+    else if (c.kind === "marked" && c.to_value === "removed") changes.push({ what: "Taken down by the teacher", title: a.title, className: className(a.class_id) });
   }
+
+  // The rest of the Classwork pages: what was posted or graded that is not on the homework list above.
+  const seen = must(await db().from("classwork_changes").select("*").gte("created_at", since).order("created_at"), "classwork changes") as ClassworkChangeRow[];
+  const classroomItems: DailyData["classroom"]["items"] = [];
+  if (seen.length) {
+    const ids = [...new Set(seen.map((c) => c.classwork_id))];
+    const rows: Pick<ClassworkRow, "id" | "title">[] = [];
+    for (let i = 0; i < ids.length; i += 200) rows.push(...(must(await db().from("classwork").select("id, title").in("id", ids.slice(i, i + 200)), "classwork") as Pick<ClassworkRow, "id" | "title">[]));
+    const homework = new Set(all.map((a) => a.classwork_id).filter(Boolean));
+    for (const n of news(seen, rows)) {
+      // homework already has its own lines; its grade is the one thing they do not carry
+      if (homework.has(n.classwork_id) && !n.text.startsWith("graded")) continue;
+      classroomItems.push({ title: n.title, className: className(n.class_id), what: n.text });
+    }
+  }
+  const fresh = await classroomFreshness(now);
+  const readAt = fresh.lastOk ? new Date(fresh.lastOk.received_at).toLocaleString("en-US", { timeZone: tz, weekday: "short", hour: "numeric", minute: "2-digit" }) : null;
 
   // Practice.
   const practice: DailyData["practice"] = { today: { answered: 0, solved: 0 }, week: { answered: 0, solved: 0, setsFinished: 0, taught: 0 }, waiting: [] };
@@ -110,9 +136,9 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
     due,
     missing,
     olderMissing: byCount(older),
-    noDate: byCount(noDate),
     changes: changes.slice(0, MAX_CHANGES),
     moreChanges: Math.max(0, changes.length - MAX_CHANGES),
+    classroom: { items: classroomItems.slice(0, MAX_CHANGES), more: Math.max(0, classroomItems.length - MAX_CHANGES), lastRead: readAt, stale: fresh.stale ? fresh.what : null },
     done,
     practice,
     appUrl,

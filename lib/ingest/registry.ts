@@ -1,5 +1,6 @@
 import type { ImportSourceId } from "@/lib/types";
 import type { ImportSource } from "./types";
+import { classroomSource } from "./sources/classroom";
 import { gdocSource } from "./sources/gdoc";
 import { icsSource } from "./sources/ics";
 import { jsonSource } from "./sources/json";
@@ -17,6 +18,7 @@ export const SOURCES: Record<ImportSourceId, ImportSource> = {
   gdoc: gdocSource,
   sheet: sheetSource,
   ics: icsSource,
+  classroom: classroomSource,
 };
 
 export const PULL_SOURCES: ImportSource[] = Object.values(SOURCES).filter((s) => s.pull);

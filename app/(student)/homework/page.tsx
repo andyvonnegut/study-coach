@@ -13,7 +13,9 @@ export default async function StudentHomework() {
   const classes = must(await db().from("classes").select("*"), "classes") as ClassRow[];
   const className = (id: string) => classes.find((c) => c.id === id)?.name ?? "";
   const all = must(await db().from("assignments").select("*"), "assignments") as AssignmentRow[];
-  const { todo, missing, closed } = groupHomework(all, today);
+  const { todo: open, missing, closed } = groupHomework(all, today);
+  // Homework has a date to hand it in by; notes and classwork without one are under Lessons.
+  const todo = open.filter((a) => a.due_date);
   const due = (a: AssignmentRow) => {
     if (!a.due_date) return "no due date";
     const n = daysBetween(today, a.due_date);
@@ -44,6 +46,7 @@ export default async function StudentHomework() {
         <h1 className="text-2xl font-bold tracking-tight">Homework</h1>
         <Link href="/" className="text-sm text-indigo-700 underline">Back to practice</Link>
       </div>
+      <p className="text-sm text-stone-600">Class notes and slides are under <Link href="/lessons" className="underline">Lessons</Link>.</p>
       <Card>
         <H2>To do <Badge>{todo.length}</Badge></H2>
         {todo.length === 0 ? <Empty>Nothing to do right now.</Empty> : <ul className="divide-y divide-stone-100">{todo.map((a) => <Row key={a.id} a={a} />)}</ul>}

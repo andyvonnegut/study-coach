@@ -98,23 +98,31 @@ describe("storing classwork", () => {
   const rows = (...items: ScrapedItem[]) => items.map((i) => classworkFromScrape(i, null, TODAY)!);
 
   it("adds each item once and only moves 'last seen' when nothing changed", async () => {
-    expect(await upsertClasswork(cls.id, rows(worksheet, slides), TODAY)).toEqual({ created: 2, updated: 0, unchanged: 0 });
-    expect(await upsertClasswork(cls.id, rows(worksheet, slides), "2027-01-14")).toEqual({ created: 0, updated: 0, unchanged: 2 });
+    expect(await upsertClasswork(cls.id, rows(worksheet, slides), TODAY)).toMatchObject({ created: 2, updated: 0, unchanged: 0 });
+    expect(await upsertClasswork(cls.id, rows(worksheet, slides), "2027-01-14")).toMatchObject({ created: 0, updated: 0, unchanged: 2 });
     const stored = fake.rows<ClassworkRow>("classwork");
     expect(stored).toHaveLength(2);
     expect(stored.map((r) => [r.first_seen, r.last_seen])).toEqual([[TODAY, "2027-01-14"], [TODAY, "2027-01-14"]]);
   });
 
+  it("sees no change when the database returns an attachment's fields in another order", async () => {
+    await upsertClasswork(cls.id, rows(worksheet), TODAY);
+    const stored = fake.rows<ClassworkRow>("classwork")[0];
+    stored.materials = stored.materials.map((m) => ({ url: m.url, kind: m.kind, title: m.title }));
+    expect(await upsertClasswork(cls.id, rows(worksheet), "2027-01-14")).toMatchObject({ created: 0, updated: 0, unchanged: 1 });
+  });
+
   it("updates the same row when Classroom's status changes", async () => {
     await upsertClasswork(cls.id, rows(worksheet), TODAY);
-    expect(await upsertClasswork(cls.id, rows({ ...worksheet, status: ["Turned in"] }), "2027-01-14")).toEqual({ created: 0, updated: 1, unchanged: 0 });
+    expect(await upsertClasswork(cls.id, rows({ ...worksheet, status: ["Turned in"] }), "2027-01-14")).toMatchObject({ created: 0, updated: 1, unchanged: 0 });
     expect(fake.rows<ClassworkRow>("classwork")).toMatchObject([{ classroom_status: "Turned in", first_seen: TODAY, last_seen: "2027-01-14" }]);
   });
 
   it("does not wipe known details when an item could not be opened", async () => {
     await upsertClasswork(cls.id, rows(worksheet), TODAY);
     const unread: ScrapedItem = { id: worksheet.id, pos: 3, topic: "Unit 5", title: worksheet.title, head: worksheet.head, error: "details did not open" };
-    expect(await upsertClasswork(cls.id, rows(unread), "2027-01-14")).toEqual({ created: 0, updated: 1, unchanged: 0 });
+    // a new place in the list is bookkeeping, not an update anyone would notice
+    expect(await upsertClasswork(cls.id, rows(unread), "2027-01-14")).toMatchObject({ created: 0, updated: 0, unchanged: 1 });
     expect(fake.rows<ClassworkRow>("classwork")[0]).toMatchObject({ position: 3, description: "Problems 1-20.\nShow your work.", classroom_status: "Assigned" });
     expect(fake.rows<ClassworkRow>("classwork")[0].materials).toHaveLength(2);
   });

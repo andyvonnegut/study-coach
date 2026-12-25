@@ -71,6 +71,13 @@ export function bearerOk(request: Request, secret: string): boolean {
   return diff === 0;
 }
 
+/** The Classroom collector may sign with its own token (CLASSROOM_INGEST_TOKEN) or with INGEST_TOKEN. */
+export function collectorOk(request: Request): boolean {
+  const own = env.classroomToken();
+  if (own && own.length >= 24 && bearerOk(request, own)) return true;
+  return bearerOk(request, env.ingestToken());
+}
+
 export function errorResponse(e: unknown): Response {
   if (e instanceof HttpError) return Response.json({ error: e.message }, { status: e.status });
   console.error(e);

@@ -77,10 +77,8 @@ const RANK: Record<ClassDayRow["verdict"], number> = { unchanged: 0, minor: 1, c
 /** Record the result of comparing one class's material for one day. Several imports for the same day add up. */
 export async function recordClassDay(input: { classId: string; day: string; created: number; updated: number; unchanged: number; contextChanged: boolean; summary: string }) {
   const verdict: ClassDayRow["verdict"] = input.created > 0 ? "new_work" : input.contextChanged ? "context_changed" : input.updated > 0 ? "minor" : "unchanged";
-  const summary =
-    input.summary ||
-    [input.created ? `${input.created} new` : "", input.updated ? `${input.updated} updated` : "", input.unchanged ? `${input.unchanged} unchanged` : ""].filter(Boolean).join(", ") ||
-    "No change.";
+  const said = input.summary || [input.created ? `${input.created} new` : "", input.updated ? `${input.updated} updated` : "", input.unchanged ? `${input.unchanged} unchanged` : ""].filter(Boolean).join(", ");
+  const summary = said || "No change.";
   const prev = (await db().from("class_days").select("*").eq("class_id", input.classId).eq("day", input.day).maybeSingle()).data as ClassDayRow | null;
   if (!prev) {
     await db().from("class_days").insert({ class_id: input.classId, day: input.day, verdict, context_changed: input.contextChanged, new_count: input.created, updated_count: input.updated, unchanged_count: input.unchanged, summary });
@@ -95,7 +93,8 @@ export async function recordClassDay(input: { classId: string; day: string; crea
       updated_count: prev.updated_count + input.updated,
       // re-reading the same day must not inflate the count of items merely seen again
       unchanged_count: Math.max(prev.unchanged_count, input.unchanged),
-      summary: RANK[verdict] >= RANK[prev.verdict] && verdict !== "unchanged" ? summary : prev.summary,
+      // a later look that has nothing to say keeps what was said before
+      summary: said && RANK[verdict] >= RANK[prev.verdict] && verdict !== "unchanged" ? summary : prev.summary,
       updated_at: new Date().toISOString(),
     })
     .eq("id", prev.id);

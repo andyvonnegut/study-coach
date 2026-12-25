@@ -33,7 +33,8 @@ const DEFAULTS: Record<string, Row> = {
   reminders_log: { status: "sent", provider_id: null },
   settings: { gdoc_id: null, sheet_csv_url: null, ics_url: null, llm_status: null },
   profiles: { timezone: "America/New_York", reminder_prefs: {}, display_name: "" },
-  classwork: { kind: "assignment", topic: null, position: 0, description: "", materials: [], submitted: [] },
+  classwork: { kind: "assignment", topic: null, position: 0, description: "", materials: [], submitted: [], category: "assignment", category_locked: false, optional: false, points: null, removed_at: null, source_updated_at: null, classroom_status: null, grade: null, due_date: null, posted_date: null, edited_date: null, source_url: null },
+  classroom_runs: { taken_at: null, courses: 0, items: 0, created: 0, updated: 0, problems: [], error: null },
 };
 
 const NO_ID = new Set(["mastery", "question_secrets", "settings"]);
@@ -90,6 +91,7 @@ class Query implements PromiseLike<{ data: unknown; error: { message: string } |
         if (this.table === "sessions" && row.started_at === undefined) row.started_at = this.db.now();
         if (this.table === "job_runs" && row.started_at === undefined) row.started_at = this.db.now();
         if (this.table === "assignments" && row.updated_at === undefined) row.updated_at = this.db.now();
+        if (this.table === "classroom_runs" && row.received_at === undefined) row.received_at = this.db.now();
         return row;
       });
       for (const item of items) {

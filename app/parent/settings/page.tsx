@@ -1,6 +1,7 @@
 import { ActionForm, Submit } from "@/components/Forms";
 import { Badge, Card, Empty, H2, input, label } from "@/components/ui";
 import { DEFAULT_PREFS, requirePage } from "@/lib/auth";
+import { classroomFreshness } from "@/lib/classroom/fresh";
 import { emailProvider } from "@/lib/email";
 import { env } from "@/lib/env";
 import { spentThisMonthUsd } from "@/lib/llm";
@@ -22,6 +23,10 @@ export default async function SettingsPage() {
   const waiting = allowed.filter(([email]) => !profiles.some((p) => p.email === email));
   const hasGoogle = Boolean(process.env.GOOGLE_SERVICE_ACCOUNT_JSON);
   const hasMail = emailProvider() !== null;
+  const classroom = await classroomFreshness();
+  const tz = profiles.find((p) => p.role === "parent")?.timezone ?? "America/New_York";
+  const at = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const collector = (c: string | undefined) => (c === "apps_script" ? "the script in the student's Google account" : c === "browser" ? "the computer that reads Classroom" : c ?? "");
 
   return (
     <div className="space-y-5">
@@ -32,6 +37,30 @@ export default async function SettingsPage() {
         <p className="mb-3 text-sm text-stone-600">Reads new imports, updates each class, writes and checks practice, and sends reminders. It runs by itself once a day; this button runs it now. Running it twice never duplicates anything.</p>
         <RunNow />
         <p className="mt-3 text-sm text-stone-600">Claude spend this month: <span className="font-medium tabular-nums">${spent.toFixed(2)}</span> of the ${env.monthlySpendCapUsd().toFixed(2)} monthly limit.</p>
+      </Card>
+
+      <Card>
+        <H2>Classroom {classroom.configured && <Badge tone={classroom.stale ? "red" : "green"}>{classroom.stale ? "not read today" : "up to date"}</Badge>}</H2>
+        {!classroom.configured ? (
+          <p className="text-sm text-stone-600">Nothing reads Google Classroom by itself yet. The README has the two ways to set that up: a script in the student&apos;s Google account, or a scheduled job on a computer at home.</p>
+        ) : (
+          <div className="space-y-1.5 text-sm text-stone-700">
+            <p>
+              {classroom.lastOk
+                ? <>Last read <span className="font-medium">{at(classroom.lastOk.received_at)}</span> by {collector(classroom.lastOk.collector)}: {classroom.lastOk.courses} classes, {classroom.lastOk.items} items ({classroom.lastOk.created} new, {classroom.lastOk.updated} changed).</>
+                : <>Classroom has not been read successfully yet.</>}
+            </p>
+            {classroom.stale && classroom.what && <p className="text-red-700">{classroom.what} Homework and Classwork show what was there at the last reading.</p>}
+            {classroom.last && !classroom.last.ok && !classroom.stale && <p className="text-amber-800">The latest attempt ({at(classroom.last.received_at)}) failed: {classroom.last.error ?? "no reason given"}. It is tried again every hour.</p>}
+            {(classroom.lastOk?.problems ?? []).length > 0 && (
+              <details>
+                <summary className="cursor-pointer text-amber-800">{classroom.lastOk!.problems.length} thing{classroom.lastOk!.problems.length > 1 ? "s" : ""} could not be read fully last time</summary>
+                <ul className="ml-5 list-disc text-stone-700">{classroom.lastOk!.problems.map((p, i) => <li key={i}>{p}</li>)}</ul>
+              </details>
+            )}
+            <p className="text-stone-500">Classroom is read every hour during the day. If a day is missed, parents get one email saying so.</p>
+          </div>
+        )}
       </Card>
 
       <Card>

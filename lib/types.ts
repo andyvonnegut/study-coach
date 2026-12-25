@@ -8,6 +8,8 @@ export type Profile = {
   role: Role;
   display_name: string;
   timezone: string;
+  /** Classwork changes after this moment show as "New". */
+  classwork_seen_at?: string | null;
   reminder_prefs: {
     enabled?: boolean;
     time?: string;
@@ -31,7 +33,7 @@ export type ClassRow = {
   aliases?: string[];
 };
 
-export type ImportSourceId = "paste" | "json" | "screenshot" | "sheet" | "ics" | "email" | "gdoc" | "seed";
+export type ImportSourceId = "paste" | "json" | "screenshot" | "sheet" | "ics" | "email" | "gdoc" | "seed" | "classroom";
 
 export type ImportRow = {
   id: string;
@@ -80,10 +82,15 @@ export type AssignmentRow = {
   student_done_at?: string | null;
   parent_mark?: "done" | "not_needed" | null;
   parent_mark_at?: string | null;
+  /** The classwork item this homework came from. */
+  classwork_id?: string | null;
 };
 
-export type ClassworkKind = "assignment" | "quiz" | "question" | "material";
+/** What Classroom calls the item. An announcement is a post on the Stream tab, not on Classwork. */
+export type ClassworkKind = "assignment" | "quiz" | "question" | "material" | "announcement";
 export type ClassworkFile = { title: string; kind: string | null; url: string };
+/** What an item is for a family: work to hand in, a test, lesson notes, a practice game, a class resource. */
+export type ClassworkCategory = "assignment" | "assessment" | "lesson" | "practice" | "resource";
 
 /** One item on a course's Classwork tab in Google Classroom. */
 export type ClassworkRow = {
@@ -104,10 +111,44 @@ export type ClassworkRow = {
   materials: ClassworkFile[];
   submitted: ClassworkFile[];
   source_url: string | null;
+  category: ClassworkCategory;
+  /** A parent chose the category: loads leave it alone. */
+  category_locked: boolean;
+  optional: boolean;
+  points: string | null;
+  /** Set when the teacher took the item off the page. */
+  removed_at: string | null;
+  source_updated_at: string | null;
   first_seen: string;
   last_seen: string;
   created_at: string;
   updated_at: string;
+};
+
+export type ClassworkChangeKind = "new" | "status" | "grade" | "due" | "edited" | "attachments" | "removed";
+export type ClassworkChangeRow = {
+  id: string;
+  classwork_id: string;
+  class_id: string;
+  day: string;
+  kind: ClassworkChangeKind;
+  from_value: string | null;
+  to_value: string | null;
+  created_at: string;
+};
+
+export type ClassroomRunRow = {
+  id: string;
+  collector: string;
+  taken_at: string | null;
+  received_at: string;
+  ok: boolean;
+  courses: number;
+  items: number;
+  created: number;
+  updated: number;
+  problems: string[];
+  error: string | null;
 };
 
 /** A copy of a classwork attachment, kept in the private uploads bucket. */
@@ -121,6 +162,8 @@ export type ClassworkFileRow = {
   content_type: string | null;
   bytes: number | null;
   fetched_at: string;
+  /** When the class-notes review was shown this copy. Null: not yet. */
+  reviewed_at?: string | null;
 };
 
 export type HomeworkChangeRow = {

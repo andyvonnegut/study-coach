@@ -39,7 +39,8 @@ async function logChange(a: AssignmentRow, day: string, kind: "new" | "status" |
 export async function upsertAssignments(
   classId: string,
   items: IncomingAssignment[],
-  importId: string,
+  /** The raw import these came from; null for items read straight off Classroom. */
+  importId: string | null,
   opts: { day?: string; sameAs?: Map<number, string> } = {},
 ): Promise<UpsertResult> {
   const day = opts.day ?? new Date().toISOString().slice(0, 10);
@@ -66,7 +67,7 @@ export async function upsertAssignments(
         out.unchanged++;
         continue;
       }
-      const sources = prev.source_import_ids.includes(importId) ? prev.source_import_ids : [...prev.source_import_ids, importId];
+      const sources = !importId || prev.source_import_ids.includes(importId) ? prev.source_import_ids : [...prev.source_import_ids, importId];
       const patch: Partial<AssignmentRow> = { source_import_ids: sources, updated_at: new Date().toISOString(), fingerprint };
       if (!prev.last_seen || prev.last_seen < day) patch.last_seen = day;
       if (item.status !== "unknown") patch.status = item.status;
@@ -108,7 +109,7 @@ export async function upsertAssignments(
             status: item.status,
             materials: item.materials,
             source_url: item.source_url,
-            source_import_ids: [importId],
+            source_import_ids: importId ? [importId] : [],
             dedupe_key: dedupeKey(incoming),
             posted_date: item.extra?.posted_date ?? null,
             classroom_status: item.extra?.classroom_status ?? null,

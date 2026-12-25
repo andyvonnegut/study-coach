@@ -31,7 +31,6 @@ export function DailyUpdate(d: DailyData) {
       <Section>
         <Text style={styles.h2}>Due in the next 7 days</Text>
         {d.due.length ? <Items items={d.due} /> : <Text style={styles.p}>Nothing with a due date in the next week.</Text>}
-        {d.noDate.length > 0 && <Text style={{ ...styles.li, ...muted }}>Also open with no due date: {counts(d.noDate)}.</Text>}
       </Section>
 
       {(d.missing.length > 0 || older > 0) && (
@@ -59,6 +58,17 @@ export function DailyUpdate(d: DailyData) {
         </Section>
       )}
 
+      {d.classroom.items.length > 0 && (
+        <Section>
+          <Text style={styles.h2}>New in Classroom</Text>
+          {d.classroom.items.map((c, i) => (
+            <Text key={i} style={styles.li}>• {c.title} <span style={muted}>({c.className})</span> · {c.what}</Text>
+          ))}
+          {d.classroom.more > 0 && <Text style={{ ...styles.li, ...muted }}>…and {d.classroom.more} more.</Text>}
+          <Text style={styles.li}><Link href={`${d.appUrl}/parent/classwork`}>Open Classwork</Link></Text>
+        </Section>
+      )}
+
       <Section>
         <Text style={styles.h2}>Practice</Text>
         <Text style={styles.li}>Today: {p.today.answered ? `${p.today.answered} answers checked, ${p.today.solved} questions solved` : "no practice yet"}.</Text>
@@ -73,6 +83,12 @@ export function DailyUpdate(d: DailyData) {
       <Section style={{ margin: "22px 0 4px" }}>
         <Button href={d.appUrl} style={styles.button}>Open Study Coach</Button>
       </Section>
+
+      {d.classroom.stale ? (
+        <Text style={{ ...styles.li, color: "#b45309" }}>Google Classroom was not read today, so this may be out of date. {d.classroom.stale}{d.classroom.lastRead ? ` Last read ${d.classroom.lastRead}.` : ""}</Text>
+      ) : d.classroom.lastRead ? (
+        <Text style={{ ...styles.li, ...muted }}>Google Classroom last read {d.classroom.lastRead}.</Text>
+      ) : null}
     </EmailLayout>
   );
 }

@@ -28,6 +28,8 @@ export const env = {
   googleClientId: () => read("GOOGLE_CLIENT_ID", "ClientId"),
   googleClientSecret: () => read("GOOGLE_CLIENT_SECRET", "ClientSecret"),
   ingestToken: () => need("INGEST_TOKEN"),
+  /** A token of the Classroom collector's own, so it can be set or replaced without touching INGEST_TOKEN. */
+  classroomToken: () => read("CLASSROOM_INGEST_TOKEN"),
   cronSecret: () => need("CRON_SECRET"),
   resendKey: () => read("RESEND_API_KEY"),
   gmailUser: () => read("GMAIL_USER"),
