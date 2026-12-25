@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { WorkFeedback } from "@/components/coach/Feedback";
 import { Badge, Card, Empty, H2 } from "@/components/ui";
+import { catchUpList } from "@/lib/catchup";
 import { latestFeedback } from "@/lib/coach/feedback";
 import { readySheets } from "@/lib/coach/sheets";
 import { requirePage } from "@/lib/auth";
@@ -22,6 +23,8 @@ export default async function StudentHomework() {
   const feedback = await latestFeedback(linked);
   // Google Doc worksheets whose questions can be answered here.
   const sheets = await readySheets(linked);
+  // TEMPORARY (lib/catchup.ts): older work Classroom still shows as not handed in, that is not already listed below.
+  const older = (await catchUpList()).filter((c) => !linked.includes(c.classworkId));
   // Homework has a date to hand it in by; notes and classwork without one are under Lessons.
   const todo = open.filter((a) => a.due_date);
   const due = (a: AssignmentRow) => {
@@ -33,13 +36,19 @@ export default async function StudentHomework() {
   const Row = ({ a }: { a: AssignmentRow }) => {
     const ticked = homeworkState(a, today) === "says_done";
     const fb = a.classwork_id ? feedback.get(a.classwork_id) : undefined;
-    const sheet = a.classwork_id ? sheets.get(a.classwork_id) : undefined;
+    const here = (a.classwork_id ? sheets.get(a.classwork_id) : undefined) ?? [];
     return (
       <li className="flex items-start justify-between gap-3 py-3">
         <div className="min-w-0">
           <p className="font-medium">{a.source_url ? <a href={a.source_url} target="_blank" rel="noreferrer" className="underline decoration-stone-300">{a.title}</a> : a.title}</p>
           <p className="text-sm text-stone-500">{className(a.class_id)} · {due(a)}</p>
-          {sheet && <p className="mt-1"><Link href={`/homework/work/${sheet.id}`} className="inline-flex rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700">Work on it here</Link></p>}
+          {here.length > 0 && (
+            <p className="mt-1 flex flex-wrap gap-2">
+              {here.map((s) => (
+                <Link key={s.id} href={`/homework/work/${s.id}`} className="inline-flex rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700">{here.length === 1 ? "Work on it here" : `Work on it here: ${s.title}`}</Link>
+              ))}
+            </p>
+          )}
           {ticked && <p className="mt-0.5 text-sm text-indigo-700">You said it&apos;s done. It shows as done once Classroom has it turned in.</p>}
           {fb && <WorkFeedback fb={fb} timezone={profile.timezone} />}
         </div>
@@ -68,6 +77,27 @@ export default async function StudentHomework() {
           <H2>Missing <Badge tone="red">{missing.length}</Badge></H2>
           <p className="mb-1 text-sm text-stone-600">Classroom shows these as not handed in. Some old ones may not be needed any more: ask a parent or your teacher.</p>
           <ul className="divide-y divide-stone-100">{missing.map((a) => <Row key={a.id} a={a} />)}</ul>
+        </Card>
+      )}
+      {older.length > 0 && (
+        <Card>
+          <H2>Older work to finish <Badge tone="red">{older.length}</Badge></H2>
+          <p className="mb-1 text-sm text-stone-600">Classroom still shows these as not handed in. Open each one, finish it and press Turn in.</p>
+          <ul className="divide-y divide-stone-100">
+            {older.map((c) => (
+              <li key={c.classworkId} className="py-3">
+                <p className="font-medium">{c.url ? <a href={c.url} target="_blank" rel="noreferrer" className="underline decoration-stone-300">{c.title}</a> : c.title}</p>
+                <p className="text-sm text-stone-500">{c.className} · was due {c.due}{c.hasWork ? " · your work is attached" : ""}</p>
+                {c.work.length > 0 && (
+                  <p className="mt-1 flex flex-wrap gap-2">
+                    {c.work.map((w) => (
+                      <a key={w.url} href={w.url} className="inline-flex rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700">{c.work.length === 1 ? "Work on it here" : `Work on it here: ${w.title}`}</a>
+                    ))}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
         </Card>
       )}
       {closed.length > 0 && (

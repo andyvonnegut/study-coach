@@ -117,7 +117,7 @@ describe("reading a worksheet for its questions", () => {
     expect(answers().map((a) => [a.text, a.student_id])).toEqual([["it broke", KID]]);
     expect((await sheetsStep(ctx())).counts.ready).toBe(0);
     expect(callStructured).toHaveBeenCalledTimes(1);
-    expect((await readySheets(["w1"])).get("w1")?.id).toBe(sheets()[0].id);
+    expect((await readySheets(["w1"])).get("w1")?.map((s) => s.id)).toEqual([sheets()[0].id]);
     expect((await sheetProgress(["w1"])).get("w1")).toEqual({ answered: 1, total: 2, checks: 0 });
   });
 
@@ -246,6 +246,6 @@ describe("the catch-up list", () => {
     callStructured.mockResolvedValueOnce(worksheet());
     await sheetsStep(ctx());
     const list = await catchUpList();
-    expect(list[0].workUrl).toContain(`/homework/work/${sheets()[0].id}`);
+    expect(list[0].work).toEqual([{ title: "The Storm: reading response", url: expect.stringContaining(`/homework/work/${sheets()[0].id}`) }]);
   });
 });

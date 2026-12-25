@@ -3,8 +3,9 @@
  * before CATCH_UP_THROUGH that Classroom still shows as not handed in, with a
  * link to each. It stops by itself when the list is empty, and parents are
  * told once. After that, delete this file, emails/CatchUp.tsx,
- * tests/catchup.test.ts, the call in app/api/cron/email/route.ts and the
- * preview in app/parent/email/page.tsx.
+ * tests/catchup.test.ts, the call in app/api/cron/email/route.ts, the preview
+ * in app/parent/email/page.tsx and the "Older work to finish" card in
+ * app/(student)/homework/page.tsx.
  */
 import { createElement } from "react";
 import { CatchUp, CatchUpDone } from "@/emails/CatchUp";
@@ -18,7 +19,7 @@ import type { AssignmentRow, ClassRow, ClassworkRow, Profile } from "@/lib/types
 
 export const CATCH_UP_THROUGH = "2026-12-10";
 
-export type CatchUpItem = { title: string; className: string; due: string; url: string | null; hasWork: boolean; /** Where the worksheet can be done in Study Coach, when it can. */ workUrl: string | null };
+export type CatchUpItem = { title: string; className: string; due: string; url: string | null; hasWork: boolean; classworkId: string; /** Worksheets that can be done in Study Coach, when there are any. */ work: { title: string; url: string }[] };
 
 /** Classroom's own word for the item decides, not the marks made in this app. */
 const open = (status: string | null) => !status || /missing|assigned/i.test(status);
@@ -37,7 +38,8 @@ export async function catchUpList(): Promise<CatchUpItem[]> {
     due: prettyDate(r.due_date!),
     url: r.source_url,
     hasWork: (r.submitted ?? []).length > 0,
-    workUrl: sheets.has(r.id) ? `${env.appUrl()}/homework/work/${sheets.get(r.id)!.id}` : null,
+    classworkId: r.id,
+    work: (sheets.get(r.id) ?? []).map((s) => ({ title: s.title, url: `${env.appUrl()}/homework/work/${s.id}` })),
   }));
 }
 

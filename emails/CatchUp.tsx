@@ -17,7 +17,9 @@ export function CatchUp({ studentName, items, appUrl }: { studentName: string; i
             <Text key={k} style={styles.li}>
               • {i.url ? <Link href={i.url} style={{ color: "#4f46e5", fontWeight: 600 }}>{i.title}</Link> : i.title}
               <span style={{ color: "#78716c" }}> · was due {i.due}{i.hasWork ? " · your work is attached; check it and turn it in" : ""}</span>
-              {i.workUrl ? <> · <Link href={i.workUrl} style={{ color: "#4f46e5" }}>work on it in Study Coach</Link></> : null}
+              {i.work.map((w, n) => (
+                <span key={n}> · <Link href={w.url} style={{ color: "#4f46e5" }}>{i.work.length === 1 ? "work on it in Study Coach" : `work on “${w.title}” in Study Coach`}</Link></span>
+              ))}
             </Text>
           ))}
         </Section>

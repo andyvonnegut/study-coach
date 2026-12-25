@@ -153,12 +153,12 @@ export async function sheetsStep(ctx: StepContext): Promise<StepResult> {
 
 export const ANSWER_CHARS = 8000;
 
-/** The worksheet that can be done here for each classwork item, by item id. */
-export async function readySheets(classworkIds: string[]): Promise<Map<string, HomeworkSheetRow>> {
-  const out = new Map<string, HomeworkSheetRow>();
+/** The worksheets that can be done here for each classwork item, by item id. An assignment can hand out several documents. */
+export async function readySheets(classworkIds: string[]): Promise<Map<string, HomeworkSheetRow[]>> {
+  const out = new Map<string, HomeworkSheetRow[]>();
   for (let i = 0; i < classworkIds.length; i += 200) {
     const rows = must(await db().from("homework_sheets").select("*").in("classwork_id", classworkIds.slice(i, i + 200)).eq("status", "ready").order("created_at"), "sheets") as HomeworkSheetRow[];
-    for (const r of rows) if (!out.has(r.classwork_id)) out.set(r.classwork_id, r);
+    for (const r of rows) out.set(r.classwork_id, [...(out.get(r.classwork_id) ?? []), r]);
   }
   return out;
 }
@@ -191,8 +191,8 @@ export async function saveAnswer(studentId: string, questionId: string, text: st
 export async function sheetProgress(classworkIds: string[]): Promise<Map<string, { answered: number; total: number; checks: number }>> {
   const out = new Map<string, { answered: number; total: number; checks: number }>();
   const sheets = await readySheets(classworkIds);
-  for (const [classworkId, sheet] of sheets) {
-    const questions = (must(await db().from("homework_questions").select("id, in_doc_only").eq("sheet_id", sheet.id), "questions") as Pick<HomeworkQuestionRow, "id" | "in_doc_only">[]).filter((q) => !q.in_doc_only);
+  for (const [classworkId, list] of sheets) {
+    const questions = (must(await db().from("homework_questions").select("id, in_doc_only").in("sheet_id", list.map((s) => s.id)), "questions") as Pick<HomeworkQuestionRow, "id" | "in_doc_only">[]).filter((q) => !q.in_doc_only);
     const answers = questions.length ? (must(await db().from("homework_answers").select("question_id, text, checks").in("question_id", questions.map((q) => q.id)), "answers") as Pick<HomeworkAnswerRow, "question_id" | "text" | "checks">[]) : [];
     out.set(classworkId, { answered: answers.filter((a) => a.text.trim()).length, total: questions.length, checks: answers.reduce((n, a) => n + a.checks, 0) });
   }
