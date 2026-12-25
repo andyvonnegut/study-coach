@@ -1,6 +1,7 @@
 import { createImport, ensureClass, listClasses } from "@/lib/ingest";
 import { recordClassDay } from "@/lib/ingest/changes";
 import { classForCourse, cleanUrl, upsertClasswork, type ClassworkChange, type ClassworkInput } from "@/lib/ingest/classwork";
+import { noteModified } from "@/lib/ingest/classwork-files";
 import { db, must } from "@/lib/supabase/admin";
 import type { ClassRow, ClassroomRunRow, ClassworkRow } from "@/lib/types";
 import { categorize, CATEGORY_LABEL } from "./category";
@@ -106,6 +107,13 @@ async function applyCourse(course: SnapshotCourse, classes: ClassRow[], day: str
   const homework = await syncHomework(cls.id, day, day, { quiet });
   const fresh = result.changes.filter((c) => c.kind === "new").length;
   const rows = must(await db().from("classwork").select("*").eq("class_id", cls.id), "classwork") as ClassworkRow[];
+  // Which of the student's documents have been worked on since their copy was taken.
+  await noteModified(
+    course.items.flatMap((i) => {
+      const row = i.submitted_modified ? rows.find((r) => r.external_id === itemKey(i.id)) : undefined;
+      return row ? [{ classwork_id: row.id, modified: i.submitted_modified! }] : [];
+    }),
+  );
   const said = [
     fresh ? `${fresh} new in Classwork` : "",
     result.removed ? `${result.removed} taken down` : "",

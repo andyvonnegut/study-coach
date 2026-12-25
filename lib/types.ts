@@ -166,6 +166,14 @@ export type ClassworkFileRow = {
   fetched_at: string;
   /** When the class-notes review was shown this copy. Null: not yet. */
   reviewed_at?: string | null;
+  /** The document's "last changed" time when this copy was taken (the student's own files only). */
+  source_modified_at?: string | null;
+  /** The document's "last changed" time at the latest reading of Classroom. Later than the copy: the copy is out of date. */
+  latest_modified_at?: string | null;
+  /** When feedback was written from this copy. Null: not yet. */
+  evaluated_at?: string | null;
+  /** Set while the copy is being read for feedback, so two runs do not read it at once. */
+  evaluating_since?: string | null;
 };
 
 export type HomeworkChangeRow = {

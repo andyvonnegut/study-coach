@@ -30,6 +30,8 @@ export const SnapshotItem = z.object({
   submitted: z.array(FileSchema).max(200),
   /** Classroom's own "last changed" time, when the collector can see it. */
   updated_at: z.string().max(40).nullable().optional(),
+  /** When each of the student's own Drive files was last changed, by Drive file id. Only for work not yet graded. */
+  submitted_modified: z.record(z.string().max(200), z.string().max(40)).optional(),
   /** Only the row could be read, not its details: keep whatever details are on record. */
   partial: z.boolean().optional(),
 });

@@ -58,6 +58,31 @@ export function DailyUpdate(d: DailyData) {
         </Section>
       )}
 
+      {d.feedback.items.length > 0 && (
+        <Section>
+          <Text style={styles.h2}>Feedback before it&apos;s graded</Text>
+          <Text style={{ ...styles.li, ...muted }}>Study Coach read {d.studentName ? `${d.studentName}'s` : "the"} work in Classroom. It says what to improve; the words are the student&apos;s to find.</Text>
+          {d.feedback.items.map((f, i) => (
+            <Section key={i} style={{ margin: "10px 0 0" }}>
+              <Text style={{ ...styles.li, fontWeight: 600 }}>
+                {f.title} <span style={{ ...muted, fontWeight: 400 }}>({f.className}{f.due ? `, due ${f.due}` : ""})</span>
+                {f.level ? <span style={tagStyle}> · {f.level}</span> : null}{f.finished ? null : <span style={muted}> · not finished</span>}
+              </Text>
+              {f.summary ? <Text style={styles.li}>{f.summary}</Text> : null}
+              {f.strengths.map((s, k) => (
+                <Text key={`s${k}`} style={styles.li}>✓ {s}</Text>
+              ))}
+              {f.improve.map((p, k) => (
+                <Text key={`p${k}`} style={styles.li}>→ {p.where ? <span style={{ fontWeight: 600 }}>{p.where}: </span> : null}{p.what}</Text>
+              ))}
+              {f.unanswered.length > 0 ? <Text style={styles.li}>Not answered yet: {f.unanswered.join(", ")}</Text> : null}
+            </Section>
+          ))}
+          {d.feedback.more > 0 && <Text style={{ ...styles.li, ...muted }}>…and feedback on {d.feedback.more} more in the app.</Text>}
+          <Text style={styles.li}><Link href={d.appUrl}>Open Study Coach for the full feedback</Link></Text>
+        </Section>
+      )}
+
       {d.classroom.items.length > 0 && (
         <Section>
           <Text style={styles.h2}>New in Classroom</Text>

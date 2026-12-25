@@ -6,6 +6,7 @@ import { authorStep } from "./steps/author";
 import { extractStep } from "./steps/extract";
 import { planStep } from "./steps/plan";
 import { pullStep } from "./steps/pull";
+import { evaluateStep } from "@/lib/coach/evaluate";
 import { refineStep } from "./steps/refine";
 import { remindStep } from "./steps/remind";
 import { verifyStep } from "./steps/verify";
@@ -24,6 +25,8 @@ export type JobRun = {
 const STEPS: { name: StepName; usesModel: boolean; run: (ctx: StepContext) => Promise<StepResult> }[] = [
   { name: "pull", usesModel: false, run: () => pullStep() },
   { name: "extract", usesModel: true, run: extractStep },
+  // Feedback on the student's own work goes first among the long steps: it is the one with a deadline.
+  { name: "evaluate", usesModel: true, run: evaluateStep },
   { name: "refine", usesModel: true, run: refineStep },
   { name: "plan", usesModel: false, run: planStep },
   { name: "author", usesModel: true, run: authorStep },

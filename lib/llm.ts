@@ -47,7 +47,7 @@ function anthropic(): Anthropic {
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** Calls made while the student or parent is waiting. Everything else is set-writing. */
-const INTERACTIVE = new Set(["tutor", "teach", "verdict-fallback", "summary", "extract", "class-match", "changes"]);
+const INTERACTIVE = new Set(["tutor", "teach", "verdict-fallback", "summary", "extract", "class-match", "changes", "work-review", "sheet-extract", "homework-check"]);
 
 /** Estimated spend since the 1st of this month (UTC), from logged token usage. */
 export async function monthUsage(): Promise<{ total: number; setWriting: number }> {

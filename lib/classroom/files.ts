@@ -29,7 +29,7 @@ export async function offerUploads(limit = FILES_PER_RUN): Promise<{ offers: Upl
   return { offers, waiting: wanted.length };
 }
 
-export type Uploaded = { classwork_id: string; url: string; name: string; content_type?: string | null; bytes?: number | null };
+export type Uploaded = { classwork_id: string; url: string; name: string; content_type?: string | null; bytes?: number | null; /** the document's "last changed" time when it was copied */ modified_at?: string | null };
 
 /** Record uploads the collector says it made, after checking each object is really there. */
 export async function confirmUploads(done: Uploaded[]): Promise<{ stored: number; rejected: string[] }> {
@@ -53,13 +53,17 @@ export async function confirmUploads(done: Uploaded[]): Promise<{ stored: number
     }
     const size = Number((object.metadata as { size?: number } | null)?.size ?? d.bytes ?? 0);
     const type = (object.metadata as { mimetype?: string } | null)?.mimetype;
-    must(
-      await db()
-        .from("classwork_files")
-        .insert({ classwork_id: w.classwork_id, url: w.url, title: w.title, storage_path: path, content_type: d.content_type || (type && type !== "application/octet-stream" ? type : contentTypeOf(d.name)), bytes: size || null })
-        .select("id"),
-      "record classwork file",
-    ) as Pick<ClassworkFileRow, "id">[];
+    const content_type = d.content_type || (type && type !== "application/octet-stream" ? type : contentTypeOf(d.name));
+    const modified = d.modified_at && !Number.isNaN(Date.parse(d.modified_at)) ? new Date(d.modified_at).toISOString() : null;
+    const had = must(await db().from("classwork_files").select("id, storage_path").eq("classwork_id", w.classwork_id).eq("url", w.url), "classwork file") as Pick<ClassworkFileRow, "id" | "storage_path">[];
+    if (had[0]) {
+      // A newer copy of a document the student is still working on: the feedback written from the old copy no longer stands.
+      const now = new Date().toISOString();
+      must(await db().from("classwork_files").update({ title: w.title, storage_path: path, content_type, bytes: size || null, fetched_at: now, source_modified_at: modified ?? now, evaluated_at: null }).eq("id", had[0].id).select("id"), "refresh classwork file");
+      if (had[0].storage_path !== path) await db().storage.from(BUCKET).remove([had[0].storage_path]);
+    } else {
+      must(await db().from("classwork_files").insert({ classwork_id: w.classwork_id, url: w.url, title: w.title, storage_path: path, content_type, bytes: size || null, source_modified_at: modified }).select("id"), "record classwork file") as Pick<ClassworkFileRow, "id">[];
+    }
     stored++;
   }
   return { stored, rejected };

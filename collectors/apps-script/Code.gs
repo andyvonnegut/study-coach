@@ -90,6 +90,22 @@ function status_(sub) {
   return sub.late ? 'Missing' : 'Assigned';
 }
 
+/**
+ * When each of the student's own Drive files was last changed, by Drive file id.
+ * Only for work that is not graded or returned yet: the app takes a fresh copy
+ * of a document that has changed and writes feedback from it.
+ */
+function modified_(sub, mine) {
+  const out = {};
+  if (!sub || sub.assignedGrade != null || sub.state === 'RETURNED') return out;
+  mine.forEach(function (f) {
+    const id = (f.url.match(/\/d\/([^/]+)/) || [])[1];
+    if (!id) return;
+    try { out[id] = DriveApp.getFileById(id).getLastUpdated().toISOString(); } catch (e) { /* not a file this account can open */ }
+  });
+  return out;
+}
+
 function course_(course) {
   const id = course.id;
   const problems = [];
@@ -128,6 +144,7 @@ function course_(course) {
       url: w.alternateLink || null,
       materials: files_(w.materials),
       submitted: mine,
+      submitted_modified: modified_(sub, mine),
       updated_at: w.updateTime || null,
       _at: w.creationTime,
     });
@@ -235,7 +252,7 @@ function upload_(want) {
   const name = native ? file.getName() + '.pdf' : file.getName();
   const res = UrlFetchApp.fetch(want.upload_url, { method: 'put', contentType: blob.getContentType(), payload: blob.getBytes(), headers: { 'x-upsert': 'true' }, muteHttpExceptions: true });
   if (res.getResponseCode() >= 300) throw new Error('upload answered ' + res.getResponseCode());
-  return { classwork_id: want.classwork_id, url: want.url, name: name, content_type: blob.getContentType(), bytes: blob.getBytes().length };
+  return { classwork_id: want.classwork_id, url: want.url, name: name, content_type: blob.getContentType(), bytes: blob.getBytes().length, modified_at: file.getLastUpdated().toISOString() };
 }
 
 /** The scheduled job. */

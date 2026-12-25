@@ -95,11 +95,11 @@ export function describeFiles(files: ReviewFile[]): string[] {
 }
 
 /** The files as message content, each after a line saying which one it is. A copy that cannot be read is left out and named. */
-export async function attachmentBlocks(files: ReviewFile[]): Promise<{ blocks: Anthropic.ContentBlockParam[]; sent: ReviewFile[]; unreadable: ReviewFile[] }> {
+export async function attachmentBlocks(files: ReviewFile[], opts: { labels?: string[] } = {}): Promise<{ blocks: Anthropic.ContentBlockParam[]; sent: ReviewFile[]; unreadable: ReviewFile[] }> {
   const blocks: Anthropic.ContentBlockParam[] = [];
   const sent: ReviewFile[] = [];
   const unreadable: ReviewFile[] = [];
-  const labels = describeFiles(files);
+  const labels = opts.labels ?? describeFiles(files);
   for (const [i, f] of files.entries()) {
     const { data, error } = await db().storage.from(BUCKET).download(f.file.storage_path);
     if (error || !data) {

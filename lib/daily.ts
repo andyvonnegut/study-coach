@@ -2,6 +2,8 @@ import { createElement } from "react";
 import { DailyUpdate } from "@/emails/DailyUpdate";
 import { DEFAULT_PREFS } from "@/lib/auth";
 import { classroomFreshness } from "@/lib/classroom/fresh";
+import { feedbackSince } from "@/lib/coach/feedback";
+import { LEVEL_LABEL } from "@/lib/coach/schema";
 import { news } from "@/lib/classroom/view";
 import { addDays, daysBetween, localDate, prettyDate } from "@/lib/dates";
 import { sendOnce, type SendResult } from "@/lib/email";
@@ -12,6 +14,7 @@ import { db, must } from "@/lib/supabase/admin";
 import type { AssignmentRow, ClassRow, ClassworkChangeRow, ClassworkRow, HomeworkChangeRow, Profile, SessionRow } from "@/lib/types";
 
 export type DailyItem = { title: string; className: string; due: string | null; tag: string | null };
+export type DailyFeedback = { title: string; className: string; due: string | null; level: string | null; finished: boolean; summary: string; strengths: string[]; improve: { where: string; what: string }[]; unanswered: string[] };
 export type DailyData = {
   date: string;
   prettyDate: string;
@@ -31,6 +34,8 @@ export type DailyData = {
     stale: string | null;
   };
   done: DailyItem[];
+  /** Feedback written on the student's own work since yesterday's email, before the teacher grades it. */
+  feedback: { items: DailyFeedback[]; more: number };
   practice: {
     today: { answered: number; solved: number };
     week: { answered: number; solved: number; setsFinished: number; taught: number };
@@ -41,6 +46,7 @@ export type DailyData = {
 
 const RECENT_DAYS = 14;
 const MAX_CHANGES = 8;
+const MAX_FEEDBACK = 5;
 
 const byCount = (m: Map<string, number>) => [...m.entries()].map(([className, count]) => ({ className, count })).sort((a, b) => b.count - a.count);
 
@@ -112,6 +118,28 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
       classroomItems.push({ title: n.title, className: className(n.class_id), what: n.text });
     }
   }
+  // Feedback on the student's own work, written since this time yesterday.
+  const written = await feedbackSince(since);
+  const feedbackItems: DailyFeedback[] = [];
+  if (written.length) {
+    const rows = must(await db().from("classwork").select("id, title, class_id, due_date").in("id", written.map((w) => w.classwork_id)), "classwork") as Pick<ClassworkRow, "id" | "title" | "class_id" | "due_date">[];
+    for (const w of written) {
+      const row = rows.find((r) => r.id === w.classwork_id);
+      if (!row) continue;
+      feedbackItems.push({
+        title: row.title,
+        className: className(row.class_id),
+        due: row.due_date ? prettyDate(row.due_date) : null,
+        level: w.level ? LEVEL_LABEL[w.level] : null,
+        finished: w.state === "complete",
+        summary: w.feedback.summary,
+        strengths: w.feedback.strengths,
+        improve: w.feedback.improve.map((p) => ({ where: p.where, what: p.what })),
+        unanswered: w.feedback.unanswered,
+      });
+    }
+  }
+
   const fresh = await classroomFreshness(now);
   const readAt = fresh.lastOk ? new Date(fresh.lastOk.received_at).toLocaleString("en-US", { timeZone: tz, weekday: "short", hour: "numeric", minute: "2-digit" }) : null;
 
@@ -140,13 +168,18 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
     moreChanges: Math.max(0, changes.length - MAX_CHANGES),
     classroom: { items: classroomItems.slice(0, MAX_CHANGES), more: Math.max(0, classroomItems.length - MAX_CHANGES), lastRead: readAt, stale: fresh.stale ? fresh.what : null },
     done,
+    feedback: { items: feedbackItems.slice(0, MAX_FEEDBACK), more: Math.max(0, feedbackItems.length - MAX_FEEDBACK) },
     practice,
     appUrl,
   };
 }
 
 export function dailySubject(d: DailyData): string {
-  const parts = [d.due.length ? `${d.due.length} due this week` : "nothing due this week", d.missing.length + d.olderMissing.reduce((n, o) => n + o.count, 0) ? `${d.missing.length + d.olderMissing.reduce((n, o) => n + o.count, 0)} missing` : ""].filter(Boolean);
+  const parts = [
+    d.due.length ? `${d.due.length} due this week` : "nothing due this week",
+    d.missing.length + d.olderMissing.reduce((n, o) => n + o.count, 0) ? `${d.missing.length + d.olderMissing.reduce((n, o) => n + o.count, 0)} missing` : "",
+    d.feedback.items.length ? `feedback on ${d.feedback.items.length + d.feedback.more}` : "",
+  ].filter(Boolean);
   return `${d.studentName}'s homework, ${d.prettyDate}: ${parts.join(", ")}`;
 }
 

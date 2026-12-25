@@ -1,3 +1,5 @@
+import { WorkFeedback } from "@/components/coach/Feedback";
+import type { WorkFeedbackRow } from "@/lib/coach/schema";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui";
 import { CATEGORY_LABEL } from "@/lib/classroom/category";
@@ -56,10 +58,13 @@ export type ItemOptions = {
   control?: (row: ClassworkRow) => ReactNode;
   /** Leave out status, grade and what was handed in (the student's Lessons page). */
   plain?: boolean;
+  /** The newest feedback on the student's own work, by item id. */
+  feedback?: Map<string, WorkFeedbackRow>;
   thumbs?: boolean;
 };
 
-export function ClassworkItem({ row, files, fileBase, fresh, lead, control, plain, thumbs }: { row: ClassworkRow } & ItemOptions) {
+export function ClassworkItem({ row, files, fileBase, fresh, lead, control, plain, thumbs, feedback }: { row: ClassworkRow } & ItemOptions) {
+  const fb = plain ? undefined : feedback?.get(row.id);
   const copies = files.filter((f) => f.classwork_id === row.id);
   const isNew = fresh?.get(row.id);
   const removed = Boolean(row.removed_at);
@@ -93,6 +98,7 @@ export function ClassworkItem({ row, files, fileBase, fresh, lead, control, plai
       {body && <p className={`mt-0.5 whitespace-pre-line text-sm text-stone-600 ${post ? "line-clamp-6" : "line-clamp-3"}`} title={body}>{body}</p>}
       <Attachments list={row.materials} copies={copies} fileBase={fileBase} thumbs={thumbs} />
       {!plain && <Attachments list={row.submitted} copies={copies} fileBase={fileBase} mine />}
+      {fb && <WorkFeedback fb={fb} />}
       {control?.(row)}
     </li>
   );

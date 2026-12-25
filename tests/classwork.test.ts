@@ -180,7 +180,8 @@ describe("classwork files", () => {
     const [keep, gone] = fake.rows<ClassRow>("classes");
     await upsertClasswork(gone.id, [classworkFromScrape(worksheet, null, TODAY)!], TODAY);
     const row = fake.rows<ClassworkRow>("classwork")[0];
-    expect((await missingFiles()).map((w) => w.title)).toEqual(["Lesson 5.3.pdf", "My answers"]);
+    // the student's own file first: feedback on it is waiting
+    expect((await missingFiles()).map((w) => w.title)).toEqual(["My answers", "Lesson 5.3.pdf"]);
     fake.seed("classwork_files", [{ classwork_id: row.id, url: row.materials[0].url, title: "Lesson 5.3.pdf", storage_path: "classwork/x/y/z.pdf" }]);
     expect((await missingFiles()).map((w) => w.title)).toEqual(["My answers"]);
     await mergeClasses(gone.id, keep.id);
