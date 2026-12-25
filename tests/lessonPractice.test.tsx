@@ -19,7 +19,7 @@ import { planLessonSets } from "@/lib/pipeline/plan";
 import { authorStep, noteFailure } from "@/lib/pipeline/steps/author";
 import { planStep } from "@/lib/pipeline/steps/plan";
 import type { StepContext } from "@/lib/pipeline/types";
-import { buildSet, mayContinue, setsAwaiting } from "@/lib/practice/build";
+import { buildSet, kickAwaiting, mayContinue, setsAwaiting } from "@/lib/practice/build";
 import { CLAIM_MS } from "@/lib/practice/claim";
 import { canPractise, selectionKey, setTitle, sizeFor, splitParts } from "@/lib/practice/lessons";
 import { byLesson, library, setsFor } from "@/lib/practice/library";
@@ -373,6 +373,30 @@ describe("writing a set in stages", () => {
     await fake.from("classwork_files").update({ fetched_at: "2027-02-01T10:00:00Z" }).eq("id", "f3");
     expect(await ensureOutlines(set)).toEqual({ made: 1, left: 0 });
     expect(fake.rows("lesson_outlines")).toHaveLength(4);
+  });
+
+  it("around the daily run, restarts the sets that are waiting and no others", async () => {
+    await seed(4);
+    const waiting = await requestSet(student, ["L1"]);
+    const busy = await requestSet(student, ["L2"]);
+    await fake.from("question_sets").update({ building_since: new Date().toISOString() }).eq("id", busy.set.id);
+    const done = await requestSet(student, ["L3"]);
+    await fake.from("question_sets").update({ status: "ready" }).eq("id", done.set.id);
+    await fake.from("question_sets").insert({ class_id: "c1", kind: "assignment", title: "Practice: homework", plan_key: "asg:1" }); // the pipeline's own
+    const sent: { url: string; auth: string | null; body: string }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      sent.push({ url, auth: new Headers(init.headers).get("authorization"), body: String(init.body) });
+      return new Response("{}", { status: 202 });
+    });
+    try {
+      expect(await kickAwaiting()).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(sent).toHaveLength(1);
+    expect(sent[0].url).toMatch(/\/api\/cron\/build-set$/);
+    expect(sent[0].auth).toBe("Bearer test-secret");
+    expect(JSON.parse(sent[0].body)).toEqual({ set: waiting.set.id });
   });
 
   it("says when a waiting page may start the next stage", () => {

@@ -107,6 +107,19 @@ export async function buildAndContinue(setId: string): Promise<BuildResult> {
   return result;
 }
 
+/**
+ * Start the next stage of sets that are waiting, each in a server call of its
+ * own. Called around the daily pipeline, so a set whose chain of calls broke is
+ * picked up at the next reading of Classroom, and a set planned for a new
+ * lesson does not have to fit inside the pipeline's own time.
+ */
+export async function kickAwaiting(max = 3): Promise<number> {
+  const drafts = must(await db().from("question_sets").select("id, status, build, building_since").eq("status", "draft").order("created_at"), "draft sets") as Pick<QuestionSetRow, "id" | "status" | "build" | "building_since">[];
+  let started = 0;
+  for (const set of drafts.filter((s) => mayContinue(s)).slice(0, max)) if (await kickBuild(set.id)) started++;
+  return started;
+}
+
 /** Sets made from lessons that still need writing or checking, for the pipeline's "is there work" test. */
 export async function setsAwaiting(): Promise<number> {
   const drafts = must(await db().from("question_sets").select("id, build, status").eq("status", "draft"), "draft sets") as Pick<QuestionSetRow, "id" | "build" | "status">[];

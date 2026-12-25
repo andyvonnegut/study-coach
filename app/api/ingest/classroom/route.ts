@@ -10,7 +10,7 @@ import { classroomFreshness } from "@/lib/classroom/fresh";
 import { FailedRun, Snapshot } from "@/lib/classroom/snapshot";
 import { localDate } from "@/lib/dates";
 import { runPipeline } from "@/lib/pipeline/run";
-import { setsAwaiting } from "@/lib/practice/build";
+import { kickAwaiting, setsAwaiting } from "@/lib/practice/build";
 import { z } from "zod";
 
 export const maxDuration = 300;
@@ -59,7 +59,11 @@ export async function POST(request: Request) {
     if (result.newImports > 0 || result.homeworkChanged || (await sheetsAwaiting(day)) > 0 || (await workAwaitingEvaluation(day)) > 0 || (await filesAwaitingReview(day)) > 0 || (await setsAwaiting()) > 0) {
       after(async () => {
         try {
+          // Sets made from lessons are written in server calls of their own; the pipeline skips the ones those calls have taken.
+          await kickAwaiting();
           await runPipeline("manual", { remind: false });
+          // and the sets this run planned for new lessons
+          await kickAwaiting();
         } catch (e) {
           console.error("pipeline after snapshot", e);
         }
