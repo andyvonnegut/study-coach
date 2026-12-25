@@ -16,6 +16,8 @@ const UNIQUE: Record<string, string[][]> = {
   class_context: [["class_id", "version"]],
   mastery: [["student_id", "skill_id"]],
   question_secrets: [["question_id"]],
+  classwork: [["class_id", "external_id"]],
+  classwork_files: [["classwork_id", "url"]],
 };
 
 const DEFAULTS: Record<string, Row> = {
@@ -31,6 +33,7 @@ const DEFAULTS: Record<string, Row> = {
   reminders_log: { status: "sent", provider_id: null },
   settings: { gdoc_id: null, sheet_csv_url: null, ics_url: null, llm_status: null },
   profiles: { timezone: "America/New_York", reminder_prefs: {}, display_name: "" },
+  classwork: { kind: "assignment", topic: null, position: 0, description: "", materials: [], submitted: [] },
 };
 
 const NO_ID = new Set(["mastery", "question_secrets", "settings"]);

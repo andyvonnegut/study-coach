@@ -185,6 +185,18 @@ Read at the start of every run. Leave a field empty to skip that source.
 - **Google Sheet.** File → Share → Publish to web → CSV. Columns: `class`, `title`, `due`, and optionally `description`, `type`, `status`, `link`.
 - **Calendar.** Any ICS address, such as a Google Calendar's "secret address in iCal format". Each event becomes an assignment due on the event's date.
 
+### The Classwork tab (the whole course so far)
+
+The daily doc only carries what is new. To have everything a teacher has posted, the Classwork tab of each course is read straight off Google Classroom, in a browser signed in as the student, and kept in the `classwork` table: one row per item with its topic, kind (assignment, quiz, question, material), posted and due dates, Classroom's status, the teacher's attachments and what the student handed in. Each class page in the parent view shows it as a table under **Classwork**.
+
+1. `npm run classwork -- receive` (waits on this computer for the browser).
+2. In any Classroom page, paste `scripts/classwork-scrape.js` into the console. It walks every course in the side menu and opens each item; watch `__classwork.phase`. When it says `done`, run `__classwork.send()`. The export lands in `classwork-export.json` (git-ignored: it is real coursework).
+3. `npm run classwork -- load` puts it in the database. Add `--dry-run` to only look.
+
+Running it again is safe: items are keyed by their Classroom id, changed ones are updated in place, unchanged ones only have their "last seen" date moved. A course is matched to a class by its Classroom course id; a course no class has is reported, not created.
+
+**Attachments.** `npm run classwork -- wanted` lists the attached files that have no stored copy yet (PDFs, pictures, Word files, and Google Docs and Slides as PDF; not videos, forms or web links), each with a download link that works in the student's browser. Download them into a folder and run `npm run classwork -- files <folder>`: each file is matched to its item by name, copied to the private `uploads` bucket under `classwork/` and recorded in `classwork_files`. A parent opens a stored copy from the class page through a link that lasts a minute.
+
 ### Adding another source
 
 A source is one file. For example, to read forwarded Classroom guardian emails:
@@ -302,7 +314,7 @@ Pasted pages, screenshots, the Google Doc and the student's own answers and phot
 ## Tests
 
 ```bash
-npm test             # 120+ unit tests, no network
+npm test             # 190+ unit tests, no network
 npm run test:live    # optional: real Claude calls, about $1 (needs ANTHROPIC_API_KEY in .env.local)
 npm run typecheck
 npm run lint

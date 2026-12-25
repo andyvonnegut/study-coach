@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AssignmentEditor } from "@/components/AssignmentEditor";
+import { ClassworkTable } from "@/components/ClassworkTable";
 import { ActionForm, Submit } from "@/components/Forms";
 import { Badge, Card, Empty, H2, input, label } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
 import { listClasses } from "@/lib/ingest";
 import { db, must } from "@/lib/supabase/admin";
-import type { AssignmentRow, ClassContextRow, ContextDoc, QuestionRow, QuestionSetRow } from "@/lib/types";
+import type { AssignmentRow, ClassContextRow, ClassworkFileRow, ClassworkRow, ContextDoc, QuestionRow, QuestionSetRow } from "@/lib/types";
 import { mergeClassInto, saveClass } from "../../actions";
 import { ContextEditor } from "./ContextEditor";
 
@@ -21,6 +22,8 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
   const versions = must(await db().from("class_context").select("*").eq("class_id", id).order("version", { ascending: false }).limit(30), "context") as ClassContextRow[];
   const latest = versions[0] ?? null;
   const assignments = must(await db().from("assignments").select("*").eq("class_id", id).order("due_date", { ascending: false }).limit(60), "assignments") as AssignmentRow[];
+  const classwork = must(await db().from("classwork").select("*").eq("class_id", id).order("position"), "classwork") as ClassworkRow[];
+  const classworkFiles = classwork.length ? (must(await db().from("classwork_files").select("*").in("classwork_id", classwork.map((c) => c.id)), "classwork files") as ClassworkFileRow[]) : [];
   const sets = must(await db().from("question_sets").select("*").eq("class_id", id).order("created_at", { ascending: false }).limit(40), "sets") as QuestionSetRow[];
   const questions = sets.length ? (must(await db().from("questions").select("id, set_id, verification_status, is_spare").in("set_id", sets.map((s) => s.id)), "questions") as Pick<QuestionRow, "id" | "set_id" | "verification_status" | "is_spare">[]) : [];
   const counts = (setId: string) => {
@@ -100,6 +103,12 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
       <Card>
         <H2>Assignments</H2>
         {assignments.length === 0 ? <Empty>No assignments yet.</Empty> : <div className="space-y-2">{assignments.map((a) => <AssignmentEditor key={a.id} a={a} classes={classes} />)}</div>}
+      </Card>
+
+      <Card>
+        <H2>Classwork {classwork.length > 0 && <Badge>{classwork.length} items</Badge>}</H2>
+        <p className="-mt-1 mb-3 text-sm text-stone-600">Everything on this class&apos;s Classwork tab in Google Classroom{classwork.length > 0 && <>, as of {classwork.reduce((d, c) => (c.last_seen > d ? c.last_seen : d), "")}</>}. Attachments with a stored copy open here; the rest open in Classroom or Drive.</p>
+        <ClassworkTable rows={classwork} files={classworkFiles} />
       </Card>
 
       {classes.length > 1 && (

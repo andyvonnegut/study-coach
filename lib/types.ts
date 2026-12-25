@@ -82,6 +82,47 @@ export type AssignmentRow = {
   parent_mark_at?: string | null;
 };
 
+export type ClassworkKind = "assignment" | "quiz" | "question" | "material";
+export type ClassworkFile = { title: string; kind: string | null; url: string };
+
+/** One item on a course's Classwork tab in Google Classroom. */
+export type ClassworkRow = {
+  id: string;
+  class_id: string;
+  /** Classroom's id for the item. */
+  external_id: string;
+  kind: ClassworkKind;
+  topic: string | null;
+  position: number;
+  title: string;
+  description: string;
+  posted_date: string | null;
+  edited_date: string | null;
+  due_date: string | null;
+  classroom_status: string | null;
+  grade: string | null;
+  materials: ClassworkFile[];
+  submitted: ClassworkFile[];
+  source_url: string | null;
+  first_seen: string;
+  last_seen: string;
+  created_at: string;
+  updated_at: string;
+};
+
+/** A copy of a classwork attachment, kept in the private uploads bucket. */
+export type ClassworkFileRow = {
+  id: string;
+  classwork_id: string;
+  /** The attachment's link, as it appears in the item's materials or submitted list. */
+  url: string;
+  title: string;
+  storage_path: string;
+  content_type: string | null;
+  bytes: number | null;
+  fetched_at: string;
+};
+
 export type HomeworkChangeRow = {
   id: string;
   assignment_id: string;

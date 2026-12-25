@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "test:live": "sh scripts/live.sh",
-    "seed": "tsx --env-file=.env.local scripts/seed.ts"
+    "seed": "tsx --env-file=.env.local scripts/seed.ts",
+    "classwork": "tsx --env-file=.env.local scripts/classwork.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

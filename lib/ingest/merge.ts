@@ -64,6 +64,13 @@ export async function mergeClasses(fromId: string, intoId: string): Promise<{ mo
     }
   }
   await db().from("homework_changes").update({ class_id: intoId }).eq("class_id", fromId);
+  // Classwork: one row per Classroom item. An item both classes hold keeps ours.
+  const ourWork = must(await db().from("classwork").select("external_id").eq("class_id", intoId), "classwork") as { external_id: string }[];
+  const theirWork = must(await db().from("classwork").select("id, external_id").eq("class_id", fromId), "classwork") as { id: string; external_id: string }[];
+  for (const w of theirWork) {
+    if (ourWork.some((o) => o.external_id === w.external_id)) await db().from("classwork").delete().eq("id", w.id);
+    else await db().from("classwork").update({ class_id: intoId }).eq("id", w.id);
+  }
   await db().from("imports").update({ class_id: intoId }).eq("class_id", fromId);
   await db().from("question_sets").update({ class_id: intoId }).eq("class_id", fromId);
 
