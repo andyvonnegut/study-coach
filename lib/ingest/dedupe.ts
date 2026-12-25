@@ -1,6 +1,6 @@
 /**
  * Assignment identity. Re-importing the same assignment (same paste twice, a
- * daily archive that repeats yesterday, a due date that arrives later) must
+ * source that repeats yesterday's items, a due date that arrives later) must
  * update the existing row, never create a second one.
  */
 

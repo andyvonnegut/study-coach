@@ -18,7 +18,7 @@ export type NewImport = {
   hashOf?: string;
 };
 
-export type PullSettings = { gdoc_id: string | null; sheet_csv_url: string | null; ics_url: string | null };
+export type PullSettings = { sheet_csv_url: string | null; ics_url: string | null };
 
 /**
  * One way information gets in. To add a source (for example Classroom guardian

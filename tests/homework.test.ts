@@ -14,55 +14,38 @@ vi.mock("@/lib/llm", () => ({
   spentThisMonthUsd: async () => 0,
 }));
 
+import { applySnapshot } from "@/lib/classroom/apply";
+import { Snapshot, type SnapshotItem } from "@/lib/classroom/snapshot";
 import { buildDailyUpdate, sendDailyUpdate } from "@/lib/daily";
 import { groupHomework, homeworkState } from "@/lib/homework";
 import { markHomework } from "@/lib/homework-marks";
 import { createImport, ensureClass } from "@/lib/ingest";
 import { mergeClasses } from "@/lib/ingest/merge";
-import { assignmentFromBlock, courseIdFrom, importsFromArchive, parseArchive } from "@/lib/ingest/sources/gdoc";
 import { planSets } from "@/lib/pipeline/plan";
 import { processImport } from "@/lib/pipeline/steps/extract";
 import { refineClass } from "@/lib/pipeline/steps/refine";
 import type { AssignmentRow, ClassRow, ImportRow } from "@/lib/types";
 
-/** Synthetic data in the doc's current block format. No real names. */
-const block = (o: { cls: string; title: string; due?: string; status?: string; id: string; reviewed?: string; instructions?: string }) => `[ASSIGNMENT]
-class: ${o.cls}
-teacher: Pat Rivera
-title: ${o.title}
-posted: 2027-01-04
-due: ${o.due ?? "not shown"}
-points: 100
-status: ${o.status ?? "Assigned"}
-grade: 
-detail_reviewed_at: ${o.reviewed ?? "2027-01-05 14:00 ET"}
-source: https://classroom.google.com/u/2/c/COURSEALG1/a/${o.id}/details
-reminder_needed: yes: finish and turn in
-completion_evidence: none
-materials: Worksheet — https://drive.google.com/file/d/EXAMPLE/view
-instructions:
-${o.instructions ?? "Complete the worksheet."}
-work_review: not reviewed
-teacher_feedback: none
-[END]`;
-const course = (cls: string, checked: string, notes = "No new academic work verified.") => `[COURSE]
-class: ${cls}
-checked: ${checked}
-stream: https://classroom.google.com/u/2/c/COURSEALG1
-classwork: https://classroom.google.com/u/2/w/COURSEALG1/t/all
-notes:
-${notes}
-[END]`;
-const day = (date: string, ...blocks: string[]) => `=== DAY ${date} ===\n\n${blocks.join("\n\n")}\n\n=== END DAY ===\n`;
-
+/** Made-up work throughout. No real names, classes or ids. */
 const today = "2027-01-05";
+const link = (id: string) => `https://classroom.google.com/u/2/c/COURSEALG1/a/${id}/details`;
+/** One item as the JSON front door takes it (POST /api/ingest, or JSON dropped on the Add page). */
+const work = (o: { title: string; id?: string; due?: string; status?: string }) => ({ title: o.title, due: o.due ?? null, status: o.status ?? "assigned", description: "Complete the worksheet.", ...(o.id ? { url: link(o.id) } : {}) });
 
-async function ingest(doc: string) {
-  for (const { meta, ...item } of importsFromArchive(doc)) {
-    const cls = await ensureClass(item.className, { teacher: meta.teacher, active: true, externalId: meta.courseId, askModel: true });
-    await createImport({ ...item, classId: cls.id });
-  }
+async function process() {
   for (const imp of fake.rows<ImportRow>("imports").filter((i) => i.status === "pending")) await processImport(imp, today);
+}
+/** A day's structured items for one class, in one import. */
+async function drop(className: string, items: ReturnType<typeof work>[], importDate = today) {
+  const cls = await ensureClass(className);
+  await createImport({ source: "json", classId: cls.id, rawJson: items, importDate });
+  await process();
+}
+/** Free text for one class: the extraction model reads it. */
+async function paste(className: string, rawText: string, importDate = today) {
+  const cls = await ensureClass(className);
+  await createImport({ source: "paste", classId: cls.id, rawText, importDate });
+  await process();
 }
 const hw = () => fake.rows<AssignmentRow>("assignments");
 const calls = (purpose: string) => callStructured.mock.calls.filter(([c]) => c.purpose === purpose).length;
@@ -72,7 +55,7 @@ beforeEach(() => {
   callStructured.mockReset();
   callStructured.mockImplementation(async (call: { purpose: string }) => {
     if (call.purpose === "extract") return { class_name: null, assignments: [], unit_info: { current_unit: null, topics: [], textbook: null, upcoming_assessments: [], teacher_style_notes: [], notes: [] }, contained_instructions: false };
-    if (call.purpose === "changes") return { candidates: [], context_changed: false, summary: "No change." };
+    if (call.purpose === "changes") return { candidates: [] };
     if (call.purpose === "class-match") return { match: null };
     throw new Error(`unexpected model call: ${call.purpose}`);
   });
@@ -80,25 +63,6 @@ beforeEach(() => {
   vi.stubEnv("RESEND_API_KEY", "");
   vi.stubEnv("GMAIL_USER", "");
   vi.stubEnv("GMAIL_APP_PASSWORD", "");
-});
-
-describe("doc parser, current block format", () => {
-  it("reads status wording, timed and missing due dates, the course id and the extra fields", () => {
-    const [d] = parseArchive(day(today, block({ cls: "P2 Algebra 1", title: "7-1 Extra Practice", due: "2027-01-09 20:51 ET", status: "Turned in late", id: "A1" }), block({ cls: "P2 Algebra 1", title: "Unit 7 Test", id: "A2", status: "Missing" })));
-    const [late, test] = d.blocks.map((b) => assignmentFromBlock(b)!);
-    expect(late).toMatchObject({ due_date: "2027-01-09", status: "submitted", description: "Complete the worksheet." });
-    expect(late.extra).toMatchObject({ classroom_status: "Turned in late", posted_date: "2027-01-04", points: "100", grade: null, note: "yes: finish and turn in" });
-    expect(test).toMatchObject({ due_date: null, status: "missing", type: "test" });
-    expect(d.blocks[0].fields.work_review).toBe("not reviewed"); // fields after the instructions are not swallowed into them
-    expect(courseIdFrom("https://classroom.google.com/u/2/c/COURSEALG1/a/A1/details")).toBe("COURSEALG1");
-    expect(importsFromArchive(day(today, course("P2 Algebra 1", today)))[0].meta.courseId).toBe("COURSEALG1");
-  });
-
-  it("gives the same import hash when only review timestamps differ", () => {
-    const a = importsFromArchive(day("2027-01-05", block({ cls: "Algebra 1", title: "W1", id: "A1" }), course("Algebra 1", "2027-01-05")))[0];
-    const b = importsFromArchive(day("2027-01-06", block({ cls: "Algebra 1", title: "W1", id: "A1", reviewed: "2027-01-06 14:02 ET" }), course("Algebra 1", "2027-01-06")))[0];
-    expect(a.hashOf).toBe(b.hashOf);
-  });
 });
 
 describe("class identity", () => {
@@ -146,73 +110,101 @@ describe("class identity", () => {
 });
 
 describe("only new work is added", () => {
-  const dayOne = day("2027-01-05", block({ cls: "Algebra 1", title: "Worksheet 1", due: "2027-01-08", id: "A1" }), block({ cls: "Algebra 1", title: "Worksheet 2", id: "A2", status: "Missing" }), course("Algebra 1", "2027-01-05"));
+  const dayOne = [work({ title: "Worksheet 1", due: "2027-01-08", id: "A1" }), work({ title: "Worksheet 2", id: "A2", status: "missing" })];
+  const unit = { current_unit: null, topics: [], textbook: null, upcoming_assessments: [], teacher_style_notes: [], notes: [] };
+  const read = (o: { title: string; due?: string; id?: string; status?: string }) => ({ class_name: "Algebra 1", title: o.title, description: "", due_date: o.due ?? null, type: "homework", status: o.status ?? "assigned", materials: [], source_url: o.id ? link(o.id) : null });
 
   it("records each item once and logs it as new", async () => {
-    await ingest(dayOne);
-    expect(hw().map((a) => [a.title, a.status, a.classroom_status, a.first_seen])).toEqual([["Worksheet 1", "assigned", "Assigned", "2027-01-05"], ["Worksheet 2", "missing", "Missing", "2027-01-05"]]);
+    await drop("Algebra 1", dayOne);
+    expect(hw().map((a) => [a.title, a.status, a.due_date, a.first_seen])).toEqual([["Worksheet 1", "assigned", "2027-01-08", "2027-01-05"], ["Worksheet 2", "missing", null, "2027-01-05"]]);
     expect(fake.rows<{ kind: string }>("homework_changes").map((c) => c.kind)).toEqual(["new", "new"]);
     expect(fake.rows("class_days")[0]).toMatchObject({ day: "2027-01-05", verdict: "new_work", new_count: 2 });
+    expect(callStructured).not.toHaveBeenCalled(); // structured items need no model
   });
 
   it("leaves an item the Classroom collector has on record to the collector", async () => {
     const cls = await ensureClass("Algebra 1", { active: true, externalId: "COURSEALG1" });
     await fake.from("classwork").insert({ class_id: cls.id, external_id: "A2", kind: "assignment", title: "Worksheet 2", materials: [], submitted: [], removed_at: null });
-    await ingest(dayOne);
-    // Worksheet 2 has no due date: the collector's record says it is not homework, and the doc does not add it back
+    await drop("Algebra 1", dayOne);
+    // Worksheet 2 has no due date: the collector's record says it is not homework, and nothing else adds it back
     expect(hw().map((a) => a.title)).toEqual(["Worksheet 1"]);
     expect(fake.rows<{ kind: string }>("homework_changes").map((c) => c.kind)).toEqual(["new"]);
   });
 
-  it("a next day with only new timestamps adds nothing and calls no model", async () => {
-    await ingest(dayOne);
-    callStructured.mockClear();
-    await ingest(dayOne + day("2027-01-06", block({ cls: "Algebra 1", title: "Worksheet 1", due: "2027-01-08", id: "A1", reviewed: "2027-01-06 14:00 ET" }), block({ cls: "Algebra 1", title: "Worksheet 2", id: "A2", status: "Missing", reviewed: "2027-01-06 14:00 ET" }), course("Algebra 1", "2027-01-06")));
+  it("seeing the same items again adds nothing, logs nothing and calls no model", async () => {
+    await drop("Algebra 1", dayOne);
+    await drop("Algebra 1", dayOne, "2027-01-06");
     expect(fake.rows("imports")).toHaveLength(1); // identical content is not even stored again
+    await drop("Algebra 1", [...dayOne].reverse(), "2027-01-06"); // the same work, sent another way
+    expect(fake.rows("imports")).toHaveLength(2);
     expect(hw()).toHaveLength(2);
+    expect(hw().map((a) => a.last_seen)).toEqual(["2027-01-06", "2027-01-06"]);
+    expect(fake.rows<{ kind: string }>("homework_changes").map((c) => c.kind)).toEqual(["new", "new"]);
+    expect(fake.rows("class_days")[1]).toMatchObject({ day: "2027-01-06", new_count: 0, updated_count: 0, unchanged_count: 2 });
     expect(callStructured).not.toHaveBeenCalled();
   });
 
   it("a status change updates the same row, logs it, and marks it done", async () => {
-    await ingest(dayOne);
-    callStructured.mockClear();
-    await ingest(dayOne + day("2027-01-06", block({ cls: "P2 Algebra 1", title: "Worksheet 1", due: "2027-01-08", id: "A1" }), block({ cls: "P2 Algebra 1", title: "Worksheet 2", id: "A2", status: "Turned in" }), course("P2 Algebra 1", "2027-01-06")));
+    await drop("Algebra 1", dayOne);
+    await drop("Algebra 1", [dayOne[0], work({ title: "Worksheet 2", id: "A2", status: "submitted" })], "2027-01-06");
+    expect(hw()).toHaveLength(2);
+    expect(hw()[1]).toMatchObject({ status: "submitted", last_seen: "2027-01-06" });
+    expect(homeworkState(hw()[1], "2027-01-06")).toBe("done");
+    expect(fake.rows<{ kind: string; from_value: string; to_value: string }>("homework_changes").slice(2)).toMatchObject([{ kind: "status", from_value: "missing", to_value: "submitted" }]);
+    expect(fake.rows("class_days")[1]).toMatchObject({ day: "2027-01-06", new_count: 0, updated_count: 1, unchanged_count: 1 });
+    expect(calls("extract") + calls("changes")).toBe(0); // links settle identity
+  });
+
+  it("a status change read from Classroom keeps Classroom's words, under the class's new name", async () => {
+    const item = (over: Partial<SnapshotItem> & { id: string; title: string }): SnapshotItem => ({ kind: "assignment", topic: null, position: 0, description: "Complete the worksheet.", posted_date: "2027-01-04", edited_date: null, due_date: null, status: "Assigned", grade: null, url: link(over.id), materials: [], submitted: [], ...over });
+    const snap = (day: string, name: string, items: SnapshotItem[]) => Snapshot.parse({ collector: "apps_script", taken_at: `${day}T15:00:00Z`, courses: [{ id: "COURSEALG1", name, complete: true, items }] });
+    const one = item({ id: "700000000001", title: "Worksheet 1", due_date: "2027-01-08" });
+    await applySnapshot(snap("2027-01-05", "Algebra 1", [one, item({ id: "700000000002", title: "Worksheet 2", position: 1, due_date: "2027-01-04", status: "Missing" })]), { day: "2027-01-05" });
+    expect(hw().map((a) => [a.title, a.status, a.classroom_status])).toEqual([["Worksheet 1", "assigned", "Assigned"], ["Worksheet 2", "missing", "Missing"]]);
+    await applySnapshot(snap("2027-01-06", "P2 Algebra 1", [one, item({ id: "700000000002", title: "Worksheet 2", position: 1, due_date: "2027-01-04", status: "Turned in" })]), { day: "2027-01-06" });
     expect(fake.rows("classes")).toHaveLength(1); // renamed class, same course
     expect(hw()).toHaveLength(2);
     expect(hw()[1]).toMatchObject({ status: "submitted", classroom_status: "Turned in", last_seen: "2027-01-06" });
     expect(homeworkState(hw()[1], "2027-01-06")).toBe("done");
-    expect(fake.rows<{ kind: string; from_value: string; to_value: string }>("homework_changes").slice(2)).toMatchObject([{ kind: "status", from_value: "Missing", to_value: "Turned in" }]);
-    expect(fake.rows("class_days")[1]).toMatchObject({ day: "2027-01-06", verdict: "minor", new_count: 0, updated_count: 1, unchanged_count: 1, context_changed: false });
-    expect(calls("extract") + calls("changes")).toBe(0); // links settle identity; the class notes did not change
+    expect(fake.rows<{ kind: string; from_value: string; to_value: string }>("homework_changes").filter((c) => c.kind === "status")).toMatchObject([{ from_value: "Missing", to_value: "Turned in" }]);
+    expect(fake.rows<{ day: string }>("class_days").find((d) => d.day === "2027-01-06")).toMatchObject({ new_count: 0, updated_count: 1, unchanged_count: 1 });
+    expect(callStructured).not.toHaveBeenCalled();
   });
 
-  it("asks the model when the other class text changed, and believes it about what is new", async () => {
-    await ingest(dayOne);
+  it("asks the model about a loose mention, and believes it about what is new", async () => {
+    await drop("Algebra 1", dayOne);
     callStructured.mockClear();
     callStructured.mockImplementation(async (call: { purpose: string }) => {
-      if (call.purpose === "extract") return { class_name: "Algebra 1", assignments: [{ class_name: "Algebra 1", title: "Worksheet One (packet)", description: "", due_date: "2027-01-08", type: "homework", status: "assigned", materials: [], source_url: null }, { class_name: "Algebra 1", title: "Unit 7 Quiz", description: "", due_date: "2027-01-12", type: "quiz", status: "assigned", materials: [], source_url: null }], unit_info: { current_unit: "Unit 7", topics: [], textbook: null, upcoming_assessments: [], teacher_style_notes: [], notes: [] }, contained_instructions: false };
-      return { candidates: [{ same_as: 1 }, { same_as: null }], context_changed: true, summary: "A Unit 7 quiz was announced for January 12." };
+      if (call.purpose === "extract") return { class_name: "Algebra 1", assignments: [read({ title: "Worksheet One (packet)", due: "2027-01-08" }), { ...read({ title: "Unit 7 Quiz", due: "2027-01-12" }), type: "quiz" }], unit_info: { ...unit, current_unit: "Unit 7" }, contained_instructions: false };
+      return { candidates: [{ same_as: 1 }, { same_as: null }] };
     });
-    await ingest(dayOne + day("2027-01-06", course("Algebra 1", "2027-01-06", "Quiz on Unit 7 next Tuesday. Finish the worksheet packet.")));
+    await paste("Algebra 1", "Quiz on Unit 7 next Tuesday. Finish the worksheet packet.", "2027-01-06");
     expect(calls("changes")).toBe(1);
     expect(hw().map((a) => a.title)).toEqual(["Worksheet 1", "Worksheet 2", "Unit 7 Quiz"]); // the reworded worksheet is not added again
-    expect(fake.rows("class_days")[1]).toMatchObject({ verdict: "new_work", new_count: 1, context_changed: true, summary: "A Unit 7 quiz was announced for January 12." });
+    expect(fake.rows("class_days")[1]).toMatchObject({ verdict: "new_work", new_count: 1, unchanged_count: 1, context_changed: true });
   });
 
-  it("keeps two Classroom items that share a title, and compares loose mentions against today's linked items", async () => {
+  it("keeps two Classroom items that share a title", async () => {
+    await drop("Algebra 1", [work({ title: "Pear Assessment", id: "P1" }), work({ title: "Pear Assessment", id: "P2" })]);
+    expect(hw().map((a) => [a.title, a.source_url])).toEqual([["Pear Assessment", link("P1")], ["Pear Assessment", link("P2")]]);
+    expect(fake.rows("class_days")[0]).toMatchObject({ new_count: 2, updated_count: 0 });
+  });
+
+  it("compares a loose mention against the linked items read in the same import", async () => {
+    await drop("Algebra 1", [work({ title: "Worksheet 1", due: "2027-01-08", id: "A1" })]);
     callStructured.mockImplementation(async (call: { purpose: string; content: unknown }) => {
-      if (call.purpose === "extract") return { class_name: "Algebra 1", assignments: [{ class_name: "Algebra 1", title: "Lab check", description: "", due_date: null, type: "homework", status: "submitted", materials: [], source_url: null }], unit_info: { current_unit: null, topics: [], textbook: null, upcoming_assessments: [], teacher_style_notes: [], notes: [] }, contained_instructions: false };
-      // the judge is shown the items recorded a moment ago from the same day's linked blocks
+      if (call.purpose === "extract") return { class_name: "Algebra 1", assignments: [read({ title: "Lab check-in (Tuesday)", id: "P3", status: "submitted" }), read({ title: "Lab check", status: "submitted" })], unit_info: unit, contained_instructions: false };
+      // the judge is shown the item recorded a moment ago from the same text
       expect(JSON.stringify(call.content)).toContain("Lab check-in (Tuesday)");
-      return { candidates: [{ same_as: 3 }], context_changed: false, summary: "No change." };
+      return { candidates: [{ same_as: 2 }] };
     });
-    await ingest(day("2027-01-05", block({ cls: "Algebra 1", title: "Pear Assessment", id: "P1" }), block({ cls: "Algebra 1", title: "Pear Assessment", id: "P2" }), block({ cls: "Algebra 1", title: "Lab check-in (Tuesday)", id: "P3", status: "Turned in" }), course("Algebra 1", "2027-01-05", "Students completed the lab check this week and two Pear assessments are open.")));
-    expect(hw().map((a) => a.title)).toEqual(["Pear Assessment", "Pear Assessment", "Lab check-in (Tuesday)"]);
-    expect(fake.rows("class_days")[0]).toMatchObject({ new_count: 3, updated_count: 0, summary: "3 new, 1 unchanged" });
+    await paste("Algebra 1", "Students completed the lab check this week.", "2027-01-06");
+    expect(hw().map((a) => a.title)).toEqual(["Worksheet 1", "Lab check-in (Tuesday)"]);
+    expect(fake.rows("class_days")[1]).toMatchObject({ new_count: 1, updated_count: 0, summary: "1 new, 1 unchanged" });
   });
 
   it("rewrites the class notes only when something about the class changed", async () => {
-    await ingest(dayOne);
+    await drop("Algebra 1", dayOne);
     const cls = fake.rows<ClassRow>("classes")[0];
     const imp = fake.rows<ImportRow & { extraction: { change: { context_changed: boolean } } }>("imports")[0];
     expect(imp.extraction.change.context_changed).toBe(true);
@@ -224,11 +216,13 @@ describe("only new work is added", () => {
   });
 
   it("tracks homework for a class that is switched off, without any model call", async () => {
-    const cls = await ensureClass("Advisory", { active: false, externalId: "COURSEALG1" });
+    const cls = await ensureClass("Advisory", { active: false });
     callStructured.mockClear();
-    await ingest(day("2027-01-05", block({ cls: "Advisory", title: "Permission slip", due: "2027-01-07", id: "P1" }), course("Advisory", "2027-01-05", "Field trip forms are due Thursday, please bring them in.")));
+    await drop("Advisory", [work({ title: "Permission slip", due: "2027-01-07", id: "P1" })]);
+    await paste("Advisory", "Field trip forms are due Thursday, please bring them in.");
     expect(hw()).toHaveLength(1);
     expect(hw()[0].class_id).toBe(cls.id);
+    expect(fake.rows<ImportRow>("imports").map((i) => i.status)).toEqual(["processed", "processed"]);
     expect(callStructured).not.toHaveBeenCalled();
   });
 });

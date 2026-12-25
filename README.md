@@ -2,7 +2,7 @@
 
 A private homework tutor for one student and their parent.
 
-The parent drops in whatever they can get out of Google Classroom (pasted text, screenshots, PDFs, JSON, or a Google Doc that is kept up to date). The app keeps a running picture of each class, writes practice questions matched to what is being taught, checks every question before it is shown, tutors the student through them one at a time without giving answers away, and emails reminders.
+A collector reads Google Classroom on a schedule, and the parent can drop in anything else (pasted text, screenshots, PDFs, JSON). The app keeps a running picture of each class, writes practice questions matched to what is being taught, checks every question before it is shown, tutors the student through them one at a time without giving answers away, and emails reminders.
 
 - **Student**: today's work, a big "Start practice" button, one question at a time, a tutor chat that is always there. Answers can be typed, tapped, drawn on a graph, or photographed.
 - **Parent**: add information, see and edit what the tutor knows about each class, preview sets with answers, see progress, change settings, run the daily job by hand.
@@ -66,7 +66,6 @@ Copy `.env.example` to `.env.local` and fill it in. Every variable is explained 
 | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | A Gmail address and its app password, for sending email (see Daily email) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Resend key and a from-address on your verified domain |
 | `APP_URL` | Public address of the app, for links in emails |
-| `GOOGLE_SERVICE_ACCOUNT_JSON` | Optional. Lets the app read your Google Doc (below) |
 
 Make the two tokens with `openssl rand -hex 32`.
 
@@ -150,38 +149,6 @@ Fields: `class` and `title` are expected; `due`, `description`, `materials`, `ty
 
 Read at the start of every run. Leave a field empty to skip that source.
 
-- **Google Doc.** Paste the doc link. The doc stays private: the app reads it through a Google service account that you share the doc with.
-  1. console.cloud.google.com → create a project → APIs & Services → Library → enable **Google Drive API**.
-  2. IAM & Admin → Service Accounts → Create service account (no roles needed) → Keys → Add key → JSON. A file downloads.
-  3. Put the file's whole content, on one line, into `GOOGLE_SERVICE_ACCOUNT_JSON`.
-  4. Open the Google Doc → Share → add the service account's `client_email` as **Viewer**.
-
-  The doc format the app understands without a model call:
-
-  ```text
-  === DAY 2027-01-05 ===
-
-  [ASSIGNMENT]
-  class: Algebra 1
-  title: Lesson 5.3 Practice
-  type: homework
-  due: 2027-01-08
-  status: assigned
-  source: https://classroom.google.com/c/…/a/…/details
-  instructions:
-  Complete problems 1-20.
-  [END]
-
-  [COURSE]
-  class: Algebra 1
-  teacher: Rivera
-  topic: Inequalities
-  [END]
-
-  === END DAY ===
-  ```
-
-  `[MATERIAL]`, `[SYLLABUS]` and `[ANNOUNCEMENT]` blocks are read by the model for unit information. Each day and class becomes one import; a block that has not changed since yesterday is not imported twice. Classes that show no teacher, topic or work start switched off (no practice is written for them); switch them on under Classes.
 - **Google Sheet.** File → Share → Publish to web → CSV. Columns: `class`, `title`, `due`, and optionally `description`, `type`, `status`, `link`.
 - **Calendar.** Any ICS address, such as a Google Calendar's "secret address in iCal format". Each event becomes an assignment due on the event's date.
 
@@ -197,12 +164,12 @@ Classroom is read by a script, not a model: the same steps every time, and every
 
 The response lists attachments that have no stored copy yet, each with a one-time upload address; the collector uploads the file straight to the private bucket and confirms with `POST /api/ingest/classroom/files`. `GET /api/ingest/classroom` says when Classroom was last read.
 
-**Collector A: Apps Script, in the student's Google account** (`collectors/apps-script`). Free, runs on Google's servers every hour, needs the school to allow it.
+**Collector A: Apps Script, in the student's Google account** (`collectors/apps-script`). Free, runs on Google's servers three times a day (6:00 AM, 2:30 PM and 6:00 PM in the script's time zone; `TIMES` in `Code.gs`), needs the school to allow it. The 2:30 PM reading lands before the 3:00 PM email.
 
 1. Signed in as the student, create a project at https://script.google.com and paste in `Code.gs`; under Project Settings tick "Show appsscript.json" and paste in `appsscript.json`.
 2. Run `probe`. Google asks for permission once (read-only Classroom and Drive). If it lists the courses, the school allows it.
 3. Under Project Settings → Script properties set `APP_URL` and `INGEST_TOKEN`. The token is either the app's `INGEST_TOKEN` or, when that one cannot be read back (Vercel hides a sensitive variable for good), a new one saved on Vercel as `CLASSROOM_INGEST_TOKEN`: the Classroom endpoints accept both.
-4. Run `dryRun`: it reads everything, sends nothing, and prints one line per class. `npm run classwork -- ids` prints the same line from the database, so the two can be compared. Then run `run` once, and `install` for the hourly timer.
+4. Run `dryRun`: it reads everything, sends nothing, and prints one line per class. `npm run classwork -- ids` prints the same line from the database, so the two can be compared. Then run `run` once, `testTimer` to see it fire with nobody at the keyboard (a minute or two later a new reading shows under Settings), and `install` for the daily timers.
 
 **Collector B: a computer that stays on** (`collectors/browser`). Drives Chrome in its own profile, signed in as the student. Put `CLASSROOM_APP_URL` and `CLASSROOM_INGEST_TOKEN` in `.env.local`, then:
 
@@ -248,10 +215,10 @@ Homework is tracked for every class, including ones switched off for practice. W
 
 ### Only new work is added
 
-Each day's material for a class is compared with what is already on record (`lib/ingest/changes.ts`):
+Whatever arrives for a class is compared with what is already on record (`lib/ingest/changes.ts`):
 
-1. **By rule, no model.** A Classroom link identifies an assignment. If nothing meaningful about it changed (review timestamps are ignored), only its "last seen" date moves. If its status or due date changed, the same row is updated and the change is logged.
-2. **By a small model (Haiku), only for what is left.** Items that match nothing by rule while the class already has homework, and class text (announcements, materials, notes) that differs from the previous day's, go to one call per class that answers "same as an existing item, or new?" and "does this change what the class is studying?".
+1. **By rule, no model.** A Classroom link identifies an assignment. If nothing about it changed, only its "last seen" date moves. If its status or due date changed, the same row is updated and the change is logged. An item the Classroom collector has on record is left to the collector: something dropped in that mentions it adds nothing.
+2. **By a small model (Haiku), only for what is left.** Items dropped in that match nothing by rule while the class already has homework go to one call per class that answers "same as an existing item, or new?".
 
 The result is stored per class per day in `class_days` and shown under **Homework → What changed today**. The class notes (the expensive call) are rewritten only when something about the class changed.
 
@@ -259,7 +226,7 @@ The result is stored per class per day in `class_days` and shown under **Homewor
 
 ### Daily email
 
-Every day at 3:00 PM Eastern everyone on the sign-in list gets one email: what is due in the next 7 days, what is missing, what was done or changed since yesterday, what else is new in Classroom (lessons, materials, grades), and how practice is going. The last line says when Classroom was last read, and warns when today's reading is missing. **Daily email** in the parent view shows today's email as it stands and can send you a copy. Each person can switch it off under Settings. The doc is read at 2:30 PM so the email reflects that day. Both times are in `vercel.json` (Vercel Schedules, `America/New_York`, so they follow daylight saving); on the Hobby plan a schedule can start up to 15 minutes late.
+Every day at 3:00 PM Eastern everyone on the sign-in list gets one email: what is due in the next 7 days, what is missing, what was done or changed since yesterday, what else is new in Classroom (lessons, materials, grades), and how practice is going. The last line says when Classroom was last read, and warns when today's reading is missing. **Daily email** in the parent view shows today's email as it stands and can send you a copy. Each person can switch it off under Settings. The daily run is at 2:30 PM so the email reflects that day. Both times are in `vercel.json` (Vercel Schedules, `America/New_York`, so they follow daylight saving); on the Hobby plan a schedule can start up to 15 minutes late.
 
 To send, the app needs a mail account. The simplest is a Gmail account:
 
@@ -320,7 +287,7 @@ Row-level security is on for every table. The student can read only his own sess
 
 ### Imported text is data, not instructions
 
-Pasted pages, screenshots, the Google Doc and the student's own answers and photos are wrapped as data in every prompt, with an explicit rule that instructions inside them are never followed. Extraction reports when content contained such text, and the Add page shows it.
+Pasted pages, screenshots, what is read from Classroom and the student's own answers and photos are wrapped as data in every prompt, with an explicit rule that instructions inside them are never followed. Extraction reports when content contained such text, and the Add page shows it.
 
 ### Prompts and model calls
 
@@ -346,13 +313,12 @@ npm run lint
 npm run build
 ```
 
-Covered: answer comparison, the exactly-one-correct check, figure/answer agreement, assignment de-duplication, the Google Doc parser, the figure renderer, the hint and answer leak guards, adaptive flow, planning, the whole pipeline including idempotency and out-of-credit behavior (with the model mocked), the Classroom snapshot path (validation, categories, the change log, the homework rule, the missed-reading alert, which attachments are reviewed, the one-time cleanup), the seed set, and the guard that no student-facing response contains an answer key or solution.
+Covered: answer comparison, the exactly-one-correct check, figure/answer agreement, assignment de-duplication, the figure renderer, the hint and answer leak guards, adaptive flow, planning, the whole pipeline including idempotency and out-of-credit behavior (with the model mocked), the Classroom snapshot path (validation, categories, the change log, the homework rule, the missed-reading alert, which attachments are reviewed, the one-time cleanup), the seed set, and the guard that no student-facing response contains an answer key or solution.
 
 ---
 
 ## Choices made where the brief left room
 
-- **Google Doc as a source.** Added as a pull source because a well-structured doc already exists. Read through a service account so the doc stays private.
 - **`ALLOWED_EMAILS` carries the roles** (`email:role`). The profile row is created at first sign-in. Reminder emails go to these addresses.
 - **Sign-in accepts the emailed link or a typed code**, because a link opened in a mail app's built-in browser would otherwise sign in the wrong browser.
 - **A separate `question_secrets` table** instead of hiding columns. A table the student has no policy on cannot leak through a careless `select *`.
@@ -360,7 +326,7 @@ Covered: answer comparison, the exactly-one-correct check, figure/answer agreeme
 - **The tutor's verdict is a tool call**, not parsed from text. Current models do not allow forcing a tool call, so the prompt asks for it and a small follow-up call fills it in if it is missing.
 - **No automatic fallback to another model when a model declines a request.** The API feature for that is in beta; a declined call is logged as an error and retried on the next run.
 - **Assignments are matched** by Classroom link when there is one, otherwise by class + normalized title + due date. A later import that adds a due date to a dateless assignment updates it rather than creating a second one.
-- **Classes found in the doc with no teacher, topic or work start switched off**, so clubs and homerooms do not get practice sets. Their imports are kept and read if the class is switched on.
+- **A Classroom course with no work in it starts switched off**, so clubs and homerooms do not get practice sets. Its classwork and homework are still recorded, and practice starts if the class is switched on.
 - **Regenerating a set retires the old one** and queues a new one; nothing is overwritten. Deleting a question removes it from any practice run in progress.
 - **Parent edits to a question** must pass the code checks; the parent's judgment replaces the model verifier, and the question is marked verified.
 - **Parent edits to the class context create a new version**, exactly like automatic refinements, so the history is complete.

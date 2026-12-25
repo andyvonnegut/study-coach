@@ -16,12 +16,11 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export default async function SettingsPage() {
   await requirePage("parent");
   const profiles = must(await db().from("profiles").select("*").order("role", { ascending: false }), "profiles") as Profile[];
-  const settings = (await db().from("settings").select("*").eq("id", 1).maybeSingle()).data as { gdoc_id: string | null; sheet_csv_url: string | null; ics_url: string | null } | null;
+  const settings = (await db().from("settings").select("*").eq("id", 1).maybeSingle()).data as { sheet_csv_url: string | null; ics_url: string | null } | null;
   const runs = must(await db().from("job_runs").select("*").order("started_at", { ascending: false }).limit(10), "runs") as JobRun[];
   const spent = await spentThisMonthUsd();
   const allowed = [...env.allowedEmails()];
   const waiting = allowed.filter(([email]) => !profiles.some((p) => p.email === email));
-  const hasGoogle = Boolean(process.env.GOOGLE_SERVICE_ACCOUNT_JSON);
   const hasMail = emailProvider() !== null;
   const classroom = await classroomFreshness();
   const tz = profiles.find((p) => p.role === "parent")?.timezone ?? "America/New_York";
@@ -98,17 +97,12 @@ export default async function SettingsPage() {
           })}
           {waiting.map(([email, role]) => <p key={email} className="text-sm text-stone-600">{role === "student" ? "Student" : "Parent"} · {email} has not signed in yet. Default reminder settings apply until then.</p>)}
         </div>
-        <p className="mt-4 text-sm text-stone-500">Emails go to the sign-in addresses, which are set in the ALLOWED_EMAILS environment variable. The daily email goes out at 3:00 PM Eastern (on the free Vercel plan, within about 15 minutes after). The class doc is read at 2:30 PM so the email reflects that day. The weekly digest goes out on its day.</p>
+        <p className="mt-4 text-sm text-stone-500">Emails go to the sign-in addresses, which are set in the ALLOWED_EMAILS environment variable. The daily email goes out at 3:00 PM Eastern (on the free Vercel plan, within about 15 minutes after). The daily run is at 2:30 PM so the email reflects that day. The weekly digest goes out on its day.</p>
       </Card>
 
       <Card>
         <H2>Sources read on each run</H2>
         <ActionForm action={saveSources} className="space-y-3">
-          <div>
-            <label className={label} htmlFor="gdoc">Google Doc (link or ID)</label>
-            <input id="gdoc" name="gdoc" defaultValue={settings?.gdoc_id ?? ""} className={input} placeholder="https://docs.google.com/document/d/…" />
-            <p className={`mt-1 text-sm ${hasGoogle ? "text-stone-500" : "text-amber-800"}`}>{hasGoogle ? "Share the doc (Viewer) with the service account's email address." : "GOOGLE_SERVICE_ACCOUNT_JSON is not set, so the doc can't be read yet. See the README."}</p>
-          </div>
           <div><label className={label} htmlFor="sheet">Published Google Sheet (CSV link)</label><input id="sheet" name="sheet_csv_url" defaultValue={settings?.sheet_csv_url ?? ""} className={input} placeholder="https://docs.google.com/spreadsheets/d/e/…/pub?output=csv" /></div>
           <div><label className={label} htmlFor="ics">Calendar (ICS link)</label><input id="ics" name="ics_url" defaultValue={settings?.ics_url ?? ""} className={input} placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" /></div>
           <Submit secondary>Save sources</Submit>

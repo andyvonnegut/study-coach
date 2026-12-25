@@ -6,8 +6,8 @@ import type { StepResult } from "../types";
 
 /** Fetch every configured pull source and store what came back as raw imports. */
 export async function pullStep(): Promise<StepResult> {
-  const { data } = await db().from("settings").select("gdoc_id, sheet_csv_url, ics_url").eq("id", 1).maybeSingle();
-  const settings: PullSettings = { gdoc_id: data?.gdoc_id ?? null, sheet_csv_url: data?.sheet_csv_url ?? null, ics_url: data?.ics_url ?? null };
+  const { data } = await db().from("settings").select("sheet_csv_url, ics_url").eq("id", 1).maybeSingle();
+  const settings: PullSettings = { sheet_csv_url: data?.sheet_csv_url ?? null, ics_url: data?.ics_url ?? null };
   const result: StepResult = { counts: { fetched: 0, new: 0, unchanged: 0 }, errors: [], more: false };
   for (const source of PULL_SOURCES) {
     try {

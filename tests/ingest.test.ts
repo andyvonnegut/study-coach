@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDb } from "./helpers/fakeDb";
 
@@ -15,12 +14,9 @@ vi.mock("@/lib/supabase/admin", () => ({
 import { createImport, ensureClass } from "@/lib/ingest";
 import { upsertAssignments } from "@/lib/ingest/assignments";
 import { dedupeKey, matchExisting, normTitle, type Existing } from "@/lib/ingest/dedupe";
-import { assignmentFromBlock, importsFromArchive, parseArchive } from "@/lib/ingest/sources/gdoc";
 import { parseIcs } from "@/lib/ingest/sources/ics";
 import { parseCsv, sheetRowsToItems } from "@/lib/ingest/sources/sheet";
 import type { ExtractedAssignment } from "@/lib/schemas";
-
-const archive = readFileSync("tests/fixtures/archive.txt", "utf8");
 
 const item = (over: Partial<ExtractedAssignment> = {}): ExtractedAssignment => ({
   class_name: "Algebra 1", title: "Lesson 5.3 Practice", description: "Problems 1-20", due_date: "2027-01-08",
@@ -93,36 +89,6 @@ describe("raw imports", () => {
     expect(b.duplicate).toBe(true);
     expect(b.row.id).toBe(a.row.id);
     expect(fake.rows("imports")).toHaveLength(1);
-  });
-});
-
-describe("Google Doc archive parser", () => {
-  it("splits days and blocks, keeping multi-line bodies intact", () => {
-    const days = parseArchive(archive);
-    expect(days.map((d) => d.date)).toEqual(["2027-01-05", "2027-01-06"]);
-    const asg = days[0].blocks.find((b) => b.type === "ASSIGNMENT")!;
-    expect(asg.fields.class).toBe("Algebra 1");
-    expect(asg.fields.due).toBe("2027-01-08");
-    expect(asg.body).toContain("Complete problems 1–20");
-    expect(asg.body).toContain("Monday: bring your notebook"); // "key: value"-looking lines stay in the body
-    expect(asg.fields.monday).toBeUndefined();
-  });
-  it("maps ASSIGNMENT blocks without a model", () => {
-    const blocks = parseArchive(archive).flatMap((d) => d.blocks).filter((b) => b.type === "ASSIGNMENT");
-    const [hw, lab] = blocks.map((b) => assignmentFromBlock(b)!);
-    expect(hw).toMatchObject({ class_name: "Algebra 1", due_date: "2027-01-08", type: "homework", status: "assigned" });
-    expect(hw.description).toContain("Unit 5: Inequalities");
-    expect(lab).toMatchObject({ class_name: "Science", type: "project", status: "missing", description: "" });
-  });
-  it("makes one import per day and class, and an unchanged block on a later day hashes the same", () => {
-    const imports = importsFromArchive(archive);
-    expect(imports.map((i) => `${i.importDate} ${i.className}`)).toEqual([
-      "2027-01-05 Algebra 1", "2027-01-05 Chess Club", "2027-01-06 Chess Club", "2027-01-06 Science",
-    ]);
-    const chess = imports.filter((i) => i.className === "Chess Club");
-    expect(chess[0].hashOf).toBe(chess[1].hashOf);
-    expect(imports[0].meta).toEqual({ teacher: "Rivera", topic: "Inequalities", hasWork: true, courseId: "AAAAAAAAAAAA" });
-    expect(chess[0].meta).toEqual({ teacher: null, topic: null, hasWork: false, courseId: null });
   });
 });
 

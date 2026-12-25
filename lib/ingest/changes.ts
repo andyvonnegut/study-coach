@@ -9,9 +9,6 @@ import type { IncomingAssignment } from "./types";
 export type ChangeVerdict = {
   /** candidate index -> id of the existing assignment it is the same work as */
   sameAs: Map<number, string>;
-  /** whether today's material says something new about what the class is studying */
-  contextChanged: boolean | null;
-  summary: string;
   usedModel: boolean;
 };
 
@@ -19,14 +16,11 @@ export type ChangeVerdict = {
  * Decide what in today's material for one class is actually new.
  * Exact matches (Classroom link, or same title and date) are settled in code.
  * A model is asked only about what is left: items that match nothing by rule
- * while the class already has homework on record, and other class text that
- * differs from the previous day's.
+ * while the class already has homework on record.
  */
 export async function judgeChanges(input: {
   cls: Pick<ClassRow, "id" | "name">;
   items: IncomingAssignment[];
-  /** null when this import carries no "other" text to compare */
-  text: { previous: string | null; today: string } | null;
   allowModel: boolean;
 }): Promise<ChangeVerdict> {
   const existing = must(await db().from("assignments").select("*").eq("class_id", input.cls.id), "assignments") as AssignmentRow[];
@@ -36,12 +30,10 @@ export async function judgeChanges(input: {
     // a Classroom link is identity on its own: no match means it really is new
     if (!matchExisting(existing, incoming) && !identifiesAssignment(item.source_url)) unresolved.push(i);
   });
-  const textChanged = input.text !== null && input.text.previous !== null && input.text.previous.trim() !== input.text.today.trim();
-  const askAboutItems = unresolved.length > 0 && existing.length > 0;
-  const verdict: ChangeVerdict = { sameAs: new Map(), contextChanged: null, summary: "", usedModel: false };
-  if (!input.allowModel || (!askAboutItems && !textChanged)) return verdict;
+  const verdict: ChangeVerdict = { sameAs: new Map(), usedModel: false };
+  if (!input.allowModel || unresolved.length === 0 || existing.length === 0) return verdict;
 
-  const candidates = askAboutItems ? unresolved : [];
+  const candidates = unresolved;
   // only work that is still live is worth comparing against
   const recorded = existing.filter((e) => !e.parent_mark).slice(-60);
   const out = await callStructured({
@@ -53,8 +45,6 @@ export async function judgeChanges(input: {
       className: input.cls.name,
       existing: recorded.map((e) => ({ title: e.title, due_date: e.due_date, status: e.classroom_status ?? e.status })),
       candidates: candidates.map((i) => ({ title: input.items[i].title, due_date: input.items[i].due_date, description: input.items[i].description })),
-      previousText: textChanged ? input.text!.previous : null,
-      todayText: textChanged ? input.text!.today : null,
     }),
     schema: ChangesSchema,
     effort: "low",
@@ -67,8 +57,6 @@ export async function judgeChanges(input: {
     const row = same ? recorded[same - 1] : undefined;
     if (row) verdict.sameAs.set(itemIndex, row.id);
   });
-  if (textChanged) verdict.contextChanged = out.context_changed;
-  verdict.summary = out.summary.trim().slice(0, 300);
   return verdict;
 }
 

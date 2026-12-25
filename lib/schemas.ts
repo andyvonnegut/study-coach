@@ -41,8 +41,6 @@ export const ClassMatchSchema = z.object({
 
 export const ChangesSchema = z.object({
   candidates: z.array(z.object({ same_as: z.number().int().nullable().describe("Number of the recorded item this is the same work as, or null if it is new") })),
-  context_changed: z.boolean(),
-  summary: z.string(),
 });
 export type Changes = z.infer<typeof ChangesSchema>;
 

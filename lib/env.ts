@@ -37,7 +37,6 @@ export const env = {
   gmailAppPassword: () => read("GMAIL_APP_PASSWORD")?.replace(/\s+/g, "") ?? null,
   emailFrom: () => read("EMAIL_FROM") ?? "Study Coach <onboarding@resend.dev>",
   appUrl: () => (read("APP_URL") ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000")).replace(/\/$/, ""),
-  googleServiceAccount: () => read("GOOGLE_SERVICE_ACCOUNT_JSON"),
   allowedEmails: () => parseAllowedEmails(read("ALLOWED_EMAILS") ?? ""),
 };
 

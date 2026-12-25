@@ -11,7 +11,7 @@
  *   3. Run `probe`. Google asks for permission: allow. The log lists the courses.
  *      If it says the school does not allow this, use the browser collector instead.
  *   4. Project Settings > Script properties: APP_URL (https://your-app…), INGEST_TOKEN.
- *   5. Run `install`: from then on `run` fires every hour.
+ *   5. Run `install`: from then on `run` fires three times a day (see TIMES).
  */
 
 const PAGE = 100;
@@ -238,7 +238,7 @@ function upload_(want) {
   return { classwork_id: want.classwork_id, url: want.url, name: name, content_type: blob.getContentType(), bytes: blob.getBytes().length };
 }
 
-/** The hourly job. */
+/** The scheduled job. */
 function run() {
   const started = Date.now();
   const cfg = config_();
@@ -297,11 +297,22 @@ function digest_(text) {
   return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text).map(function (b) { return ((b + 256) % 256).toString(16).padStart(2, '0'); }).join('').slice(0, 12);
 }
 
-/** Fire `run` every hour. Safe to run again: it replaces its own timer. */
+/** When `run` fires each day, as [hour, minute] in the script's time zone (appsscript.json). Google starts it within 15 minutes of the time. */
+const TIMES = [[6, 0], [14, 30], [18, 0]];
+
+/** Set the daily timers. Safe to run again: it replaces its own timers. */
 function install() {
   ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'run'; }).forEach(function (t) { ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('run').timeBased().everyHours(1).create();
-  console.log('Installed: run() every hour.');
+  TIMES.forEach(function (t) {
+    ScriptApp.newTrigger('run').timeBased().everyDays(1).atHour(t[0]).nearMinute(t[1]).inTimezone(Session.getScriptTimeZone()).create();
+  });
+  console.log('Installed: run() every day at ' + TIMES.map(function (t) { return t[0] + ':' + ('0' + t[1]).slice(-2); }).join(', ') + ' (' + Session.getScriptTimeZone() + ').');
+}
+
+/** Fire `run` once, a minute from now, to see that it works with nobody at the keyboard. `install` clears it. */
+function testTimer() {
+  ScriptApp.newTrigger('run').timeBased().after(60 * 1000).create();
+  console.log('run() will fire once in about a minute.');
 }
 
 function uninstall() {

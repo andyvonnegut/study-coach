@@ -31,7 +31,7 @@ const DEFAULTS: Record<string, Row> = {
   sessions: { state: "active", queue: [], done: [], progress: {}, summary: null, finished_at: null },
   job_runs: { steps: {}, status: "running", error: null, finished_at: null },
   reminders_log: { status: "sent", provider_id: null },
-  settings: { gdoc_id: null, sheet_csv_url: null, ics_url: null, llm_status: null },
+  settings: { sheet_csv_url: null, ics_url: null, llm_status: null },
   profiles: { timezone: "America/New_York", reminder_prefs: {}, display_name: "" },
   classwork: { kind: "assignment", topic: null, position: 0, description: "", materials: [], submitted: [], category: "assignment", category_locked: false, optional: false, points: null, removed_at: null, source_updated_at: null, classroom_status: null, grade: null, due_date: null, posted_date: null, edited_date: null, source_url: null },
   classroom_runs: { taken_at: null, courses: 0, items: 0, created: 0, updated: 0, problems: [], error: null },
@@ -148,7 +148,7 @@ class Query implements PromiseLike<{ data: unknown; error: { message: string } |
 }
 
 export class FakeDb {
-  tables: Record<string, Row[]> = { settings: [{ id: 1, gdoc_id: null, sheet_csv_url: null, ics_url: null, llm_status: null }] };
+  tables: Record<string, Row[]> = { settings: [{ id: 1, sheet_csv_url: null, ics_url: null, llm_status: null }] };
   tick() {}
   now() { return new Date().toISOString(); }
   from(table: string) { return new Query(this, table); }

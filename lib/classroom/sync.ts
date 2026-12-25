@@ -39,7 +39,7 @@ export function homeworkFrom(row: ClassworkRow): IncomingAssignment {
 
 /**
  * Which of a class's Classroom items are on record, by item id. Anything else
- * that mentions one of them (the archive doc, a pasted page) adds nothing:
+ * that mentions one of them (a pasted page, a posted item) adds nothing:
  * the collector's record decides what the item says and whether it is homework.
  */
 export async function itemsOnRecord(classId: string): Promise<Set<string>> {

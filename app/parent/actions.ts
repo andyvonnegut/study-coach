@@ -10,7 +10,6 @@ import { emailProvider } from "@/lib/email";
 import { markHomework } from "@/lib/homework-marks";
 import { dedupeKey } from "@/lib/ingest/dedupe";
 import { mergeClasses } from "@/lib/ingest/merge";
-import { docIdFrom } from "@/lib/ingest/sources/gdoc";
 import { latestContext } from "@/lib/pipeline/steps/refine";
 import { draftFromAuthored, authoredFromRows } from "@/lib/questions/authored";
 import { staticChecks } from "@/lib/questions/verify";
@@ -250,8 +249,7 @@ export async function saveSources(_prev: ActionState, form: FormData): Promise<A
   const url = z.union([z.literal(""), z.string().url().startsWith("https://")]);
   const parsed = z.object({ sheet: url, ics: url }).safeParse({ sheet: str(form, "sheet_csv_url"), ics: str(form, "ics_url").replace(/^webcal:/, "https:") });
   if (!parsed.success) return fail("Links must start with https://");
-  const doc = str(form, "gdoc");
-  must(await db().from("settings").update({ gdoc_id: doc ? docIdFrom(doc) : null, sheet_csv_url: parsed.data.sheet || null, ics_url: parsed.data.ics || null }).eq("id", 1).select("id"), "save sources");
+  must(await db().from("settings").update({ sheet_csv_url: parsed.data.sheet || null, ics_url: parsed.data.ics || null }).eq("id", 1).select("id"), "save sources");
   revalidatePath("/parent/settings");
   return done("Saved. They are read on the next run.");
 }

@@ -10,7 +10,6 @@ import type { IncomingAssignment } from "@/lib/ingest/types";
 import { identifiesAssignment, normTitle } from "@/lib/ingest/dedupe";
 import { itemsOnRecord, linkedItem } from "@/lib/classroom/sync";
 import { SOURCES } from "@/lib/ingest/registry";
-import { gdocAssignments } from "@/lib/ingest/sources/gdoc";
 import type { AssignmentRow, ClassRow, ImportRow } from "@/lib/types";
 import type { StepContext, StepResult } from "../types";
 
@@ -37,19 +36,6 @@ async function fileBlocks(paths: string[]): Promise<Anthropic.ContentBlockParam[
 
 export type ProcessResult = { status: ImportRow["status"]; assignments: AssignmentRow[]; extraction: Extraction | null; error?: string };
 
-/** The non-assignment text of the class's most recent earlier Google Doc import, to compare today's against. */
-async function previousDocText(imp: ImportRow): Promise<string | null> {
-  if (!imp.class_id) return null;
-  const others = must(
-    await db().from("imports").select("*").eq("class_id", imp.class_id).eq("source", "gdoc").neq("id", imp.id).order("import_date", { ascending: false }).limit(8),
-    "previous imports",
-  ) as ImportRow[];
-  const earlier = others
-    .filter((o) => o.import_date < imp.import_date || (o.import_date === imp.import_date && o.created_at < imp.created_at))
-    .sort((x, y) => (x.import_date === y.import_date ? y.created_at.localeCompare(x.created_at) : y.import_date.localeCompare(x.import_date)));
-  return earlier[0] ? (SOURCES.gdoc.modelText?.(earlier[0]) ?? "").trim() : null;
-}
-
 /**
  * Turn one raw import into normalized assignments, adding only what is new
  * compared with what is already on record. Imported text is data only.
@@ -61,13 +47,10 @@ export async function processImport(imp: ImportRow, today: string): Promise<Proc
   const allowModel = !own || own.active;
 
   const source = SOURCES[imp.source];
-  const structured: IncomingAssignment[] | null = imp.source === "gdoc" ? gdocAssignments(imp) : source.structured?.(imp) ?? null;
+  const structured: IncomingAssignment[] | null = source.structured?.(imp) ?? null;
   const text = (source.modelText ? source.modelText(imp) : imp.raw_text ?? "").trim();
   const hasFiles = imp.file_paths.length > 0;
-  // For the daily doc, "other" class text (announcements, materials, notes) is compared with the previous day's.
-  const docText = imp.source === "gdoc" && own ? { previous: await previousDocText(imp), today: text } : null;
-  const otherTextIsNew = !docText || docText.previous !== docText.today;
-  const needsModel = allowModel && (hasFiles || (imp.source === "gdoc" ? text.length > 40 && otherTextIsNew : structured === null && text.length > 0));
+  const needsModel = allowModel && (hasFiles || (structured === null && text.length > 0));
 
   let extraction: Extraction = { class_name: own?.name ?? null, assignments: [], unit_info: EMPTY_UNIT, contained_instructions: false };
   if (needsModel) {
@@ -113,14 +96,13 @@ export async function processImport(imp: ImportRow, today: string): Promise<Proc
 
   const groups: [ClassRow, IncomingAssignment[]][] = [];
   for (const [name, items] of byClass) groups.push([own ?? (await ensureClass(name)), items]);
-  if (own && groups.length === 0) groups.push([own, []]); // nothing to do today, but the day is still compared and recorded
+  if (own && groups.length === 0) groups.push([own, []]); // nothing to add, but the day is still recorded
 
   const rows: AssignmentRow[] = [];
   let singleClassId = imp.class_id;
-  const change = { context_changed: false, created: 0, updated: 0, unchanged: 0, summary: "", judged: false };
+  const change = { context_changed: false, created: 0, updated: 0, unchanged: 0, judged: false };
   for (const [cls, items] of groups) {
     if (groups.length === 1) singleClassId = cls.id;
-    const mine = cls.id === own?.id ? docText : null;
     // Items with their own Classroom link are settled by rule and recorded first, so that looser
     // mentions of the same work (a course summary, a weekly agenda) are compared against them too.
     // An item the Classroom collector has on record is left to it: the collector's record says what the
@@ -131,20 +113,16 @@ export async function processImport(imp: ImportRow, today: string): Promise<Proc
     const linked = items.filter((i) => identifiesAssignment(i.source_url) && !theirs(i));
     const loose = items.filter((i) => !identifiesAssignment(i.source_url) && !theirs(i));
     const first = await upsertAssignments(cls.id, linked, imp.id, { day: imp.import_date });
-    const verdict = await judgeChanges({ cls, items: loose, text: mine, allowModel });
+    const verdict = await judgeChanges({ cls, items: loose, allowModel });
     const second = await upsertAssignments(cls.id, loose, imp.id, { day: imp.import_date, sameAs: verdict.sameAs });
     const r = { rows: [...first.rows, ...second.rows], created: first.created + second.created, updated: first.updated + second.updated, unchanged: first.unchanged + second.unchanged + deferred };
     rows.push(...r.rows);
-    // No judgement: a first look at a class, or anything a parent dropped in by hand, counts as new information;
-    // doc text identical to the previous day's does not.
-    const byDefault = mine ? mine.previous === null && mine.today.length > 0 : true;
-    const contextChanged = (verdict.contextChanged ?? byDefault) || r.created > 0;
-    await recordClassDay({ classId: cls.id, day: imp.import_date, created: r.created, updated: r.updated, unchanged: r.unchanged, contextChanged, summary: verdict.contextChanged ? verdict.summary : "" });
-    change.context_changed ||= contextChanged;
+    // Anything dropped in counts as new information about the class: the class notes are looked at again.
+    await recordClassDay({ classId: cls.id, day: imp.import_date, created: r.created, updated: r.updated, unchanged: r.unchanged, contextChanged: true, summary: "" });
+    change.context_changed = true;
     change.created += r.created;
     change.updated += r.updated;
     change.unchanged += r.unchanged;
-    if (verdict.contextChanged) change.summary ||= verdict.summary;
     change.judged ||= verdict.usedModel;
   }
   if (!singleClassId && extraction.class_name && byClass.size === 0) {
