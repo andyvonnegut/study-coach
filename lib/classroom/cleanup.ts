@@ -2,7 +2,7 @@ import { homeworkState, isOpen } from "@/lib/homework";
 import { sha256 } from "@/lib/ingest/hash";
 import type { AssignmentRow, ClassContextRow, ClassworkRow, ContextDoc, ImportRow, QuestionSetRow } from "@/lib/types";
 import { isHomework } from "./category";
-import { itemKey } from "./snapshot";
+import { linkedItem } from "./sync";
 
 /**
  * The one-time tidy-up when Classroom became the single source: what to remove,
@@ -15,11 +15,7 @@ const SEED_HASHES = new Set(["seed:paste:v1", ...Array.from({ length: 12 }, (_, 
 /** Phrases that only the sample material used. */
 const SAMPLE_TEXT = /\bunit 5\b|\bpacket\b|\brivera\b|graphing worksheet/i;
 
-/** The Classroom item a homework link points at, as the number classwork is kept under. */
-export function linkedItem(url: string | null | undefined): string | null {
-  const id = (url ?? "").match(/classroom\.google\.com\/(?:u\/\d+\/)?c\/[^/]+\/[a-z]+\/([^/?#]+)/)?.[1];
-  return id ? itemKey(id) : null;
-}
+export { linkedItem };
 
 export type CleanupInput = {
   today: string;

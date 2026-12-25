@@ -41,7 +41,8 @@ export async function upsertAssignments(
   items: IncomingAssignment[],
   /** The raw import these came from; null for items read straight off Classroom. */
   importId: string | null,
-  opts: { day?: string; sameAs?: Map<number, string> } = {},
+  /** `quiet`: a reworded description is recorded without being logged as a change. */
+  opts: { day?: string; sameAs?: Map<number, string>; quiet?: boolean } = {},
 ): Promise<UpsertResult> {
   const day = opts.day ?? new Date().toISOString().slice(0, 10);
   const existing = must(await db().from("assignments").select("*").eq("class_id", classId), "assignments") as AssignmentRow[];
@@ -93,7 +94,7 @@ export async function upsertAssignments(
       Object.assign(prev, row);
       if (row.status !== before.status) await logChange(row, day, "status", before.classroom ?? before.status, row.classroom_status ?? row.status);
       else if (row.due_date !== before.due_date) await logChange(row, day, "due", before.due_date, row.due_date);
-      else if (before.hadFingerprint) await logChange(row, day, "details", null, null);
+      else if (before.hadFingerprint && !opts.quiet) await logChange(row, day, "details", null, null);
       out.rows.push(row);
       out.updated++;
     } else {

@@ -155,6 +155,15 @@ describe("only new work is added", () => {
     expect(fake.rows("class_days")[0]).toMatchObject({ day: "2027-01-05", verdict: "new_work", new_count: 2 });
   });
 
+  it("leaves an item the Classroom collector has on record to the collector", async () => {
+    const cls = await ensureClass("Algebra 1", { active: true, externalId: "COURSEALG1" });
+    await fake.from("classwork").insert({ class_id: cls.id, external_id: "A2", kind: "assignment", title: "Worksheet 2", materials: [], submitted: [], removed_at: null });
+    await ingest(dayOne);
+    // Worksheet 2 has no due date: the collector's record says it is not homework, and the doc does not add it back
+    expect(hw().map((a) => a.title)).toEqual(["Worksheet 1"]);
+    expect(fake.rows<{ kind: string }>("homework_changes").map((c) => c.kind)).toEqual(["new"]);
+  });
+
   it("a next day with only new timestamps adds nothing and calls no model", async () => {
     await ingest(dayOne);
     callStructured.mockClear();

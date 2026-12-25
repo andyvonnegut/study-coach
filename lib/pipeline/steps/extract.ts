@@ -8,6 +8,7 @@ import { upsertAssignments } from "@/lib/ingest/assignments";
 import { judgeChanges, recordClassDay } from "@/lib/ingest/changes";
 import type { IncomingAssignment } from "@/lib/ingest/types";
 import { identifiesAssignment, normTitle } from "@/lib/ingest/dedupe";
+import { itemsOnRecord, linkedItem } from "@/lib/classroom/sync";
 import { SOURCES } from "@/lib/ingest/registry";
 import { gdocAssignments } from "@/lib/ingest/sources/gdoc";
 import type { AssignmentRow, ClassRow, ImportRow } from "@/lib/types";
@@ -122,12 +123,17 @@ export async function processImport(imp: ImportRow, today: string): Promise<Proc
     const mine = cls.id === own?.id ? docText : null;
     // Items with their own Classroom link are settled by rule and recorded first, so that looser
     // mentions of the same work (a course summary, a weekly agenda) are compared against them too.
-    const linked = items.filter((i) => identifiesAssignment(i.source_url));
-    const loose = items.filter((i) => !identifiesAssignment(i.source_url));
+    // An item the Classroom collector has on record is left to it: the collector's record says what the
+    // item is and whether it is homework, and two sources rewording one row would log a change every time.
+    const onRecord = await itemsOnRecord(cls.id);
+    const theirs = (i: IncomingAssignment) => { const id = linkedItem(i.source_url); return id !== null && onRecord.has(id); };
+    const deferred = items.filter(theirs).length;
+    const linked = items.filter((i) => identifiesAssignment(i.source_url) && !theirs(i));
+    const loose = items.filter((i) => !identifiesAssignment(i.source_url) && !theirs(i));
     const first = await upsertAssignments(cls.id, linked, imp.id, { day: imp.import_date });
     const verdict = await judgeChanges({ cls, items: loose, text: mine, allowModel });
     const second = await upsertAssignments(cls.id, loose, imp.id, { day: imp.import_date, sameAs: verdict.sameAs });
-    const r = { rows: [...first.rows, ...second.rows], created: first.created + second.created, updated: first.updated + second.updated, unchanged: first.unchanged + second.unchanged };
+    const r = { rows: [...first.rows, ...second.rows], created: first.created + second.created, updated: first.updated + second.updated, unchanged: first.unchanged + second.unchanged + deferred };
     rows.push(...r.rows);
     // No judgement: a first look at a class, or anything a parent dropped in by hand, counts as new information;
     // doc text identical to the previous day's does not.

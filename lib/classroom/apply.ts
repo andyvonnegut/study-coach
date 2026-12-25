@@ -103,7 +103,7 @@ async function applyCourse(course: SnapshotCourse, classes: ClassRow[], day: str
   if (unread) problems.push(`${course.name}: ${unread} item${unread === 1 ? "" : "s"} could not be opened; their details were left as they were.`);
 
   const result = await upsertClasswork(cls.id, items, day, { complete, quiet });
-  const homework = await syncHomework(cls.id, day);
+  const homework = await syncHomework(cls.id, day, day, { quiet });
   const fresh = result.changes.filter((c) => c.kind === "new").length;
   const rows = must(await db().from("classwork").select("*").eq("class_id", cls.id), "classwork") as ClassworkRow[];
   const said = [

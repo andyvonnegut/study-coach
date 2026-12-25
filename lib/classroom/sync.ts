@@ -4,6 +4,7 @@ import type { IncomingAssignment } from "@/lib/ingest/types";
 import { db, must } from "@/lib/supabase/admin";
 import type { AssignmentRow, AssignmentStatus, AssignmentType, ClassworkRow } from "@/lib/types";
 import { isHomework } from "./category";
+import { itemKey } from "./snapshot";
 
 /** Classroom's wording as the app's four states. */
 export function statusFrom(text: string | null): AssignmentStatus {
@@ -36,6 +37,22 @@ export function homeworkFrom(row: ClassworkRow): IncomingAssignment {
   };
 }
 
+/**
+ * Which of a class's Classroom items are on record, by item id. Anything else
+ * that mentions one of them (the archive doc, a pasted page) adds nothing:
+ * the collector's record decides what the item says and whether it is homework.
+ */
+export async function itemsOnRecord(classId: string): Promise<Set<string>> {
+  const rows = must(await db().from("classwork").select("external_id").eq("class_id", classId), "classwork ids") as Pick<ClassworkRow, "external_id">[];
+  return new Set(rows.map((r) => r.external_id));
+}
+
+/** The Classroom item a link points at, as its number; null for any other link. */
+export function linkedItem(url: string | null | undefined): string | null {
+  const id = (url ?? "").match(/classroom\.google\.com\/(?:u\/\d+\/)?c\/[^/]+\/[a-z]+\/([^/?#]+)/)?.[1];
+  return id ? itemKey(id) : null;
+}
+
 export type HomeworkSync = Pick<UpsertResult, "created" | "updated" | "unchanged"> & { withdrawn: number };
 
 /**
@@ -44,10 +61,10 @@ export type HomeworkSync = Pick<UpsertResult, "created" | "updated" | "unchanged
  * of what was taught and stays out of the list. Items are matched by their
  * Classroom link, so nothing is added twice and every change is logged.
  */
-export async function syncHomework(classId: string, day: string, today: string = day): Promise<HomeworkSync> {
+export async function syncHomework(classId: string, day: string, today: string = day, opts: { quiet?: boolean } = {}): Promise<HomeworkSync> {
   const rows = must(await db().from("classwork").select("*").eq("class_id", classId), "classwork") as ClassworkRow[];
   const due = rows.filter(isHomework);
-  const result = await upsertAssignments(classId, due.map(homeworkFrom), null, { day });
+  const result = await upsertAssignments(classId, due.map(homeworkFrom), null, { day, quiet: opts.quiet });
   for (const [i, row] of result.rows.entries()) {
     if (due[i] && row.classwork_id !== due[i].id) await db().from("assignments").update({ classwork_id: due[i].id }).eq("id", row.id);
   }

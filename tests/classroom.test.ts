@@ -12,7 +12,7 @@ import { linkedItem, planCleanup, SEED_PLAN_KEY, withoutSample } from "@/lib/cla
 import { alertIfStale, classroomFreshness } from "@/lib/classroom/fresh";
 import { describeFiles, FILES_PER_REVIEW, pickForReview } from "@/lib/classroom/review";
 import { courseKey, itemKey, Snapshot, type SnapshotItem } from "@/lib/classroom/snapshot";
-import { syncHomework } from "@/lib/classroom/sync";
+import { itemsOnRecord, syncHomework } from "@/lib/classroom/sync";
 import { buildDailyUpdate } from "@/lib/daily";
 import { sha256 } from "@/lib/ingest/hash";
 import { classworkFromScrape, upsertClasswork, withWork, type ClassworkInput } from "@/lib/ingest/classwork";
@@ -224,6 +224,25 @@ describe("announcements on the Stream tab", () => {
     await applySnapshot(Snapshot.parse({ collector: "browser", taken_at: `${DAY}T15:00:00Z`, courses: [{ id: "700000000200", name: "Chess Club", complete: true, items: [item({ id: "700000000902", kind: "announcement", topic: null, title: "Meeting moved to Thursday", status: null })] }] }), { day: DAY });
     expect(fake.rows<ClassRow>("classes")[0]).toMatchObject({ name: "Chess Club", active: false });
     expect(fake.rows("imports")).toHaveLength(0);
+  });
+});
+
+describe("other sources defer to the Classroom record", () => {
+  it("knows which Classroom items are on record, by the number in their link", async () => {
+    await applySnapshot(snap([worksheet]), { day: DAY });
+    const cls = fake.rows<ClassRow>("classes")[0];
+    const onRecord = await itemsOnRecord(cls.id);
+    expect(onRecord.has(linkedItem(worksheet.url)!)).toBe(true);
+    expect(onRecord.has("700000000999")).toBe(false);
+  });
+
+  it("a different collector's wording of the same homework is not logged as a change", async () => {
+    await applySnapshot(snap([worksheet]), { day: DAY });
+    const before = fake.rows("homework_changes").length;
+    const reworded = { ...worksheet, description: `${worksheet.description} (worded another way)` };
+    await applySnapshot(Snapshot.parse({ ...snap([reworded], { collector: "browser" }), taken_at: `${DAY}T18:00:00Z` }), { day: DAY });
+    expect(homework()[0].description).toContain("worded another way");
+    expect(fake.rows("homework_changes")).toHaveLength(before);
   });
 });
 
