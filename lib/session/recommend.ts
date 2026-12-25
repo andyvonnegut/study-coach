@@ -8,6 +8,8 @@ export async function recommendedSets(studentId: string | null): Promise<{ set: 
   const sessions = studentId
     ? (must(await db().from("sessions").select("*").eq("student_id", studentId).in("set_id", sets.map((s) => s.id)), "sessions") as SessionRow[])
     : [];
+  // Sets for dated work first, soonest first; then sets made from lessons, newest first.
+  sets.sort((a, b) => (a.target_date && b.target_date ? a.target_date.localeCompare(b.target_date) : a.target_date ? -1 : b.target_date ? 1 : b.created_at.localeCompare(a.created_at)));
   return sets
     .filter((s) => !sessions.some((x) => x.set_id === s.id && x.state === "finished"))
     .map((set) => ({ set, active: sessions.find((x) => x.set_id === set.id && x.state === "active") ?? null }));

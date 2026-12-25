@@ -225,7 +225,23 @@ export type ClassContextRow = {
 
 export type SkillRow = { id: string; class_id: string; name: string; description: string; prerequisite_ids: string[] };
 
-export type SetKind = "assignment" | "test_review" | "spaced_review" | "diagnostic";
+export type SetKind = "assignment" | "test_review" | "spaced_review" | "diagnostic" | "lesson" | "mixed";
+/** How a set made from lessons is put together. Absent on sets planned from assignments. */
+export type SetBuild = {
+  /** main questions aimed for */
+  size: number;
+  /** a long review is written as several parts at once */
+  parts: number;
+  est_usd: number;
+  /** every part is stored and the questions are in their final order */
+  written?: boolean;
+  /** failed tries at writing or checking */
+  attempts?: number;
+  error?: string | null;
+  tried_at?: string | null;
+  /** server calls spent on it, so a build cannot chain forever */
+  rounds?: number;
+};
 export type QuestionSetRow = {
   id: string;
   class_id: string;
@@ -241,7 +257,14 @@ export type QuestionSetRow = {
   target_date: string | null;
   plan_key: string;
   created_at: string;
+  requested_by?: string | null;
+  requested_at?: string | null;
+  building_since?: string | null;
+  build?: SetBuild | null;
 };
+
+export type LessonOutline = { taught: string; skills: { name: string; what: string }[]; example_types: string[]; vocabulary: string[] };
+export type LessonOutlineRow = { classwork_id: string; outline: LessonOutline; files: string[]; model: string | null; prompt_version: string | null; created_at: string };
 
 export type QuestionType =
   | "multiple_choice"

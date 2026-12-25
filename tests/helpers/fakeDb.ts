@@ -18,13 +18,16 @@ const UNIQUE: Record<string, string[][]> = {
   question_secrets: [["question_id"]],
   classwork: [["class_id", "external_id"]],
   classwork_files: [["classwork_id", "url"]],
+  question_set_lessons: [["set_id", "classwork_id"]],
+  question_set_parts: [["set_id", "part"]],
+  lesson_outlines: [["classwork_id"]],
 };
 
 const DEFAULTS: Record<string, Row> = {
   classes: { active: true, pinned_facts: [], teacher: null, subject: null, context_checked_at: null },
   imports: { file_paths: [], status: "pending", error: null, extraction: null, processed_at: null, class_id: null, raw_text: null, raw_json: null },
   assignments: { description: "", materials: [], source_import_ids: [], parent_edited: false, type: "homework", status: "assigned", due_date: null, source_url: null },
-  question_sets: { needs_parent_review: false, status: "draft", review_note: null, regenerate_note: null, assignment_id: null, review_topic: null, context_version: null },
+  question_sets: { needs_parent_review: false, status: "draft", review_note: null, regenerate_note: null, assignment_id: null, review_topic: null, context_version: null, target_date: null, requested_by: null, requested_at: null, building_since: null, build: null },
   questions: { is_spare: false, flagged: false, verification_status: "pending", options: null, figure: null, draw_base: null, flag_note: null },
   question_secrets: { verifier_notes: null, figure_represents: null, option_represents: null, accepted_forms: [], common_wrong: [] },
   skills: { prerequisite_ids: [], description: "" },
@@ -37,7 +40,7 @@ const DEFAULTS: Record<string, Row> = {
   classroom_runs: { taken_at: null, courses: 0, items: 0, created: 0, updated: 0, problems: [], error: null },
 };
 
-const NO_ID = new Set(["mastery", "question_secrets", "settings"]);
+const NO_ID = new Set(["mastery", "question_secrets", "settings", "question_set_lessons", "question_set_parts", "lesson_outlines"]);
 
 class Query implements PromiseLike<{ data: unknown; error: { message: string } | null }> {
   private op: "select" | "insert" | "update" | "delete" = "select";

@@ -245,6 +245,17 @@ To send, the app needs a mail account. The simplest is a Gmail account:
 
 **Catch-up email (temporary).** `lib/catchup.ts` sends the student one email a day listing Classroom work due on or before a fixed date that Classroom still shows as not handed in, with a link to each. It stops when the list is empty and parents are told once; the file's header lists what to delete then.
 
+### Practice from lessons (`lib/practice`)
+
+Some teachers post what they taught as undated notes (photos of the board, guided notes, slides), and no assignment ever points at them. Practice can be made from those directly.
+
+- **From one lesson.** On the student's Lessons page, any lesson or practice item with a readable file (or enough written by the teacher) has a **Make practice** button. The writer is shown the lesson's own stored files and told to practise what they teach, in their notation, with fresh numbers.
+- **A review of several lessons.** "Practice this unit" and "Build a review" let him tick lessons from one class. Up to 3 lessons gives about 10 questions, 4 to 10 about 20, more about 30 (`sizeFor`). More than 3 lessons are too many files to show, so each lesson is read once into a short outline (`lesson_outlines`, mid-tier model) and the review is written from the outlines, as two or three parts at the same time.
+- **New lessons get one without asking.** The `plan` step adds a set for each item filed as a lesson that was first read on or after `settings.lesson_sets_from`, once its files have stored copies. Older lessons are only written when he asks.
+- **It is kept.** `question_set_lessons` records what a set was made from. The same lessons give the same set back; "New questions" makes a second set and keeps the first. `/practice` lists every set he can use, with Start, Continue or Practice again.
+- **Built in stages** (`buildSet`). A set takes longer to write and check than one server call may run, so each stage leaves its work in the database (outlines, `question_set_parts`, verified questions) and the app calls itself for the next stage (`/api/cron/build-set`, with the cron secret). The page that waits, and the daily pipeline, also continue a set that stopped. Whoever is working on a set marks it (`building_since`), so it is never written twice.
+- **Limits.** What he asks for is limited to `settings.asked_sets_daily_usd` a day (default $4, set by a parent in Settings). Each model call for a set is logged with its `set_id`, so the limit counts what sets really cost; a set still being written counts at its estimate. Sets planned for new lessons are not counted. A set that fails three times is put aside for a parent instead of being paid for again. The monthly cap below applies to all of it.
+
 ### Weekly reports for teachers
 
 **Reports** in the parent view lists each active class with the last six weeks. A report shows every problem he worked on that week for that class (result, tries, help used) and links each one to an appendix with his scratch-pad text, the full tutor conversation and, if he pressed **Teach me**, the worked example he was shown and his questions about it. **Save as PDF / Print** opens the browser's print dialog; choose "Save as PDF" (Chrome keeps the links inside the file clickable). Reports are only visible to a signed-in parent and never contain answer keys.
@@ -260,8 +271,8 @@ Each step works from what is in the database, records what it did in `job_runs`,
 3. **Sheets**: read newly assigned Google Docs for their questions, so they can be done in the app (above). Four a run.
 4. **Evaluate**: feedback on the student's own attached work (above). Six pieces a run; also run on its own when a collector delivers fresh copies.
 5. **Refine** each class's context: a new version with a change note and a "not sure about" list, or no new version if nothing changed. Pinned facts are passed through untouched. Files the teacher attached in Classroom (photos of board notes, study guides, worksheets, slides as PDF) are sent along with the text: each stored copy once, up to 12 per review, oldest first, from the last 45 days (`lib/classroom/review.ts`).
-6. **Plan** sets: work due within 7 days, tests 5 days out, and one spaced review a week for weak skills.
-7. **Author** 8 to 12 questions per set, easy to hard, plus spares, each with answer key, accepted forms, worked solution, three hints and the mistake behind each likely wrong answer.
+6. **Plan** sets: work due within 7 days, tests 5 days out, one spaced review a week for weak skills, and one set for each new lesson (above).
+7. **Author** (skipping any set that is being written for the student at that moment) 8 to 12 questions per set, easy to hard, plus spares, each with answer key, accepted forms, worked solution, three hints and the mistake behind each likely wrong answer.
 8. **Verify** every question (below). One repair attempt, then drop.
 9. **Remind**.
 

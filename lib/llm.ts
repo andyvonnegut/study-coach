@@ -89,8 +89,9 @@ async function assertBudget(purpose: string) {
   }
 }
 
-async function logUsage(purpose: string, model: string, promptVersion: string, usage: Anthropic.Usage) {
+async function logUsage(purpose: string, model: string, promptVersion: string, usage: Anthropic.Usage, setId?: string | null) {
   await db().from("llm_usage").insert({
+    ...(setId ? { set_id: setId } : {}),
     day: today(),
     purpose,
     model,
@@ -138,6 +139,8 @@ export type StructuredCall<S extends z.ZodType> = {
   effort?: Effort;
   maxTokens?: number;
   timeoutMs?: number;
+  /** The practice set this call is for, so what each set cost is on record. */
+  setId?: string | null;
   /** The JSON as it is written, for showing a reply while it is still coming. It is not validated yet. */
   onDelta?: (delta: string) => void;
   /** The request is being made again: anything received through onDelta belongs to a reply that was dropped. */
@@ -165,7 +168,7 @@ export async function callStructured<S extends z.ZodType>(call: StructuredCall<S
       );
       if (call.onDelta) stream.on("text", call.onDelta);
       const message = await stream.finalMessage();
-      await logUsage(call.purpose, model, call.promptVersion, message.usage);
+      await logUsage(call.purpose, model, call.promptVersion, message.usage, call.setId);
       if (message.stop_reason === "refusal") throw new LlmError("refusal", `${call.purpose}: the model declined the request`);
       if (message.stop_reason !== "end_turn") {
         throw new LlmError("bad_output", `${call.purpose}: stopped with ${message.stop_reason}`, true);

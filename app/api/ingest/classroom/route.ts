@@ -10,6 +10,7 @@ import { classroomFreshness } from "@/lib/classroom/fresh";
 import { FailedRun, Snapshot } from "@/lib/classroom/snapshot";
 import { localDate } from "@/lib/dates";
 import { runPipeline } from "@/lib/pipeline/run";
+import { setsAwaiting } from "@/lib/practice/build";
 import { z } from "zod";
 
 export const maxDuration = 300;
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
     // New lessons or homework go through the daily steps now rather than at the next 2:30 PM,
     // and so do attachments that are still waiting to be read into the class notes.
     const day = localDate(TZ, taken);
-    if (result.newImports > 0 || result.homeworkChanged || (await sheetsAwaiting(day)) > 0 || (await workAwaitingEvaluation(day)) > 0 || (await filesAwaitingReview(day)) > 0) {
+    if (result.newImports > 0 || result.homeworkChanged || (await sheetsAwaiting(day)) > 0 || (await workAwaitingEvaluation(day)) > 0 || (await filesAwaitingReview(day)) > 0 || (await setsAwaiting()) > 0) {
       after(async () => {
         try {
           await runPipeline("manual", { remind: false });

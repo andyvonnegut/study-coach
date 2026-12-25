@@ -62,10 +62,13 @@ export type ItemOptions = {
   feedback?: Map<string, WorkFeedbackRow>;
   /** How far along the worksheet is, when it is being done in the app, by item id. */
   progress?: Map<string, { answered: number; total: number; checks: number }>;
+  /** The practice set made from a lesson, by item id (the parent's pages). */
+  practice?: Map<string, { href: string; label: string }>;
   thumbs?: boolean;
 };
 
-export function ClassworkItem({ row, files, fileBase, fresh, lead, control, plain, thumbs, feedback, progress }: { row: ClassworkRow } & ItemOptions) {
+export function ClassworkItem({ row, files, fileBase, fresh, lead, control, plain, thumbs, feedback, progress, practice }: { row: ClassworkRow } & ItemOptions) {
+  const set = plain ? undefined : practice?.get(row.id);
   const fb = plain ? undefined : feedback?.get(row.id);
   const inApp = plain ? undefined : progress?.get(row.id);
   const copies = files.filter((f) => f.classwork_id === row.id);
@@ -102,6 +105,7 @@ export function ClassworkItem({ row, files, fileBase, fresh, lead, control, plai
       <Attachments list={row.materials} copies={copies} fileBase={fileBase} thumbs={thumbs} />
       {!plain && <Attachments list={row.submitted} copies={copies} fileBase={fileBase} mine />}
       {inApp && <p className="mt-1 text-xs text-stone-600">Can be done in Study Coach: {inApp.answered} of {inApp.total} answered{inApp.checks ? `, ${inApp.checks} ${inApp.checks === 1 ? "check" : "checks"} of single answers` : ""}.</p>}
+      {set && <p className="mt-1 text-xs text-stone-600">Practice set: <a href={set.href} className="text-indigo-700 underline">{set.label}</a></p>}
       {fb && <WorkFeedback fb={fb} />}
       {control?.(row)}
     </li>
@@ -109,7 +113,7 @@ export function ClassworkItem({ row, files, fileBase, fresh, lead, control, plai
 }
 
 /** Items under their units; a unit with something new in it starts open. */
-export function TopicList({ groups, openFirst, ...options }: { groups: TopicGroup<ClassworkRow>[]; openFirst?: boolean } & ItemOptions) {
+export function TopicList({ groups, openFirst, unitAction, ...options }: { groups: TopicGroup<ClassworkRow>[]; openFirst?: boolean; /** Shown at the top of an opened unit. */ unitAction?: (group: TopicGroup<ClassworkRow>) => ReactNode } & ItemOptions) {
   return (
     <div className="space-y-1">
       {groups.map((g, i) => {
@@ -120,6 +124,7 @@ export function TopicList({ groups, openFirst, ...options }: { groups: TopicGrou
               {g.topic ?? "No unit"} <span className="font-normal text-stone-500">· {g.items.length}</span>
               {news > 0 && <> <Badge tone="indigo">{news} new</Badge></>}
             </summary>
+            {unitAction?.(g)}
             <ul className="divide-y divide-stone-100 pl-1">{g.items.map((r) => <ClassworkItem key={r.id} row={r} {...options} />)}</ul>
           </details>
         );

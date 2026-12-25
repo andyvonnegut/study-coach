@@ -22,6 +22,13 @@ const MAX_PDFS = 4; // a slide deck costs far more to read than a photo
 const MAX_TOTAL_BYTES = 24_000_000;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 
+/** A stored copy the model can be shown: a PDF or a photo, within the size the API takes. */
+export function isReadable(file: Pick<ClassworkFileRow, "content_type" | "bytes">): boolean {
+  const type = file.content_type ?? "";
+  const size = file.bytes ?? 0;
+  return type === "application/pdf" ? size <= MAX_PDF_BYTES : IMAGE_TYPES.has(type) && size <= MAX_IMAGE_BYTES;
+}
+
 export type ReviewFile = { file: ClassworkFileRow; item: Pick<ClassworkRow, "id" | "title" | "topic" | "category" | "posted_date" | "due_date"> & Partial<Pick<ClassworkRow, "kind" | "description">> };
 export type ReviewPick = { send: ReviewFile[]; waiting: number };
 
@@ -38,9 +45,7 @@ export function pickForReview(rows: ClassworkRow[], files: ClassworkFileRow[], t
     if (!item || item.removed_at || item.category === "resource") continue;
     // what the teacher attached, not what the student handed in
     if (!item.materials.some((m) => fileKeyOf(m.url) === fileKeyOf(file.url))) continue;
-    const type = file.content_type ?? "";
-    const size = file.bytes ?? 0;
-    if (type === "application/pdf" ? size > MAX_PDF_BYTES : !IMAGE_TYPES.has(type) || size > MAX_IMAGE_BYTES) continue;
+    if (!isReadable(file)) continue;
     const day = item.posted_date ?? item.edited_date ?? item.first_seen;
     if (day < since) continue;
     candidates.push({ file, item, day });

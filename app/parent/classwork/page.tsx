@@ -7,6 +7,7 @@ import { requirePage } from "@/lib/auth";
 import { CATEGORY_LABEL } from "@/lib/classroom/category";
 import { assignmentsTab, classDays, isAssigned, isLesson, lessonsTab, newSince, TAB_LABEL, TABS, tabOf, type DayGroup } from "@/lib/classroom/view";
 import { addDays, localDate, prettyDate } from "@/lib/dates";
+import { lessonSetStates } from "@/lib/practice/library";
 import { db, must } from "@/lib/supabase/admin";
 import type { ClassRow, ClassworkCategory, ClassworkChangeRow, ClassworkFileRow, ClassworkRow, Profile } from "@/lib/types";
 import { markClassworkSeen, setClassworkCategory } from "./actions";
@@ -60,7 +61,9 @@ export default async function ParentClasswork({ searchParams }: { searchParams: 
   );
   const feedback = await latestFeedback(rows.filter((r) => r.submitted.length > 0).map((r) => r.id));
   const progress = await sheetProgress(rows.filter((r) => r.submitted.length > 0 && !/graded|returned/i.test(r.classroom_status ?? "")).map((r) => r.id));
-  const options: ItemOptions = { files, fileBase: "/api/parent/classwork/file", fresh, control, feedback, progress, thumbs: tab !== "assignments" };
+  const SET_LABEL = { writing: "being written", checking: "being checked", ready: "ready", with_parent: "needs your review", failed: "could not be written" };
+  const practice = new Map([...(await lessonSetStates(rows.filter(isLesson).map((r) => r.id)))].map(([id, s]) => [id, { href: `/parent/sets/${s.id}`, label: SET_LABEL[s.state] }]));
+  const options: ItemOptions = { files, fileBase: "/api/parent/classwork/file", fresh, control, feedback, progress, practice, thumbs: tab !== "assignments" };
   const shown = cls ? [cls] : withWork;
   const counts = { assignments: rows.filter(isAssigned).length, lessons: rows.filter(isLesson).length, days: rows.length };
 

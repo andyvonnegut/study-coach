@@ -8,6 +8,7 @@ import { sendDailyUpdate } from "@/lib/daily";
 import { localDate } from "@/lib/dates";
 import { emailProvider } from "@/lib/email";
 import { markHomework } from "@/lib/homework-marks";
+import { lessonIdsOf } from "@/lib/practice/lessons";
 import { dedupeKey } from "@/lib/ingest/dedupe";
 import { mergeClasses } from "@/lib/ingest/merge";
 import { latestContext } from "@/lib/pipeline/steps/refine";
@@ -155,9 +156,15 @@ export async function regenerateSet(form: FormData) {
     await db().from("question_sets").insert({
       class_id: set.class_id, assignment_id: set.assignment_id, review_topic: set.review_topic, kind: set.kind, title: set.title,
       status: "draft", target_date: set.target_date, plan_key: planKey, regenerate_note: note || null,
+      // a set made from lessons is written again from the same lessons
+      ...(set.build ? { build: { size: set.build.size, parts: set.build.parts, est_usd: set.build.est_usd } } : {}),
     }).select("id").single(),
     "new set",
   ) as { id: string };
+  if (set.build) {
+    const lessons = await lessonIdsOf(set.id);
+    if (lessons.length) must(await db().from("question_set_lessons").insert(lessons.map((classwork_id) => ({ set_id: fresh.id, classwork_id }))).select("set_id"), "set lessons");
+  }
   revalidatePath("/parent", "layout");
   redirect(`/parent/sets/${fresh.id}?queued=1`);
 }
@@ -243,6 +250,16 @@ export async function saveQuestion(_prev: ActionState, form: FormData): Promise<
 }
 
 // ---------- settings ----------
+
+/** What the student may spend in a day on practice he asks for from lessons. */
+export async function savePracticeLimit(_prev: ActionState, form: FormData): Promise<ActionState> {
+  await requirePage("parent");
+  const parsed = z.coerce.number().min(0).max(100).safeParse(str(form, "asked_sets_daily_usd"));
+  if (!parsed.success) return fail("Enter an amount from 0 to 100 dollars.");
+  must(await db().from("settings").update({ asked_sets_daily_usd: Number(parsed.data.toFixed(2)) }).eq("id", 1).select("id"), "save limit");
+  revalidatePath("/parent/settings");
+  return done(parsed.data === 0 ? "Saved. He cannot ask for new practice; sets for new lessons are still written." : "Saved.");
+}
 
 export async function saveSources(_prev: ActionState, form: FormData): Promise<ActionState> {
   await requirePage("parent");

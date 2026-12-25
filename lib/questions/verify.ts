@@ -90,7 +90,7 @@ export function staticChecks(d: QuestionDraft): string[] {
 }
 
 /** Compare the verifier's independent answer with the key. */
-export async function compareWithVerifier(d: QuestionDraft, v: VerifierOutput): Promise<string[]> {
+export async function compareWithVerifier(d: QuestionDraft, v: VerifierOutput, setId: string | null = null): Promise<string[]> {
   const notes: string[] = [];
   const { question: q, secrets: s } = d;
   if (!v.answerable) notes.push(`not answerable as written: ${v.issues.join("; ") || "no reason given"}`);
@@ -114,6 +114,7 @@ export async function compareWithVerifier(d: QuestionDraft, v: VerifierOutput): 
   if (grade.verdict === "correct") return notes;
   if (grade.verdict === "needs_model") {
     const judged = await callStructured({
+      setId,
       purpose: "judge",
       tier: "light",
       promptVersion: judgePrompt.version,
@@ -132,12 +133,13 @@ export async function compareWithVerifier(d: QuestionDraft, v: VerifierOutput): 
 }
 
 /** Full verification of one question. The verifier model never sees the key or the solution. */
-export async function checkQuestion(d: QuestionDraft): Promise<CheckResult> {
+export async function checkQuestion(d: QuestionDraft, setId: string | null = null): Promise<CheckResult> {
   const early = staticChecks(d);
   if (early.length) return { ok: false, notes: early };
   const { question: q, secrets: s } = d;
   const view = { type: q.type, prompt: q.prompt, options: q.options, figure: q.figure, draw_base: q.draw_base };
   const v = await callStructured({
+    setId,
     purpose: "verify",
     tier: "author",
     promptVersion: verifyPrompt.version,
@@ -148,7 +150,7 @@ export async function checkQuestion(d: QuestionDraft): Promise<CheckResult> {
     maxTokens: 12000,
     timeoutMs: 180_000,
   });
-  const notes = await compareWithVerifier(d, v);
+  const notes = await compareWithVerifier(d, v, setId);
   if (notes.length && v.notes) notes.push(`checker notes: ${v.notes}`);
   return { ok: notes.length === 0, notes };
 }

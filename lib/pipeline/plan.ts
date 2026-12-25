@@ -1,7 +1,8 @@
 import { addDays, daysBetween, isoWeek } from "@/lib/dates";
 import { reviewDue } from "@/lib/mastery";
 import { isClosed } from "@/lib/homework";
-import type { AssignmentRow, SetKind } from "@/lib/types";
+import { canPractise, selectionKey, setTitle, sizeFor } from "@/lib/practice/lessons";
+import type { AssignmentRow, ClassworkFileRow, ClassworkRow, SetBuild, SetKind } from "@/lib/types";
 
 export type PlannedSet = {
   plan_key: string;
@@ -75,6 +76,42 @@ export function planSets(input: PlanInput): PlannedSet[] {
       title: "Review: skills to strengthen",
       target_date: addDays(input.today, 2),
     });
+  }
+  return out;
+}
+
+export type PlannedLessonSet = { plan_key: string; kind: "lesson"; class_id: string; title: string; build: SetBuild; lesson_id: string };
+
+/** A lesson is given this long for its files to be copied before a set is planned without them. */
+const WAIT_FOR_FILES_DAYS = 2;
+
+/**
+ * A practice set for each new lesson. Only lessons first read on or after
+ * `from` (older ones are written when the student asks), and only once the
+ * lesson's files have their stored copies, since the set is written from them.
+ */
+export function planLessonSets(input: {
+  today: string;
+  from: string;
+  activeClassIds: string[];
+  lessons: ClassworkRow[];
+  files: ClassworkFileRow[];
+  /** lessons with an attachment that is still to be copied */
+  waitingForFiles: Set<string>;
+  existingKeys: Set<string>;
+}): PlannedLessonSet[] {
+  const active = new Set(input.activeClassIds);
+  const out: PlannedLessonSet[] = [];
+  for (const row of input.lessons) {
+    if (!active.has(row.class_id) || row.category !== "lesson") continue;
+    const seen = row.first_seen.slice(0, 10);
+    if (seen < input.from) continue;
+    if (input.waitingForFiles.has(row.id) && daysBetween(seen, input.today) < WAIT_FOR_FILES_DAYS) continue;
+    if (!canPractise(row, input.files)) continue;
+    const key = selectionKey([row.id]);
+    if (input.existingKeys.has(key)) continue;
+    const size = sizeFor(1);
+    out.push({ plan_key: key, kind: "lesson", class_id: row.class_id, title: setTitle([row]), build: { size: size.size, parts: size.parts, est_usd: size.est_usd }, lesson_id: row.id });
   }
   return out;
 }

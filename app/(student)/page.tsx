@@ -54,7 +54,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
         ) : (
           <>
             <p className="text-lg font-semibold">No practice waiting</p>
-            <p className="mt-1 text-sm text-stone-600">New practice shows up here when there&apos;s work coming due.</p>
+            <p className="mt-1 text-sm text-stone-600">New practice shows up here when there&apos;s work coming due or a new lesson. You can also make some from any lesson.</p>
           </>
         )}
       </Card>
@@ -63,15 +63,25 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
         <Card>
           <H2>More practice</H2>
           <ul className="divide-y divide-stone-100">
-            {rest.map(({ set, active }) => (
+            {rest.slice(0, 5).map(({ set, active }) => (
               <li key={set.id} className="flex items-center justify-between gap-3 py-2.5">
                 <span>{set.title}</span>
                 <a href={`/practice/start?set=${set.id}`} className="shrink-0 rounded-lg border border-stone-300 px-3 py-1.5 text-sm font-medium">{active ? "Continue" : "Start"}</a>
               </li>
             ))}
           </ul>
+          {rest.length > 5 && <p className="mt-2 text-sm"><Link href="/practice" className="text-indigo-700 underline">See all {sets.length} practice sets</Link></p>}
         </Card>
       )}
+
+      <Card>
+        <H2>Lessons and practice</H2>
+        <p className="text-sm text-stone-600">Make practice from any lesson, or build a review of a unit or a whole term.</p>
+        <p className="mt-2 flex flex-wrap gap-2">
+          <Link href="/lessons" className="inline-flex rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700">Lessons</Link>
+          <Link href="/practice" className="inline-flex rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-stone-50">All my practice</Link>
+        </p>
+      </Card>
 
       <Card>
         <H2>Due soon</H2>

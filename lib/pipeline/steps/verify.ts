@@ -4,6 +4,7 @@ import { repairPrompt } from "@/lib/prompts";
 import { RepairSchema } from "@/lib/schemas";
 import { authoredFromRows, draftFromAuthored, type QuestionDraft } from "@/lib/questions/authored";
 import { checkQuestion } from "@/lib/questions/verify";
+import { claimed, claimSet, releaseSet } from "@/lib/practice/claim";
 import type { QuestionRow, QuestionSecretsRow, QuestionSetRow, SkillRow } from "@/lib/types";
 import type { StepContext, StepResult } from "../types";
 
@@ -27,7 +28,7 @@ function draftFromRows(q: QuestionRow, s: QuestionSecretsRow, skill: string): Qu
  */
 export async function verifyStoredQuestion(q: QuestionRow, s: QuestionSecretsRow, skill: string): Promise<"verified" | "repaired" | "failed"> {
   let draft = draftFromRows(q, s, skill);
-  const first = await checkQuestion(draft);
+  const first = await checkQuestion(draft, q.set_id);
   if (first.ok) {
     await db().from("questions").update({ verification_status: "verified" }).eq("id", q.id);
     await db().from("question_secrets").update({ verifier_notes: "Passed independent check." }).eq("question_id", q.id);
@@ -36,6 +37,7 @@ export async function verifyStoredQuestion(q: QuestionRow, s: QuestionSecretsRow
 
   let failNotes = first.notes;
   const repair = await callStructured({
+    setId: q.set_id,
     purpose: "repair",
     tier: "author",
     promptVersion: repairPrompt.version,
@@ -50,7 +52,7 @@ export async function verifyStoredQuestion(q: QuestionRow, s: QuestionSecretsRow
     const rebuilt = draftFromAuthored({ ...repair.question, is_spare: q.is_spare });
     if (rebuilt.draft) {
       draft = rebuilt.draft;
-      const second = await checkQuestion(draft);
+      const second = await checkQuestion(draft, q.set_id);
       if (second.ok) {
         await db().from("questions").update({ ...draft.question, verification_status: "verified", prompt_version: repairPrompt.version }).eq("id", q.id);
         await db()
@@ -85,42 +87,65 @@ export async function finalizeSet(set: QuestionSetRow): Promise<"ready" | "needs
   return "needs_review";
 }
 
+export type VerifyOutcome = { counts: { verified: number; repaired: number; failed: number }; errors: string[]; /** stopped early: out of time, or the Claude account is unusable */ stopped: boolean };
+
+/** Check a set's pending questions, a few at a time: fast enough, gentle on rate limits. */
+export async function verifyPending(set: QuestionSetRow, opts: { stop: () => boolean; fatal: (e: unknown) => boolean; batch?: number }): Promise<VerifyOutcome> {
+  const out: VerifyOutcome = { counts: { verified: 0, repaired: 0, failed: 0 }, errors: [], stopped: false };
+  const pending = must(await db().from("questions").select("*").eq("set_id", set.id).eq("verification_status", "pending").order("position"), "pending questions") as QuestionRow[];
+  const skills = must(await db().from("skills").select("*").eq("class_id", set.class_id), "skills") as SkillRow[];
+  const size = opts.batch ?? 3;
+  for (let i = 0; i < pending.length; i += size) {
+    if (opts.stop()) {
+      out.stopped = true;
+      return out;
+    }
+    const batch = pending.slice(i, i + size);
+    const outcomes = await Promise.allSettled(
+      batch.map(async (q) => {
+        const s = must(await db().from("question_secrets").select("*").eq("question_id", q.id).single(), "secrets") as QuestionSecretsRow;
+        return verifyStoredQuestion(q, s, skills.find((k) => k.id === q.skill_id)?.name ?? "General");
+      }),
+    );
+    let fatal = false;
+    for (const o of outcomes) {
+      if (o.status === "fulfilled") out.counts[o.value]++;
+      else if (opts.fatal(o.reason)) fatal = true;
+      // unexpected error: leave the question pending for the next run
+      else out.errors.push(`${set.title}: ${o.reason instanceof Error ? o.reason.message : String(o.reason)}`);
+    }
+    if (fatal) {
+      out.stopped = true;
+      return out;
+    }
+  }
+  return out;
+}
+
 export async function verifyStep(ctx: StepContext): Promise<StepResult> {
   const sets = must(await db().from("question_sets").select("*").eq("status", "draft").order("target_date"), "draft sets") as QuestionSetRow[];
   const result: StepResult = { counts: { verified: 0, repaired: 0, failed: 0, sets_ready: 0, sets_need_review: 0 }, errors: [], more: false };
-  outer: for (const set of sets) {
-    const pending = must(await db().from("questions").select("*").eq("set_id", set.id).eq("verification_status", "pending").order("position"), "pending questions") as QuestionRow[];
-    const skills = must(await db().from("skills").select("*").eq("class_id", set.class_id), "skills") as SkillRow[];
-    // a few at a time: fast enough, gentle on rate limits
-    for (let i = 0; i < pending.length; i += 3) {
-      if (ctx.outOfTime() || ctx.blocked) {
+  for (const set of sets) {
+    // being written for the student right now, or a long review with parts still to come
+    if (claimed(set) || (set.build && !set.build.written)) continue;
+    if (!(await claimSet(set.id))) continue;
+    try {
+      const v = await verifyPending(set, { stop: () => ctx.outOfTime() || Boolean(ctx.blocked), fatal: ctx.blockIfFatal });
+      result.counts.verified += v.counts.verified;
+      result.counts.repaired += v.counts.repaired;
+      result.counts.failed += v.counts.failed;
+      result.errors.push(...v.errors);
+      if (v.errors.length) result.more = true;
+      if (v.stopped) {
         result.more = true;
-        break outer;
+        break;
       }
-      const batch = pending.slice(i, i + 3);
-      const outcomes = await Promise.allSettled(
-        batch.map(async (q) => {
-          const s = must(await db().from("question_secrets").select("*").eq("question_id", q.id).single(), "secrets") as QuestionSecretsRow;
-          return verifyStoredQuestion(q, s, skills.find((k) => k.id === q.skill_id)?.name ?? "General");
-        }),
-      );
-      for (let k = 0; k < outcomes.length; k++) {
-        const o = outcomes[k];
-        if (o.status === "fulfilled") result.counts[o.value]++;
-        else if (!ctx.blockIfFatal(o.reason)) {
-          // unexpected error: leave the question pending for the next run
-          result.errors.push(`${set.title}: ${o.reason instanceof Error ? o.reason.message : String(o.reason)}`);
-          result.more = true;
-        }
-      }
-      if (ctx.blocked) {
-        result.more = true;
-        break outer;
-      }
+      const state = await finalizeSet(set);
+      if (state === "ready") result.counts.sets_ready++;
+      if (state === "needs_review") result.counts.sets_need_review++;
+    } finally {
+      await releaseSet(set.id);
     }
-    const state = await finalizeSet(set);
-    if (state === "ready") result.counts.sets_ready++;
-    if (state === "needs_review") result.counts.sets_need_review++;
   }
   return result;
 }

@@ -8,7 +8,8 @@ import { spentThisMonthUsd } from "@/lib/llm";
 import type { JobRun } from "@/lib/pipeline/run";
 import { db, must } from "@/lib/supabase/admin";
 import type { Profile } from "@/lib/types";
-import { saveProfile, saveSources } from "../actions";
+import { allowance } from "@/lib/practice/limit";
+import { saveProfile, savePracticeLimit, saveSources } from "../actions";
 import { RunNow } from "./RunNow";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -19,6 +20,8 @@ export default async function SettingsPage() {
   const settings = (await db().from("settings").select("*").eq("id", 1).maybeSingle()).data as { sheet_csv_url: string | null; ics_url: string | null } | null;
   const runs = must(await db().from("job_runs").select("*").order("started_at", { ascending: false }).limit(10), "runs") as JobRun[];
   const spent = await spentThisMonthUsd();
+  const student = profiles.find((p) => p.role === "student");
+  const asked = student ? await allowance(student.id, student.timezone) : null;
   const allowed = [...env.allowedEmails()];
   const waiting = allowed.filter(([email]) => !profiles.some((p) => p.email === email));
   const hasMail = emailProvider() !== null;
@@ -103,6 +106,18 @@ export default async function SettingsPage() {
           {waiting.map(([email, role]) => <p key={email} className="text-sm text-stone-600">{role === "student" ? "Student" : "Parent"} · {email} has not signed in yet. Default reminder settings apply until then.</p>)}
         </div>
         <p className="mt-4 text-sm text-stone-500">Emails go to the sign-in addresses, which are set in the ALLOWED_EMAILS environment variable. The daily email goes out at 3:00 PM Eastern (on the free Vercel plan, within about 15 minutes after). The daily run is at 2:30 PM so the email reflects that day. The weekly digest goes out on its day.</p>
+      </Card>
+
+      <Card>
+        <H2>Practice he asks for</H2>
+        <p className="mb-3 text-sm text-stone-600">
+          The student can make practice from any lesson, and reviews from several lessons of one class. A set of about 10 questions costs about $0.55 to write and check; a review of a whole term about $1.65. This is the most he can spend that way in one day. Sets written by themselves for new lessons are not counted, and the monthly limit above still applies to everything.
+        </p>
+        <ActionForm action={savePracticeLimit} className="flex flex-wrap items-end gap-3">
+          <div><label className={label} htmlFor="asked">Dollars a day</label><input id="asked" name="asked_sets_daily_usd" type="number" min={0} max={100} step="0.5" defaultValue={asked?.limit ?? 4} className={`${input} w-28`} /></div>
+          <Submit secondary>Save limit</Submit>
+        </ActionForm>
+        {asked && <p className="mt-3 text-sm text-stone-600">Used today: <span className="font-medium tabular-nums">${asked.spent.toFixed(2)}</span> of ${asked.limit.toFixed(2)}.</p>}
       </Card>
 
       <Card>

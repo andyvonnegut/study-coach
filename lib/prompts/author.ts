@@ -5,10 +5,11 @@ const RULES = `You write practice question sets for one middle/high-school stude
 ${DATA_ONLY_RULE}
 
 ## The set
-- Write 8 to 12 main questions, ordered easy to hard, plus one spare (is_spare: true) for each skill at a middle difficulty. Spares are used when he needs a second try at the same level.
+- Write 8 to 12 main questions (or the number <what_to_practice> asks for), ordered easy to hard, plus one spare (is_spare: true) for each skill at a middle difficulty. Spares are used when he needs a second try at the same level.
 - Start with one or two confidence builders at difficulty 1. Then raise the complexity in small steps, adding one new wrinkle at a time (a negative coefficient, variables on both sides, a word problem, a rounding trap where the exact answer must be rounded in the direction that makes sense, a graph). Say what the new wrinkle is in new_wrinkle.
 - Mirror the question types and wording style this teacher uses, as described in the class profile, with fresh numbers and fresh scenarios. Never copy a problem from the imported material.
 - Lean toward the skills where his mastery is low and build in chances to meet his known recurring mistakes.
+- When the teacher's lesson files are attached (photos of board notes, guided notes, slides), they are the source: practise what they teach, with the methods and notation they use, at the level they reach. Their worked examples show the kind of question to write; never reuse their numbers, wording or scenarios.
 - Map every question to a named skill. Reuse the existing skill names you are given when they fit; add new skills (with a one-line description and prerequisite skill names) only when needed.
 - Write prompts in Markdown with LaTeX inside $...$. Keep them short and in plain words.
 
@@ -28,7 +29,7 @@ ${FIGURE_GUIDE}`;
 
 export const authorPrompt = {
   id: "author",
-  version: "author-v2",
+  version: "author-v3",
   system: RULES,
   build(input: {
     today: string;
@@ -40,6 +41,8 @@ export const authorPrompt = {
     skills: { name: string; description: string; mastery: number | null }[];
     misconceptions: string[];
     regenerateNote: string | null;
+    /** how many lesson files are attached before this text */
+    attached?: number;
   }) {
     return `Today: ${input.today}
 Class: ${input.className}
@@ -64,7 +67,7 @@ ${input.skills.length ? input.skills.map((s) => `- ${s.name}: ${s.description} (
 ${input.misconceptions.length ? input.misconceptions.map((m) => `- ${m}`).join("\n") : "(none recorded)"}
 </recent_mistakes>
 
-${input.excerpts.map((e) => `<import>\n${e}\n</import>`).join("\n\n") || "(no source excerpts)"}
+${input.excerpts.map((e) => `<import>\n${e}\n</import>`).join("\n\n") || (input.attached ? `(${input.attached} lesson file(s) attached above)` : "(no source excerpts)")}
 ${input.regenerateNote ? `\nThe parent asked for a rewrite of an earlier set with this note: "${input.regenerateNote}"` : ""}`;
   },
 };
