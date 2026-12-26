@@ -8,19 +8,19 @@ import { env } from "@/lib/env";
 import { parentHomework } from "@/lib/homework";
 import { getLlmStatus } from "@/lib/llm";
 import { parentProgress } from "@/lib/parent-progress";
+import { dueLabel, parentAssignments } from "@/lib/parent-assignments";
 import { db, must } from "@/lib/supabase/admin";
-import type { AssignmentRow, ImportRow, Profile, QuestionSetRow } from "@/lib/types";
+import type { ImportRow, Profile, QuestionSetRow } from "@/lib/types";
 import type { StepContext, StepResult } from "../types";
 
 async function weeklyDeadlines(today: string) {
   const [courses, work] = await Promise.all([
     db().from("classes").select("id, name"),
-    db().from("assignments").select("class_id, title, due_date, status, parent_mark, student_done_at")
-      .gte("due_date", today).lte("due_date", addDays(today, 7)),
+    parentAssignments(today),
   ]);
   const names = new Map(must(courses, "classes").map((c) => [c.id, c.name]));
-  const { dueToday, dueTomorrow, week } = parentHomework(must(work, "assignments") as AssignmentRow[], today);
-  return [...dueToday, ...dueTomorrow, ...week].map((a) => ({ title: a.title, className: names.get(a.class_id) ?? "", due: prettyDate(a.due_date!) }));
+  const { dueToday, dueTomorrow, week } = parentHomework(work, today);
+  return [...dueToday, ...dueTomorrow, ...week].map((a) => ({ title: a.title, className: names.get(a.class_id) ?? "", due: dueLabel(a)! }));
 }
 
 export async function remindStep(ctx: StepContext): Promise<StepResult> {

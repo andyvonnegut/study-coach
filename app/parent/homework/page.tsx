@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Badge, Card, Empty, H2 } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
-import { localDate, prettyDate } from "@/lib/dates";
+import { localDate } from "@/lib/dates";
 import { homeworkState, parentHomework } from "@/lib/homework";
+import { dueLabel, parentAssignments } from "@/lib/parent-assignments";
 import { db, must } from "@/lib/supabase/admin";
 import type { AssignmentRow, ClassDayRow, ClassRow, Profile } from "@/lib/types";
 import { HomeworkStatus } from "./HomeworkStatus";
@@ -14,7 +15,7 @@ export default async function ParentHomework({ searchParams }: { searchParams: P
   const today = localDate(students[0]?.timezone ?? "America/New_York");
   const classes = must(await db().from("classes").select("*").order("name"), "classes") as ClassRow[];
   const className = (id: string) => classes.find((c) => c.id === id)?.name ?? "";
-  const everything = must(await db().from("assignments").select("*"), "assignments") as AssignmentRow[];
+  const everything = await parentAssignments();
   const all = only ? everything.filter((a) => a.class_id === only) : everything;
   const g = parentHomework(all, today);
   const lastMarked = g.closed.find((a) => a.id === marked && a.parent_mark);
@@ -28,7 +29,7 @@ export default async function ParentHomework({ searchParams }: { searchParams: P
         <div className="min-w-0 flex-1 basis-64 break-words">
           <Link href={`/parent/homework/${a.id}${only ? `?class=${a.class_id}` : ""}`} className="font-medium text-indigo-700 underline decoration-indigo-200 underline-offset-2">{a.title}</Link>
           <p className="text-sm text-stone-600">
-            {className(a.class_id)} · {a.due_date ? `${a.due_date < today ? "was due" : "due"} ${prettyDate(a.due_date)}` : "no due date"}
+            {className(a.class_id)} · {a.due_date ? `${a.due_date < today ? "was due" : "due"} ${dueLabel(a)}` : "no due date"}
             {a.classroom_status ? ` · Classroom: ${a.classroom_status}` : ""}{a.grade ? ` · grade ${a.grade}` : ""}
           </p>
           {a.note && s !== "done" && s !== "not_needed" && <p className="mt-0.5 text-sm text-stone-600">{a.note}</p>}

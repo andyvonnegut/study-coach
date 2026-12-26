@@ -45,7 +45,7 @@ it("uses the same parent message for previews, scheduled delivery and test copie
     { id: "done", due_date: today, status: "submitted" },
   ].map((a) => ({ ...a, title: a.id, class_id: "c", dedupe_key: a.id })));
   fake.seed("classroom_runs", [{ ok: true, received_at: "2027-01-03T20:00:00Z" }]);
-  fake.seed("classwork", [{ id: "cw", external_id: "quiz", class_id: "c", title: "Quiz" }, { id: "notes", external_id: "notes", class_id: "c", title: "Notes" }]);
+  fake.seed("classwork", [{ id: "cw", external_id: "quiz", class_id: "c", title: "Quiz", due_date: today, due_time: "16:30" }, { id: "notes", external_id: "notes", class_id: "c", title: "Notes" }]);
   const created_at = "2027-01-05T23:00:00Z";
   fake.seed("classwork_changes", [{ class_id: "c", classwork_id: "notes", kind: "new", created_at }]);
   fake.seed("work_feedback", [{ classwork_id: "cw", state: "complete", created_at, feedback: { summary: "Review", strengths: [], improve: [], unanswered: [] } }]);
@@ -65,6 +65,7 @@ it("uses the same parent message for previews, scheduled delivery and test copie
   expect(preview.subject).toContain("2 missing or overdue, 1 to confirm, 1 due today, 1 due tomorrow");
   expect(html).toContain("may be out of date");
   expect(html).toContain("Sam says done");
+  expect(html).toContain("today at 4:30 PM");
   expect(html).toContain("Explained the moon’s orbit.");
   for (const path of ["homework/old", "homework/late", "homework/check", "homework/quiz#feedback", "homework/map", "sets/next", "progress"]) {
     expect(html).toContain(`/parent/${path}`);

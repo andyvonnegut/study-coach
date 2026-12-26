@@ -6,18 +6,19 @@ import { addDays, localDate, prettyDate } from "@/lib/dates";
 import { practicePreviews } from "@/lib/student/recommend";
 import { classroomFreshness } from "@/lib/classroom/fresh";
 import { parentHomework, parentStateLabel } from "@/lib/homework";
+import { dueLabel, parentAssignments } from "@/lib/parent-assignments";
 import { db, must } from "@/lib/supabase/admin";
-import type { AssignmentRow, ClassRow, ClassworkChangeRow, ClassworkRow, ImportRow, Profile, QuestionRow, QuestionSetRow, SessionRow } from "@/lib/types";
+import type { ClassRow, ClassworkChangeRow, ClassworkRow, ImportRow, Profile, QuestionRow, QuestionSetRow, SessionRow } from "@/lib/types";
 
 /** Lines shown in "New in Classroom" before "and N more". */
 const NEWS_SHOWN = 8;
 
 export default async function ParentHome() {
   await requirePage("parent");
-  const [students, classes, work, sets, failed, flagged, sync] = await Promise.all([
+  const [students, classes, all, sets, failed, flagged, sync] = await Promise.all([
     db().from("profiles").select("*").eq("role", "student").limit(1),
     db().from("classes").select("*"),
-    db().from("assignments").select("id, class_id, classwork_id, title, due_date, status, parent_mark, student_done_at"),
+    parentAssignments(),
     db().from("question_sets").select("*").neq("status", "retired").order("created_at", { ascending: false }).limit(40),
     db().from("imports").select("*").eq("status", "failed").order("created_at", { ascending: false }).limit(5),
     db().from("questions").select("*").eq("flagged", true).limit(10),
@@ -34,7 +35,6 @@ export default async function ParentHome() {
   });
   const courses = must(classes, "classes") as ClassRow[];
   const className = (id: string) => courses.find((c) => c.id === id)?.name ?? "";
-  const all = must(work, "assignments") as AssignmentRow[];
   const assignmentByPost = new Map(all.filter((a) => a.classwork_id).map((a) => [a.classwork_id, a.id]));
   const g = parentHomework(all, today);
   const practice = must(sets, "sets") as QuestionSetRow[];
@@ -96,7 +96,7 @@ export default async function ParentHome() {
                       <li key={a.id} className="mt-2">
                         <Link href={`/parent/homework/${a.id}`} className={link}>{a.title}</Link>
                         <p className="text-sm text-stone-600">
-                          {className(a.class_id)} · {a.due_date ? `${a.due_date < today ? "was due" : "due"} ${prettyDate(a.due_date)}` : "no due date"}
+                          {className(a.class_id)} · {a.due_date ? `${a.due_date < today ? "was due" : "due"} ${dueLabel(a)}` : "no due date"}
                           {(tone === "red" || tone === "indigo") && ` · ${parentStateLabel(a, today, name)}`}
                         </p>
                       </li>
@@ -112,7 +112,7 @@ export default async function ParentHome() {
                 <ul className="mt-2 space-y-2">
                   {g.week.map((a) => (
                     <li key={a.id}><Link href={`/parent/homework/${a.id}`} className={link}>{a.title}</Link>
-                      <p className="text-stone-600">{className(a.class_id)} · due {prettyDate(a.due_date!)}</p>
+                      <p className="text-stone-600">{className(a.class_id)} · due {dueLabel(a)}</p>
                     </li>
                   ))}
                 </ul>

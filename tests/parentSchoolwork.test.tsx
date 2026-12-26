@@ -41,7 +41,7 @@ it.each([
 
 it("connects classwork and filtered homework to files, worksheet, feedback and related practice", async () => {
   fake.seed("assignments", [{ id, title: "Portrait", class_id: "c", classwork_id: "w", due_date: "2027-01-15" }]);
-  fake.seed("classwork", [{ id: "w", title: "Portrait", class_id: "c", first_seen: "2027-01-10", last_seen: "2027-01-10", classroom_status: "Assigned", source_url: "https://classroom.google.com/test",
+  fake.seed("classwork", [{ id: "w", title: "Portrait", class_id: "c", due_date: "2027-01-15", due_time: "15:00", first_seen: "2027-01-10", last_seen: "2027-01-10", classroom_status: "Assigned", source_url: "https://classroom.google.com/test",
     materials: [{ title: "Instructions", url: "https://example.com/instructions" }], submitted: [{ title: "Sketch", url: "https://example.com/sketch" }] }]);
   fake.seed("classwork_files", [{ id: "f", classwork_id: "w", url: "https://example.com/sketch" }]);
   fake.seed("homework_sheets", [{ id: "s", classwork_id: "w", status: "ready" }]);
@@ -53,7 +53,7 @@ it("connects classwork and filtered homework to files, worksheet, feedback and r
   expect(render(await Homework({ searchParams }))).toContain(`/parent/homework/${id}?class=c`);
   expect(render(await Classwork({ searchParams }))).toContain(`/parent/homework/${id}`);
   const html = await detail();
-  for (const item of ["/parent/homework?class=c", "Jan 15", "https://classroom.google.com/test", "Assigned", "Instructions", "Sketch", "/api/parent/classwork/file/f", "1 of 1 answered", "Good shading", "/parent/sets/practice", "Save correction"]) expect(html).toContain(item);
+  for (const item of ["/parent/homework?class=c", "Jan 15 at 3:00 PM", "https://classroom.google.com/test", "Assigned", "Instructions", "Sketch", "/api/parent/classwork/file/f", "1 of 1 answered", "Good shading", "/parent/sets/practice", "Save correction"]) expect(html).toContain(item);
 });
 
 it("keeps imported work editable, marks and undoes in place and returns to Homework after deletion", async () => {

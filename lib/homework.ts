@@ -44,7 +44,9 @@ export function stateLabel(state: HomeworkState, studentName?: string | null): s
   return STATE_LABEL[state];
 }
 
-const ORDER = (a: Pick<AssignmentRow, "due_date">, b: Pick<AssignmentRow, "due_date">) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999");
+type Due = Pick<AssignmentRow, "due_date" | "due_time">;
+const ORDER = (a: Due, b: Due) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999") ||
+  (a.due_time ?? "99").localeCompare(b.due_time ?? "99");
 
 /** The three lists every homework page shows. */
 export function groupHomework<T extends Marks>(all: T[], today: string): { todo: T[]; missing: T[]; closed: T[] } {

@@ -82,3 +82,18 @@ it("preserves a student's checkmark on undo and never calls an unpracticed set f
   await fake.from("sessions").insert({ student_id: "student", set_id: "s", state: "finished" });
   expect(renderToStaticMarkup(await Today())).toContain("Practice finished");
 });
+
+it("puts earlier deadlines first and omits Classroom times after a date correction", async () => {
+  fake.seed("classes", [{ id: "c", name: "Geography" }]);
+  for (const [title, time, date] of [["Later", "16:30", "2027-01-05"], ["Earlier", "08:30", "2027-01-05"], ["Changed", "12:00", "2027-01-06"]]) {
+    fake.seed("classwork", [{ id: title, class_id: "c", external_id: title, title, due_time: time, due_date: date }]);
+    fake.seed("assignments", [{ id: title, class_id: "c", classwork_id: title, dedupe_key: title, title, due_date: "2027-01-05" }]);
+  }
+  for (const page of [await Today(), await Homework({ searchParams: Promise.resolve({}) })]) {
+    const html = renderToStaticMarkup(page);
+    expect(html).toMatch(/Earlier.*8:30 AM.*Later.*4:30 PM/);
+    expect(html).not.toContain("12:00 PM");
+  }
+  const data = await buildDailyUpdate();
+  expect(data.due.map((a) => a.due)).toEqual(["today at 8:30 AM", "today at 4:30 PM", "today"]);
+});

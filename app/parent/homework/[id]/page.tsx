@@ -7,7 +7,8 @@ import { Badge, Card, H2 } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
 import { latestFeedback } from "@/lib/coach/feedback";
 import { sheetProgress } from "@/lib/coach/sheets";
-import { localDate, prettyDate } from "@/lib/dates";
+import { localDate } from "@/lib/dates";
+import { dueLabel, withDeadline } from "@/lib/parent-assignments";
 import { db, must } from "@/lib/supabase/admin";
 import type { AssignmentRow, ClassRow, ClassworkFileRow, ClassworkRow, ImportSourceId, Profile, QuestionSetRow } from "@/lib/types";
 import { HomeworkStatus } from "../HomeworkStatus";
@@ -65,7 +66,7 @@ export default async function AssignmentPage({ params, searchParams }: { params:
       </div>
       <Card className="space-y-3">
         <p className="text-base font-semibold">
-          {a.due_date ? `${a.due_date < today ? "Was due" : a.due_date === today ? "Due today," : "Due"} ${prettyDate(a.due_date)}` : "No due date"}
+          {a.due_date ? `${a.due_date < today ? "Was due" : a.due_date === today ? "Due today," : "Due"} ${dueLabel(withDeadline(a, row))}` : "No due date"}
         </p>
         <HomeworkStatus a={a} today={today} name={student?.display_name} />
         <p className="text-stone-600">These marks change reminders here. They won’t submit work to Classroom.</p>

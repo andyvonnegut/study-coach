@@ -11,6 +11,7 @@ import { env } from "@/lib/env";
 import { homeworkState, parentHomework } from "@/lib/homework";
 import { practicePreviews } from "@/lib/student/recommend";
 import { studentReminder } from "@/lib/student/reminder";
+import { dueLabel, parentAssignments } from "@/lib/parent-assignments";
 import { db, must } from "@/lib/supabase/admin";
 import type { AssignmentRow, ClassRow, ClassworkChangeRow, ClassworkRow, HomeworkChangeRow, Profile, SessionRow } from "@/lib/types";
 
@@ -62,7 +63,7 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
   const appUrl = env.appUrl();
   const classes = must(await db().from("classes").select("*"), "classes") as ClassRow[];
   const className = (id: string) => classes.find((c) => c.id === id)?.name ?? "";
-  const all = must(await db().from("assignments").select("*"), "assignments") as AssignmentRow[];
+  const all = await parentAssignments();
   const firstName = student?.display_name?.split(" ")[0] || "Student";
 
   const groups = parentHomework(all, today);
@@ -70,7 +71,7 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
     id: a.id,
     title: a.title,
     className: className(a.class_id),
-    due: a.due_date ? (a.due_date === today ? "today" : a.due_date === addDays(today, 1) ? "tomorrow" : prettyDate(a.due_date)) : null,
+    due: dueLabel(a, a.due_date === today ? "today" : a.due_date === addDays(today, 1) ? "tomorrow" : undefined),
     tag,
   });
   const dueToday = groups.dueToday.map((a) => item(a));
