@@ -26,6 +26,7 @@ function inputFrom(item: SnapshotItem): ClassworkInput {
     posted_date: item.posted_date,
     edited_date: item.edited_date,
     due_date: item.due_date,
+    due_time: item.due_date ? item.due_time : null,
     classroom_status: item.status?.trim() || null,
     grade: item.grade?.trim() || null,
     points: item.points?.trim() || null,

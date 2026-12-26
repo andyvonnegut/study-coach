@@ -34,12 +34,12 @@ const day_ = (iso) => (iso ? Utilities.formatDate(new Date(iso), TZ, 'yyyy-MM-dd
 const two_ = (n) => String(n).padStart(2, '0');
 
 /** A due date is stored in UTC: 11:59 PM here is the next morning there. */
-function due_(work) {
+function due_(work, timeOnly) {
   const d = work.dueDate;
   if (!d || !d.year) return null;
   const t = work.dueTime;
-  if (!t) return d.year + '-' + two_(d.month) + '-' + two_(d.day);
-  return Utilities.formatDate(new Date(Date.UTC(d.year, d.month - 1, d.day, t.hours || 0, t.minutes || 0)), TZ, 'yyyy-MM-dd');
+  if (!t) return timeOnly ? null : d.year + '-' + two_(d.month) + '-' + two_(d.day);
+  return Utilities.formatDate(new Date(Date.UTC(d.year, d.month - 1, d.day, t.hours || 0, t.minutes || 0)), TZ, timeOnly ? 'HH:mm' : 'yyyy-MM-dd');
 }
 
 function driveKind_(title, link) {
@@ -138,6 +138,7 @@ function course_(course) {
       posted_date: day_(w.creationTime),
       edited_date: edited,
       due_date: due_(w),
+      due_time: due_(w, true),
       status: status_(sub),
       grade: sub && sub.assignedGrade != null && w.maxPoints ? sub.assignedGrade + '/' + w.maxPoints : null,
       points: w.maxPoints ? String(w.maxPoints) : null,

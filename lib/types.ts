@@ -62,6 +62,8 @@ export type AssignmentRow = {
   title: string;
   description: string;
   due_date: string | null;
+  /** Local HH:mm from Classroom. Joined from the classwork item for student assignments. */
+  due_time?: string | null;
   type: AssignmentType;
   status: AssignmentStatus;
   materials: string[];
@@ -108,6 +110,8 @@ export type ClassworkRow = {
   posted_date: string | null;
   edited_date: string | null;
   due_date: string | null;
+  /** Local HH:mm from Classroom. Joined from the classwork item for student assignments. */
+  due_time?: string | null;
   classroom_status: string | null;
   grade: string | null;
   materials: ClassworkFile[];
