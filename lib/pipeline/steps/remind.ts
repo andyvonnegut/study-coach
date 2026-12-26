@@ -60,7 +60,7 @@ export async function remindStep(ctx: StepContext): Promise<StepResult> {
           tally(r);
         }
       }
-      if (prefs.enabled !== false && dow === (prefs.digest_day ?? 0)) {
+      if ((prefs.weekly_enabled ?? prefs.enabled) !== false && dow === (prefs.digest_day ?? 0)) {
         const student = profiles.find((p) => p.role === "student");
         upcoming ??= await weeklyDeadlines(ctx.today);
         if (student) progress ??= await parentProgress(student, ctx.today);

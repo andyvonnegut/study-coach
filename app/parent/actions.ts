@@ -283,9 +283,10 @@ export async function saveProfile(_prev: ActionState, form: FormData): Promise<A
   } catch {
     return fail("That time zone isn't recognized. Use a name like America/New_York.");
   }
-  const prefs: Profile["reminder_prefs"] = { ...DEFAULT_PREFS[profile.role], ...profile.reminder_prefs, enabled: form.get("enabled") === "on" };
+  const prefs: Profile["reminder_prefs"] = { ...DEFAULT_PREFS[profile.role], ...profile.reminder_prefs };
   let grade: number | null | undefined;
   if (profile.role === "student") {
+    prefs.enabled = form.get("enabled") === "on";
     const t = time.safeParse(str(form, "time"));
     if (!t.success) return fail("Enter a time.");
     prefs.time = t.data;
@@ -297,9 +298,8 @@ export async function saveProfile(_prev: ActionState, form: FormData): Promise<A
       grade = parsed.data;
     } else grade = null;
   } else {
-    const t = time.safeParse(str(form, "digest_time"));
-    if (!t.success) return fail("Enter a time.");
-    prefs.digest_time = t.data;
+    prefs.daily_enabled = form.get("daily_enabled") === "on";
+    prefs.weekly_enabled = form.get("weekly_enabled") === "on";
     prefs.digest_day = Math.min(6, Math.max(0, Number(str(form, "digest_day")) || 0));
     prefs.alerts = form.get("alerts") === "on";
   }

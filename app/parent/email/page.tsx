@@ -3,10 +3,9 @@ import { createElement } from "react";
 import { ActionForm, Submit } from "@/components/Forms";
 import { Card, H2 } from "@/components/ui";
 import { CatchUp } from "@/emails/CatchUp";
-import { DailyUpdate } from "@/emails/DailyUpdate";
 import { requirePage } from "@/lib/auth";
 import { catchUpList } from "@/lib/catchup";
-import { buildDailyUpdate, dailySubject } from "@/lib/daily";
+import { buildDailyUpdate, dailyMessage } from "@/lib/daily";
 import { env } from "@/lib/env";
 import { emailProvider } from "@/lib/email";
 import { db, must } from "@/lib/supabase/admin";
@@ -15,7 +14,8 @@ import { sendMeACopy } from "../actions";
 export default async function EmailPreview() {
   const profile = await requirePage("parent");
   const data = await buildDailyUpdate();
-  const html = await render(createElement(DailyUpdate, data));
+  const message = dailyMessage("parent", data);
+  const html = await render(message.body);
   const provider = emailProvider();
   // TEMPORARY (lib/catchup.ts)
   const catchUp = await catchUpList();
@@ -25,10 +25,11 @@ export default async function EmailPreview() {
     <div className="space-y-5">
       <h1 className="text-2xl font-bold tracking-tight">Daily email</h1>
       <Card>
-        <H2>Today&apos;s email, as it stands now</H2>
-        <p className="mb-3 text-sm text-stone-600">Sent every day at 3:00 PM Eastern to everyone on the sign-in list who has it switched on (Settings). Subject: <span className="font-medium">{dailySubject(data)}</span></p>
+        <H2>Today’s parent email</H2>
+        <p className="mb-3 text-sm text-stone-600">Scheduled for 3 PM Eastern when enabled in Settings. Students receive their own version.</p>
+        <p className="mb-3 break-words text-sm font-medium">{message.subject}</p>
         {!provider && <p className="mb-3 text-sm text-amber-800">No mail account is set up yet (GMAIL_USER and GMAIL_APP_PASSWORD), so nothing is sent. This preview still shows what would go out.</p>}
-        <ActionForm action={sendMeACopy}><Submit secondary>Send a copy to {profile.email} now</Submit></ActionForm>
+        <ActionForm action={sendMeACopy}><Submit secondary>Send me a test copy</Submit></ActionForm>
         <iframe title="Email preview" srcDoc={html} sandbox="" className="mt-4 h-[720px] w-full rounded-xl border border-stone-200 bg-stone-100" />
       </Card>
       {catchUpHtml && (
