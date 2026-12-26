@@ -5,7 +5,7 @@ A private homework tutor for one student and their parent.
 A collector reads Google Classroom on a schedule, and the parent can drop in anything else (pasted text, screenshots, PDFs, JSON). The app keeps a running picture of each class, writes practice questions matched to what is being taught, checks every question before it is shown, tutors the student through them one at a time without giving answers away, and emails reminders.
 
 - **Student**: Today recommends the next step. Homework tracks drafts and submissions. Study groups practice and lessons, with tutor chat beside each practice question. Answers can be typed, tapped, drawn on a graph, or photographed.
-- **Parent**: add information, see and edit what the tutor knows about each class, preview sets with answers, see progress, change settings, run the daily job by hand.
+- The **parent** can check deadlines, confirm hand-ins, add schoolwork, preview practice and review learning together with their child.
 
 Stack: Next.js (App Router, TypeScript, Tailwind) on Vercel · Supabase (Postgres, Auth, private Storage) · Claude through the Anthropic SDK · Gmail or Resend for email · Vercel Schedules.
 
@@ -206,6 +206,13 @@ Today puts work due today first, followed by catch-up and upcoming deadlines. A 
 
 Apply the `20261229000001_student_deadlines.sql` and `20261229000002_student_tasks.sql` migrations before updating the app. Refresh the Apps Script code or restart the browser collector with the updated version to include clock times in future snapshots. The collector time zone should match the student’s. The app keeps untimed deadlines date-only.
 
+### Parent view
+
+- **Today** shows the last Classroom check, missing or overdue work, hand-ins to confirm, and deadlines in the student’s time zone. Practice previews follow the student’s priorities.
+- **Schoolwork** opens Homework. Select an assignment to see its status, materials, student files, worksheet progress, feedback and linked practice when available. Marking work done changes reminders here and leaves Classroom untouched. Undo restores the previous status, including any student checkmark. Classwork, Classes and Add are also under Schoolwork.
+- **Progress** shows first tries without hints or a lesson, solutions with help or retries, and skips in finished sessions. A skill gets a comparison when each of two consecutive seven-day periods has at least three questions. The weekly digest uses the same evidence and includes a question to ask at home.
+- **More** opens Settings and links to the parent email preview. To get started, use **Schoolwork → Add** or check the Classroom connection in Settings. A manual run processes available data. The separate collector reads Classroom.
+
 ### Homework tracking
 
 Every assignment the app learns about is a row in `assignments` (title, class, due date, Classroom's own status). Student **Homework** separates due work, catch-up, submissions awaiting confirmation, and completed or excused items. One rule (`lib/homework.ts`) decides the state:
@@ -232,7 +239,9 @@ The result is stored per class per day in `class_days` and shown under **Homewor
 
 ### Daily email
 
-At 3:00 PM Eastern students with daily email enabled get one short plan with links to their work, including catch-up items. Parents who opt in receive a separate summary of what is due in the next 7 days, what is missing, what was done or changed since yesterday, what else is new in Classroom (lessons, materials, grades), and how practice is going. The last line says when Classroom was last read, and warns when today's reading is missing. **Daily email** in the parent view shows today's email as it stands and can send you a copy. Each person can switch it off under Settings. The daily run is at 2:30 PM so the email reflects that day. Both times are in `vercel.json` (Vercel Schedules, `America/New_York`, so they follow daylight saving); on the Hobby plan a schedule can start up to 15 minutes late.
+At 3 PM Eastern, students with daily email enabled get one short plan with links to their work, including catch-up items. Parents receive a separate check-in covering missing work, hand-ins to confirm, deadlines, feedback and practice. It warns when Classroom updates are incomplete. **More → Daily email** lets a parent preview the message, send a test copy when delivery is configured and open the full activity list.
+
+Parents can control daily email, the weekly digest and alerts separately in Settings. The digest runs with the daily job on the selected day, normally around 2:30 PM Eastern. The schedules in `vercel.json` follow daylight saving time. On the Hobby plan a schedule can start up to 15 minutes late.
 
 To send, the app needs a mail account. The simplest is a Gmail account:
 
@@ -264,7 +273,7 @@ Some teachers post what they taught as undated notes (photos of the board, guide
 
 ### Weekly reports for teachers
 
-**Reports** in the parent view lists each active class with the last six weeks. A report shows every problem he worked on that week for that class (result, tries, help used) and links each one to an appendix with his scratch-pad text, the full tutor conversation and, if he pressed **Teach me**, the worked example he was shown and his questions about it. **Save as PDF / Print** opens the browser's print dialog; choose "Save as PDF" (Chrome keeps the links inside the file clickable). Reports are only visible to a signed-in parent and never contain answer keys.
+Under **Progress → Reports**, choose a class and week. The print preview starts with a summary of practice, skills and a question for class. **Choose examples** adds individual problems and the student’s answers. For each example, select scratch work, tutor conversation, worked lesson and lesson conversation separately. **Clear all** returns to the summary. Check the preview before using **Save as PDF / Print**. Only signed-in parents can open these reports. The app never includes the answer key.
 
 What is recorded for this: `question_work` (one row per question per session: `taught` true/false and `teach_example`, the exact Markdown/LaTeX he was shown), `attempts.scratch` (up to 500 characters of scratch pad per checked answer), and `messages` with `channel` `tutor` or `teach` plus `prompt_version` and `meta` (model, steps opened) so a conversation can be replayed later.
 
@@ -292,6 +301,8 @@ A question reaches the student only after all of this passes:
 - The question must be answerable from what is given, and no hint may state the answer.
 
 A set becomes available with at least 6 verified questions. Otherwise it is held and flagged for the parent, who can approve it as it is, edit questions, or regenerate it with a note.
+
+A parent must confirm a request for a new version. The student can resume an active set while the replacement is written and checked. When it is ready, the student can continue the original or switch in Practice. A failed replacement leaves the original available.
 
 ### Figures (`lib/figures`, `components/figures`)
 
