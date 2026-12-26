@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { btnPrimary, input, label } from "@/components/ui";
@@ -21,20 +22,22 @@ async function shrink(file: File): Promise<File> {
   }
 }
 
-export function AddForm({ classes }: { classes: { id: string; name: string }[] }) {
+export function AddForm({ classes, initialClass }: { classes: { id: string; name: string; active: boolean }[]; initialClass: string }) {
   const router = useRouter();
   const [text, setText] = useState("");
-  const [classId, setClassId] = useState("");
+  const [classId, setClassId] = useState(initialClass);
+  const practiceOff = classes.some((c) => c.id === classId && !c.active);
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!text.trim() && !files.length) {
       setError("Paste something or choose a file first.");
       return;
     }
+    const element = e.currentTarget;
     setBusy(true);
     setError(null);
     try {
@@ -46,8 +49,10 @@ export function AddForm({ classes }: { classes: { id: string; name: string }[] }
       const j = await res.json().catch(() => null);
       if (!res.ok) throw new Error(j?.error ?? "Import failed. Try again.");
       const q = new URLSearchParams({ imports: (j.ids as string[]).join(",") });
+      if (classId) q.set("class", classId);
       if (j.problem) q.set("problem", j.problem);
       if (j.duplicates) q.set("dup", String(j.duplicates));
+      element.reset();
       setText("");
       setFiles([]);
       router.push(`/parent/add?${q.toString()}`);
@@ -62,15 +67,20 @@ export function AddForm({ classes }: { classes: { id: string; name: string }[] }
   return (
     <form onSubmit={submit} className="space-y-4">
       <div>
-        <label className={label} htmlFor="text">Paste text or JSON</label>
-        <textarea id="text" value={text} onChange={(e) => setText(e.target.value)} rows={8} className={`${input} font-mono text-sm`}
-          placeholder={'Paste from Classroom, an email, a syllabus…\n\nor JSON like {"class":"Algebra 1","title":"…","due":"2027-01-08"}'} />
+        <label className={label} htmlFor="text">Assignment or class notes</label>
+        <textarea id="text" value={text} onChange={(e) => setText(e.target.value)} rows={5} className={input}
+          placeholder="For example, Science lab report due Friday. Include the results table." />
+        <details className="mt-1 text-sm text-stone-600">
+          <summary className="cursor-pointer">Import structured data</summary>
+          <p className="mt-2">Paste a JSON object or list in the same box, without attachments.</p>
+          <code className="block rounded-lg bg-stone-100 p-2 text-xs">{'{"class":"Science","title":"Lab report","due":"2027-01-08"}'}</code>
+        </details>
       </div>
       <div>
-        <label className={label} htmlFor="files">Screenshots or PDFs</label>
+        <label className={label} htmlFor="files">Photos, screenshots or PDFs</label>
         <input id="files" type="file" multiple accept="image/*,application/pdf" onChange={(e) => setFiles([...(e.target.files ?? [])])}
           className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-stone-200 file:px-3 file:py-2 file:font-medium" />
-        {files.length > 0 && <p className="mt-1 text-sm text-stone-600">{files.length} file{files.length > 1 ? "s" : ""} chosen</p>}
+        <p className="mt-1 text-xs text-stone-600">{files.length > 0 && `${files.length} selected · `}4 MB total per upload</p>
       </div>
       <div>
         <label className={label} htmlFor="class">Class (optional)</label>
@@ -78,9 +88,10 @@ export function AddForm({ classes }: { classes: { id: string; name: string }[] }
           <option value="">Work it out from the content</option>
           {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
+        {practiceOff && <p className="mt-2 text-sm text-amber-800">This class tracks homework, but the tutor won’t read pasted notes or files while practice is off. <Link className="underline" href={`/parent/classes/${classId}`}>Manage practice</Link></p>}
       </div>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      <button disabled={busy} className={btnPrimary}>{busy ? "Reading it…" : "Import"}</button>
+      <button disabled={busy} className={btnPrimary}>{busy ? "Reading it…" : "Add schoolwork"}</button>
       {busy && <p className="text-sm text-stone-500">Screenshots and long text can take up to a minute.</p>}
     </form>
   );

@@ -1,40 +1,37 @@
 import Link from "next/link";
 import { ActionForm, Submit } from "@/components/Forms";
-import { Badge, Card, Empty, H2, input, label } from "@/components/ui";
+import { Badge, Card, H2, input, label } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
 import { listClasses } from "@/lib/ingest";
 import { createClass } from "../actions";
 
+const link = "font-medium text-indigo-700 underline decoration-indigo-200 underline-offset-2";
+
 export default async function ClassesPage() {
   await requirePage("parent");
   const classes = await listClasses();
-  const on = classes.filter((c) => c.active);
-  const off = classes.filter((c) => !c.active);
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 [overflow-wrap:anywhere]">
       <h1 className="text-2xl font-bold tracking-tight">Classes</h1>
       <Card>
-        <H2>Active</H2>
-        {on.length === 0 ? <Empty>No active classes yet.</Empty> : (
+        {classes.length ? <>
+          <p className="mb-2 text-sm text-stone-600">Open a class to manage practice and tutor notes. Homework stays visible even when practice is off.</p>
           <ul className="divide-y divide-stone-100">
-            {on.map((c) => (
-              <li key={c.id} className="flex items-center justify-between gap-3 py-2.5">
-                <Link href={`/parent/classes/${c.id}`} className="font-medium text-indigo-700 underline">{c.name}</Link>
-                <span className="text-sm text-stone-500">{c.teacher ?? ""}</span>
+            {classes.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                <div className="min-w-0 flex-1">
+                  <Link href={`/parent/classes/${c.id}`} className={link}>{c.name}</Link>
+                  {c.teacher && <p className="text-sm text-stone-600">{c.teacher}</p>}
+                </div>
+                <Badge tone={c.active ? "indigo" : "gray"}>Practice {c.active ? "on" : "off"}</Badge>
               </li>
             ))}
           </ul>
-        )}
+        </> : <>
+          <H2>Start with schoolwork</H2>
+          <p className="text-sm text-stone-600"><Link href="/parent/add" className={link}>Add an assignment</Link> with its class name or <Link href="/parent/settings#classroom" className={link}>set up Classroom</Link>. Classes appear here as the work comes in.</p>
+        </>}
       </Card>
-      {off.length > 0 && (
-        <Card>
-          <H2>Switched off</H2>
-          <p className="mb-2 text-sm text-stone-600">No practice is written for these. Open one to switch it on.</p>
-          <ul className="flex flex-wrap gap-2">
-            {off.map((c) => <li key={c.id}><Link href={`/parent/classes/${c.id}`}><Badge>{c.name}</Badge></Link></li>)}
-          </ul>
-        </Card>
-      )}
       <Card>
         <H2>Add a class</H2>
         <ActionForm action={createClass} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">

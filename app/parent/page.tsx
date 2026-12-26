@@ -162,7 +162,7 @@ export default async function ParentHome() {
                   <li key={q.id}><Badge tone="amber">flagged</Badge> <Link className="font-medium text-indigo-700 underline" href={`/parent/sets/${q.set_id}`}>A question was reported as wrong</Link> <span className="text-stone-600">{q.flag_note}</span></li>
                 ))}
                 {failures.map((f) => (
-                  <li key={f.id}><Badge tone="red">import failed</Badge> {f.import_date} · <span className="text-stone-600">{f.error}</span> <Link className="underline" href="/parent/add">See imports</Link></li>
+                  <li key={f.id}><Badge tone="red">import failed</Badge> {f.import_date} · <span className="text-stone-600">{f.error}</span> <Link className="underline" href={`/parent/add?imports=${f.id}`}>See import</Link></li>
                 ))}
               </ul>
             </Card>

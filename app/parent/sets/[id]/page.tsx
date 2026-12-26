@@ -62,7 +62,7 @@ export default async function SetPage({ params, searchParams }: { params: Promis
         {retry ? "The replacement stopped. You can try again." : replacement.status === "ready" ? "A new version is ready. Existing work is saved." : "A replacement has already been requested."}{" "}
         <Link className="underline" href={`/parent/sets/${replacement.id}`}>View replacement</Link>
       </Notice>}
-      {queued && set.status === "draft" && <Notice tone="green">A fresh set is queued. Press Run now under <Link className="underline" href="/parent/settings">Settings</Link> to write it straight away, or wait for the daily run.</Notice>}
+      {queued && set.status === "draft" && <Notice tone="green">A fresh set is queued. Wait for the daily run or open <Link className="underline" href="/parent/settings#run">Daily run and manual start</Link> in Settings.</Notice>}
       {set.review_note && set.status !== "ready" && <Notice>{set.review_note}</Notice>}
       {set.regenerate_note && <p className="text-sm text-stone-600">Your note for this version: “{set.regenerate_note}”</p>}
 

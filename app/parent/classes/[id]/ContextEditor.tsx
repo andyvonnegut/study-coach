@@ -17,12 +17,12 @@ const LISTS: { key: ListKey; title: string }[] = [
 
 function ListField({ title, items, pinned, onChange, onTogglePin }: { title: string; items: string[]; pinned: string[]; onChange: (v: string[]) => void; onTogglePin: (item: string) => void }) {
   return (
-    <fieldset>
+    <fieldset className="min-w-0">
       <legend className={label}>{title}</legend>
       <ul className="space-y-1.5">
         {items.map((item, i) => (
           <li key={i} className="flex gap-1.5">
-            <input aria-label={`${title} ${i + 1}`} value={item} onChange={(e) => onChange(items.map((x, j) => (j === i ? e.target.value : x)))} className={input} />
+            <input aria-label={`${title} ${i + 1}`} value={item} onChange={(e) => onChange(items.map((x, j) => (j === i ? e.target.value : x)))} className={`${input} min-w-0`} />
             <button type="button" aria-pressed={pinned.includes(item)} title={pinned.includes(item) ? "Unpin" : "Pin: never changed automatically"} onClick={() => onTogglePin(item)}
               className={`shrink-0 rounded-lg border px-2.5 text-sm ${pinned.includes(item) ? "border-indigo-600 bg-indigo-50 text-indigo-800" : "border-stone-300 text-stone-600"}`}>
               {pinned.includes(item) ? "Pinned" : "Pin"}
@@ -73,7 +73,7 @@ export function ContextEditor({ classId, initialDoc, initialPinned }: { classId:
 
   return (
     <div className="space-y-5">
-      <fieldset>
+      <fieldset className="min-w-0">
         <legend className={label}>Pinned facts</legend>
         <p className="mb-2 text-sm text-stone-600">Pinned facts are always kept exactly as written when the context is updated automatically.</p>
         <ul className="space-y-1.5">
@@ -85,7 +85,7 @@ export function ContextEditor({ classId, initialDoc, initialPinned }: { classId:
           ))}
         </ul>
         <div className="mt-2 flex gap-2">
-          <input aria-label="New pinned fact" value={newPin} onChange={(e) => setNewPin(e.target.value)} placeholder="e.g. Tests are always on Fridays" className={input} />
+          <input aria-label="New pinned fact" value={newPin} onChange={(e) => setNewPin(e.target.value)} placeholder="e.g. Tests are always on Fridays" className={`${input} min-w-0`} />
           <button type="button" onClick={() => { togglePin(newPin); setNewPin(""); }} className="shrink-0 rounded-lg border border-stone-300 px-3 text-sm font-medium">Pin</button>
         </div>
       </fieldset>
@@ -93,11 +93,11 @@ export function ContextEditor({ classId, initialDoc, initialPinned }: { classId:
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label className={label} htmlFor="unit">Current unit</label>
-          <input id="unit" value={doc.current_unit ?? ""} onChange={(e) => setDoc({ ...doc, current_unit: e.target.value })} className={input} />
+          <input id="unit" value={doc.current_unit ?? ""} onChange={(e) => setDoc({ ...doc, current_unit: e.target.value })} className={`${input} min-w-0`} />
         </div>
         <div>
           <label className={label} htmlFor="book">Textbook</label>
-          <input id="book" value={doc.textbook ?? ""} onChange={(e) => setDoc({ ...doc, textbook: e.target.value })} className={input} />
+          <input id="book" value={doc.textbook ?? ""} onChange={(e) => setDoc({ ...doc, textbook: e.target.value })} className={`${input} min-w-0`} />
         </div>
       </div>
 
@@ -105,13 +105,13 @@ export function ContextEditor({ classId, initialDoc, initialPinned }: { classId:
         <ListField key={key} title={title} items={doc[key]} pinned={pinned} onTogglePin={togglePin} onChange={(v) => setDoc({ ...doc, [key]: v })} />
       ))}
 
-      <fieldset>
+      <fieldset className="min-w-0">
         <legend className={label}>Upcoming quizzes and tests</legend>
         <ul className="space-y-1.5">
           {doc.upcoming_assessments.map((a, i) => (
-            <li key={i} className="flex gap-1.5">
-              <input aria-label={`Assessment ${i + 1} title`} value={a.title} onChange={(e) => setDoc({ ...doc, upcoming_assessments: doc.upcoming_assessments.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} className={input} />
-              <input aria-label={`Assessment ${i + 1} date`} type="date" value={a.date ?? ""} onChange={(e) => setDoc({ ...doc, upcoming_assessments: doc.upcoming_assessments.map((x, j) => (j === i ? { ...x, date: e.target.value || null } : x)) })} className={`${input} max-w-44`} />
+            <li key={i} className="grid grid-cols-[1fr_auto] gap-1.5 sm:grid-cols-[1fr_11rem_auto]">
+              <input aria-label={`Assessment ${i + 1} title`} value={a.title} onChange={(e) => setDoc({ ...doc, upcoming_assessments: doc.upcoming_assessments.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} className={`${input} col-span-2 min-w-0 sm:col-span-1`} />
+              <input aria-label={`Assessment ${i + 1} date`} type="date" value={a.date ?? ""} onChange={(e) => setDoc({ ...doc, upcoming_assessments: doc.upcoming_assessments.map((x, j) => (j === i ? { ...x, date: e.target.value || null } : x)) })} className={`${input} min-w-0 max-w-44`} />
               <button type="button" aria-label="Remove assessment" onClick={() => setDoc({ ...doc, upcoming_assessments: doc.upcoming_assessments.filter((_, j) => j !== i) })} className="shrink-0 rounded-lg border border-stone-300 px-2.5 text-stone-600">×</button>
             </li>
           ))}
@@ -121,7 +121,7 @@ export function ContextEditor({ classId, initialDoc, initialPinned }: { classId:
 
       <div>
         <label className={label} htmlFor="note">What changed (optional, shown in the history)</label>
-        <input id="note" value={note} onChange={(e) => setNote(e.target.value)} className={input} />
+        <input id="note" value={note} onChange={(e) => setNote(e.target.value)} className={`${input} min-w-0`} />
       </div>
       <button type="button" onClick={save} disabled={saving} className={btnPrimary}>{saving ? "Saving…" : "Save as a new version"}</button>
       {result && <p role="status" className={`text-sm ${result.ok ? "text-emerald-700" : "text-red-700"}`}>{result.message}</p>}
