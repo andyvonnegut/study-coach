@@ -46,6 +46,18 @@ describe("Student daily email", () => {
     expect(html).not.toMatch(/untrusted|\/parent|Notes/);
   });
 
+  it("mentions a newly moved deadline without repeating old or superseded changes", async () => {
+    fake.seed("assignments", [homework("Lab", today), homework("Paper", "2027-01-06"), homework("Test", "2027-01-07")]);
+    fake.seed("homework_changes", [
+      { assignment_id: "Lab", kind: "due", to_value: today, created_at: "2027-01-04T00:00:00Z" },
+      { assignment_id: "Paper", kind: "due", to_value: "2027-01-09", created_at: now.toISOString() },
+      { assignment_id: "Test", kind: "due", to_value: "2027-01-07", created_at: now.toISOString() },
+    ]);
+    const html = await render((await studentReminder(profile, now)).body);
+    expect(html).toContain("Test · Deadline changed · Due Thu, Jan 7");
+    expect(html.match(/Deadline changed/g)).toHaveLength(1);
+  });
+
   it("warns before relying on incomplete updates and avoids an all-clear", async () => {
     fake.seed("classroom_runs", [{ ok: true, received_at: now.toISOString(), problems: ["One class missing"] }]);
     const html = await render((await studentReminder(profile, now)).body);

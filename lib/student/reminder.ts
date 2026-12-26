@@ -32,7 +32,7 @@ export async function studentReminder(profile?: Pick<Profile, "id" | "timezone">
   if (planned && next) links.push(planLink);
   const other = catchUp.find((t) => t !== next);
   if (other) links.push({ href: taskLink(other).href, label: `Catch up · ${other.title} · ${other.dueLabel}` });
-  const upcoming = due.find((t) => t !== next);
+  const upcoming = due.find((t) => t !== next && t.deadlineChanged) ?? due.find((t) => t !== next);
   if (upcoming) links.push({ href: taskLink(upcoming).href, label: `${upcoming.title} · ${upcoming.dueLabel}` });
   if (confirm && confirm !== action) links.push(confirm);
   links.push({ href: `${app}/`, label: "See everything on Today" });

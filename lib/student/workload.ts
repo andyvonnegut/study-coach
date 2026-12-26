@@ -17,6 +17,7 @@ export type StudentTask = {
   classId: string;
   className: string;
   date: string | null;
+  deadlineChanged: boolean;
   dueLabel: string;
   sourceUrl: string | null;
   sheets: Sheet[];
@@ -36,6 +37,7 @@ type Input = {
   items: Item[];
   sheets: Sheet[];
   freshness: Freshness;
+  moved: Map<string, string | null>;
 };
 
 function deadline(date: string | null, today: string, time?: string | null) {
@@ -44,7 +46,7 @@ function deadline(date: string | null, today: string, time?: string | null) {
   return `${date < today ? "Was due" : "Due"} ${day}${time ? ` at ${prettyTime(time)}` : ""}`;
 }
 
-export function selectWorkload({ today, timezone, classes, assignments, items, sheets, freshness }: Input) {
+export function selectWorkload({ today, timezone, classes, assignments, items, sheets, freshness, moved }: Input) {
   const due: StudentTask[] = [], catchUp: StudentTask[] = [], pending: StudentTask[] = [], closed: StudentTask[] = [], undated: StudentTask[] = [];
   const byId = new Map(items.map((i) => [i.id, i]));
   const className = new Map(classes.map((c) => [c.id, c.name]));
@@ -84,9 +86,11 @@ export function selectWorkload({ today, timezone, classes, assignments, items, s
     const sheet = mine.find((s) => s.answered < s.total) ?? mine.find((s) => s.documents) ?? mine[0];
     const check = state === "says_done" || (legacy && a?.parent_mark === "done");
     const sheetLink = Boolean(sheet && !check);
+    const deadlineChanged = moved.get(id) === date;
     const task: StudentTask = {
       id, title: a?.title ?? item!.title, assignment: a, classworkId, classId, className: className.get(classId) ?? "",
-      date, dueLabel: deadline(date, today, a?.due_time ?? time), sourceUrl, sheets: mine, classroom, hasWork, ready, progress,
+      date, deadlineChanged, dueLabel: (deadlineChanged ? "Deadline changed · " : "") + deadline(date, today, a?.due_time ?? time),
+      sourceUrl, sheets: mine, classroom, hasWork, ready, progress,
       href: sheetLink ? `/homework/work/${sheet.id}#resume` : sourceUrl ?? `/homework#task-${id}`,
       action: sheetLink ? ready ? "Finish handing in" : answered ? "Continue worksheet" : "Start worksheet"
         : !sourceUrl ? "View homework" : classroom ? check ? "Check in Classroom" : "Open in Classroom" : "Open assignment",
@@ -150,17 +154,21 @@ async function sheetCounts(studentId: string, closed: Set<string>) {
 }
 
 export async function studentWorkload(profile: Pick<Profile, "id" | "timezone">, now = new Date()): Promise<StudentWorkload> {
-  const [classes, assignments, items, freshness] = await Promise.all([
+  const since = new Date(now.getTime() - 86_400_000).toISOString();
+  const [classes, assignments, items, freshness, changes] = await Promise.all([
     db().from("classes").select("id, name, active").order("name"),
     db().from("assignments").select("*"),
     db().from("classwork").select("id, class_id, kind, title, due_date, due_time, classroom_status, source_url, submitted").is("removed_at", null).neq("kind", "material").neq("kind", "announcement"),
     classroomFreshness(now),
+    db().from("homework_changes").select("assignment_id, to_value").eq("kind", "due").gte("created_at", since).order("created_at"),
   ]);
   const today = localDate(profile.timezone, now);
   const work = must(assignments, "assignments") as AssignmentRow[];
   const closed = new Set(work.flatMap((a) => a.classwork_id && ["done", "not_needed"].includes(homeworkState(a, today)) ? [a.classwork_id] : []));
   const sheets = await sheetCounts(profile.id, closed);
+  const recent = must(changes, "deadline changes") as { assignment_id: string; to_value: string | null }[];
   return selectWorkload({
+    moved: new Map(recent.map((c) => [c.assignment_id, c.to_value])),
     today, timezone: profile.timezone, classes: must(classes, "classes") as Course[],
     assignments: work, items: must(items, "classwork") as Item[], sheets, freshness,
   });

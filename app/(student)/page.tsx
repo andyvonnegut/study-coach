@@ -34,7 +34,7 @@ function TaskRows({ tasks, showDate = false }: { tasks: StudentTask[]; showDate?
             <div className="min-w-0">
               <p className="wrap-anywhere font-medium">{t.title}</p>
               <p className="text-sm text-stone-600">
-                {[t.className, showDate ? t.dueLabel : t.assignment?.due_time && prettyTime(t.assignment.due_time)].filter(Boolean).join(" · ")}
+                {[t.className, showDate || t.deadlineChanged ? t.dueLabel : t.assignment?.due_time && prettyTime(t.assignment.due_time)].filter(Boolean).join(" · ")}
               </p>
             </div>
             <span className="shrink-0 text-indigo-700"><span className="sr-only">{t.action}</span> →</span>
