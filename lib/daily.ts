@@ -1,5 +1,4 @@
 import { createElement } from "react";
-import { DailyUpdate } from "@/emails/DailyUpdate";
 import { ParentDailyUpdate, parentDailySubject } from "@/emails/ParentDailyUpdate";
 import { DEFAULT_PREFS } from "@/lib/auth";
 import { classroomFreshness } from "@/lib/classroom/fresh";
@@ -8,9 +7,9 @@ import { LEVEL_LABEL } from "@/lib/coach/schema";
 import { news } from "@/lib/classroom/view";
 import { addDays, localDate, prettyDate } from "@/lib/dates";
 import { sendOnce, type SendResult } from "@/lib/email";
-import { env, type Role } from "@/lib/env";
+import { env } from "@/lib/env";
 import { homeworkState, parentHomework } from "@/lib/homework";
-import { recommendedSets } from "@/lib/session/recommend";
+import { practicePreviews } from "@/lib/student/recommend";
 import { studentReminder } from "@/lib/student/reminder";
 import { db, must } from "@/lib/supabase/admin";
 import type { AssignmentRow, ClassRow, ClassworkChangeRow, ClassworkRow, HomeworkChangeRow, Profile, SessionRow } from "@/lib/types";
@@ -163,7 +162,7 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
     }
     const work = must(await db().from("question_work").select("taught, created_at").eq("student_id", student.id).gte("created_at", weekAgo), "work") as { taught: boolean }[];
     practice.week = { answered: attempts.length, solved: solved(attempts), setsFinished: sessions.length, taught: work.filter((w) => w.taught).length };
-    practice.waiting = (await recommendedSets(student.id)).slice(0, 3).map(({ set }) => ({ id: set.id, title: set.title, url: `${appUrl}/practice/start?set=${set.id}` }));
+    practice.waiting = (await practicePreviews(student, now, { classes, assignments: all, freshness: fresh })).slice(0, 3).map(({ id, title }) => ({ id, title, url: `${appUrl}/parent/sets/${id}` }));
   }
 
   return {
@@ -177,7 +176,7 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
     olderMissing: byCount(older),
     changes: changes.slice(0, MAX_CHANGES),
     moreChanges: Math.max(0, changes.length - MAX_CHANGES),
-    classroom: { items: classroomItems.slice(0, MAX_CHANGES), more: Math.max(0, classroomItems.length - MAX_CHANGES), lastRead: readAt, stale: fresh.stale ? fresh.what : null },
+    classroom: { items: classroomItems.slice(0, MAX_CHANGES), more: Math.max(0, classroomItems.length - MAX_CHANGES), lastRead: readAt, stale: fresh.stale ? fresh.what : fresh.last?.ok === false || fresh.lastOk?.problems.length ? "Some Classroom updates are incomplete." : null },
     done,
     feedback: { items: feedbackItems.slice(0, MAX_FEEDBACK), more: Math.max(0, feedbackItems.length - MAX_FEEDBACK) },
     practice,
@@ -195,11 +194,9 @@ export function dailySubject(d: DailyData): string {
   return `${d.studentName}'s homework, ${d.prettyDate}: ${parts.join(", ")}`;
 }
 
-/** The preview, requested copies and scheduled delivery all use this same selection. */
-export function dailyMessage(role: Role, data: DailyData) {
-  return role === "parent"
-    ? { subject: parentDailySubject(data), body: createElement(ParentDailyUpdate, data) }
-    : { subject: dailySubject(data), body: createElement(DailyUpdate, data) };
+/** Parent preview, requested copies and scheduled delivery use one message. */
+export function parentDailyMessage(data: DailyData) {
+  return { subject: parentDailySubject(data), body: createElement(ParentDailyUpdate, data) };
 }
 
 /**
@@ -221,7 +218,7 @@ export async function sendDailyUpdate(opts: { onlyTo?: string; now?: Date } = {}
     try {
       const message = role === "student"
         ? await studentReminder(profile?.role === "student" ? profile : undefined, opts.now)
-        : dailyMessage(role, data);
+        : parentDailyMessage(data);
       const r = await sendOnce({
         kind: "daily_update",
         to: email,

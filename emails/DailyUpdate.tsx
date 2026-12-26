@@ -20,7 +20,7 @@ function Items({ items, late }: { items: DailyItem[]; late?: boolean }) {
 
 const counts = (rows: { className: string; count: number }[]) => rows.map((r) => `${r.className} (${r.count})`).join(", ");
 
-/** The 3 PM email: what is due, what is missing, what changed, and how practice is going. Student version. */
+/** Full activity view for parents who want more than the short daily email. */
 export function DailyUpdate(d: DailyData) {
   const p = d.practice;
   const older = d.olderMissing.reduce((n, o) => n + o.count, 0);
@@ -86,7 +86,7 @@ export function DailyUpdate(d: DailyData) {
             </Section>
           ))}
           {d.feedback.more > 0 && <Text style={{ ...styles.li, ...muted }}>…and feedback on {d.feedback.more} more in the app.</Text>}
-          <Text style={styles.li}><Link href={`${d.appUrl}/homework`}>Open Study Coach for the full feedback</Link></Text>
+          <Text style={styles.li}><Link href={`${d.appUrl}/parent/classwork`}>Open Study Coach for the full feedback</Link></Text>
         </Section>
       )}
 
@@ -97,7 +97,7 @@ export function DailyUpdate(d: DailyData) {
             <Text key={i} style={styles.li}>• {c.title} <span style={muted}>({c.className})</span> · {c.what}</Text>
           ))}
           {d.classroom.more > 0 && <Text style={{ ...styles.li, ...muted }}>…and {d.classroom.more} more.</Text>}
-          <Text style={styles.li}><Link href={`${d.appUrl}/lessons`}>Open Lessons</Link></Text>
+          <Text style={styles.li}><Link href={`${d.appUrl}/parent/classwork?tab=lessons`}>Open class materials</Link></Text>
         </Section>
       )}
 
@@ -113,7 +113,7 @@ export function DailyUpdate(d: DailyData) {
       </Section>
 
       <Section style={{ margin: "22px 0 4px" }}>
-        <Button href={d.appUrl} style={styles.button}>Open Study Coach</Button>
+        <Button href={`${d.appUrl}/parent`} style={styles.button}>Open Study Coach</Button>
       </Section>
 
       {d.classroom.stale ? (

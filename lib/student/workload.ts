@@ -153,23 +153,25 @@ async function sheetCounts(studentId: string, closed: Set<string>) {
   return result;
 }
 
-export async function studentWorkload(profile: Pick<Profile, "id" | "timezone">, now = new Date()): Promise<StudentWorkload> {
+type KnownWork = { classes: Course[]; assignments: AssignmentRow[]; freshness: Freshness };
+
+export async function studentWorkload(profile: Pick<Profile, "id" | "timezone">, now = new Date(), known?: KnownWork): Promise<StudentWorkload> {
   const since = new Date(now.getTime() - 86_400_000).toISOString();
   const [classes, assignments, items, freshness, changes] = await Promise.all([
-    db().from("classes").select("id, name, active").order("name"),
-    db().from("assignments").select("*"),
+    known ? null : db().from("classes").select("id, name, active").order("name"),
+    known ? null : db().from("assignments").select("*"),
     db().from("classwork").select("id, class_id, kind, title, due_date, due_time, classroom_status, source_url, submitted").is("removed_at", null).neq("kind", "material").neq("kind", "announcement"),
-    classroomFreshness(now),
+    known?.freshness ?? classroomFreshness(now),
     db().from("homework_changes").select("assignment_id, to_value").eq("kind", "due").gte("created_at", since).order("created_at"),
   ]);
   const today = localDate(profile.timezone, now);
-  const work = must(assignments, "assignments") as AssignmentRow[];
+  const work = known?.assignments ?? must(assignments!, "assignments") as AssignmentRow[];
   const closed = new Set(work.flatMap((a) => a.classwork_id && ["done", "not_needed"].includes(homeworkState(a, today)) ? [a.classwork_id] : []));
   const sheets = await sheetCounts(profile.id, closed);
   const recent = must(changes, "deadline changes") as { assignment_id: string; to_value: string | null }[];
   return selectWorkload({
     moved: new Map(recent.map((c) => [c.assignment_id, c.to_value])),
-    today, timezone: profile.timezone, classes: must(classes, "classes") as Course[],
+    today, timezone: profile.timezone, classes: known?.classes ?? must(classes!, "classes") as Course[],
     assignments: work, items: must(items, "classwork") as Item[], sheets, freshness,
   });
 }

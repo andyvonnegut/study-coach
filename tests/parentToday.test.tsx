@@ -66,11 +66,13 @@ it("shows the same actionable groups across Today, Homework and email, including
 });
 
 it("preserves a student's checkmark on undo and never calls an unpracticed set finished", async () => {
+  fake.seed("classes", [{ id: "c", name: "Geography" }]);
   await fake.from("assignments").insert({ id: "a", title: "Map", class_id: "c", due_date: "2027-01-06", student_done_at: "2027-01-05" });
-  await fake.from("question_sets").insert({ id: "s", title: "Map skills", assignment_id: "a", status: "ready" });
+  await fake.from("question_sets").insert({ id: "s", class_id: "c", title: "Map skills", assignment_id: "a", status: "ready" });
   await markHomework("a", "parent_done", "2027-01-05");
   const html = renderToStaticMarkup(await Today());
-  expect(html).toContain("Preview Map skills");
+  expect(html).toContain("Map skills");
+  expect(html).not.toContain("Preview Map skills"); // no recommendation after the assignment closed
   expect(html).not.toContain("Practice finished");
   const list = renderToStaticMarkup(await Homework({ searchParams: Promise.resolve({ marked: "a" }) }));
   expect(list).toContain("Marked done by parent");

@@ -3,7 +3,7 @@ import { Badge, Card, H2, Notice, btnPrimary, btnSecondary } from "@/components/
 import { requirePage } from "@/lib/auth";
 import { news } from "@/lib/classroom/view";
 import { addDays, localDate, prettyDate } from "@/lib/dates";
-import { recommendedSets } from "@/lib/session/recommend";
+import { practicePreviews } from "@/lib/student/recommend";
 import { classroomFreshness } from "@/lib/classroom/fresh";
 import { parentHomework, parentStateLabel } from "@/lib/homework";
 import { db, must } from "@/lib/supabase/admin";
@@ -43,7 +43,7 @@ export default async function ParentHome() {
   const flags = must(flagged, "questions") as QuestionRow[];
   const shownSets = practice.slice(0, 8);
   const [next, last, completed, changesResult] = await Promise.all([
-    student ? recommendedSets(student.id) : [],
+    student ? practicePreviews(student, new Date(), { classes: courses, assignments: all, freshness: sync }) : [],
     student ? db().from("sessions").select("*").eq("student_id", student.id).order("started_at", { ascending: false }).limit(1) : null,
     student && shownSets.length ? db().from("sessions").select("set_id").eq("student_id", student.id).eq("state", "finished").in("set_id", shownSets.map((s) => s.id)) : null,
     db().from("classwork_changes").select("*").gte("day", addDays(today, -7)).order("created_at", { ascending: false }).limit(500),
@@ -74,7 +74,7 @@ export default async function ParentHome() {
           {!sync.configured && !setup && <> · <Link href="/parent/settings#classroom" className="underline">Set up Classroom</Link></>}
         </p>
       </div>
-      {sync.stale && <Notice>Classroom updates are missing. This list may be out of date. <Link href="/parent/settings#classroom" className="underline">Check connection</Link></Notice>}
+      {(sync.stale || sync.last?.ok === false || !!sync.lastOk?.problems.length) && <Notice>Classroom updates are incomplete. This list may be out of date. <Link href="/parent/settings#classroom" className="underline">Check connection</Link></Notice>}
       <div className="grid items-start gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         {setup ? (
           <Card>
@@ -133,7 +133,7 @@ export default async function ParentHome() {
                   {latest.summary?.text && <p className="mt-1 text-stone-600">{latest.summary.text}</p>}
                 </div>
               )}
-              {next[0] && <p className="mb-2 text-sm">{next[0].active ? "To continue" : "Up next"} · <Link className={link} href={`/parent/sets/${next[0].set.id}`}>Preview {next[0].set.title}</Link></p>}
+              {next[0] && <p className="mb-2 text-sm">{next[0].active ? "To continue" : "Up next"} · <Link className={link} href={`/parent/sets/${next[0].id}`}>Preview {next[0].title}</Link></p>}
               <Link className={link} href="/parent/progress">View progress</Link>
               {shownSets.length > 0 && (
                 <details className="mt-3 border-t border-stone-200 pt-3 text-sm">

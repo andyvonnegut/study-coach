@@ -35,7 +35,7 @@ beforeEach(() => {
   fake.seed("profiles", [{ ...student, role: "student" }]);
   fake.seed("classes", [{ id: "c", name: "Geography" }]);
   fake.seed("skills", [{ id: "skill", class_id: "c", name: "Scale" }]);
-  fake.seed("question_sets", [{ id: "set", title: "Map skills", plan_key: "map" }, { id: "next", status: "ready", title: "Directions", plan_key: "dir" }]);
+  fake.seed("question_sets", [{ id: "set", title: "Map skills", plan_key: "map" }, { id: "next", class_id: "c", kind: "lesson", status: "ready", title: "Directions", plan_key: "dir" }]);
   fake.seed("questions", [..."abcdefgh"].map((id) => ({ id, set_id: "set", skill_id: "skill", prompt: "Distance?" })));
 });
 afterEach(() => { vi.useRealTimers(); });

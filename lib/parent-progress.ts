@@ -1,5 +1,5 @@
 import { addDays, localDate, prettyDate } from "@/lib/dates";
-import { recommendedSets } from "@/lib/session/recommend";
+import { practicePreviews } from "@/lib/student/recommend";
 import { db, must } from "@/lib/supabase/admin";
 import type { Profile, QuestionProgress, SessionRow } from "@/lib/types";
 
@@ -58,7 +58,7 @@ export async function parentProgress(student: Pick<Profile, "id" | "timezone">, 
   const [finished, recent, recommendations] = await Promise.all([
     sessions().eq("state", "finished").gte("finished_at", `${addDays(earlier, -1)}T00:00:00Z`).order("finished_at", { ascending: false }),
     history ? sessions().order("started_at", { ascending: false }).limit(20) : null,
-    recommendedSets(student.id),
+    practicePreviews(student),
   ]);
   const weeks = (must(finished, "finished sessions") as Session[])
     .map((s) => ({ ...s, date: day(s) }))
@@ -127,7 +127,7 @@ export async function parentProgress(student: Pick<Profile, "id" | "timezone">, 
       : total.first ? "Pick a question they solved on their own and let them teach you the steps."
       : next ? "Set aside five minutes to try the next practice together." : "Choose one idea from today’s class to talk through.",
     prompt: revisit ? "What would you try first if you saw a similar question?" : total.first ? "How did you know which step to take first?" : "What would you like to practice next?",
-    next: next ? { id: next.set.id, title: next.set.title, active: !!next.active } : null,
+    next: next ? { id: next.id, title: next.title, active: !!next.active } : null,
     skills: rows,
     comparisonNote: `We compare a skill after at least ${minimum} questions in each 7-day period.`,
     mistakes: repeatedMistakes(mistakes ? must(mistakes, "mistakes") as Mistake[] : [], counted),

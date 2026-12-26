@@ -1,6 +1,6 @@
 import { addDays } from "@/lib/dates";
 import { recommendedSets } from "@/lib/session/recommend";
-import type { StudentWorkload } from "./workload";
+import { studentWorkload, type StudentWorkload } from "./workload";
 
 /** Only a suggestion for Today. The full library and existing sessions stay intact. */
 export async function studentPractice(studentId: string, work: StudentWorkload) {
@@ -28,4 +28,10 @@ export async function studentPractice(studentId: string, work: StudentWorkload) 
     }];
   }).sort((a, b) => a.rank - b.rank || (a.date ?? "").localeCompare(b.date ?? "") ||
     Number(b.active) - Number(a.active) || Number(b.test) - Number(a.test) || b.created.localeCompare(a.created));
+}
+
+/** Use the student's ranked list for parent previews too, without loading personal plans. */
+export async function practicePreviews(...args: Parameters<typeof studentWorkload>) {
+  const work = await studentWorkload(...args);
+  return studentPractice(args[0].id, work);
 }

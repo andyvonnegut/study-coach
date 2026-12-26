@@ -14,7 +14,7 @@ vi.mock("@/lib/llm", () => ({ getLlmStatus: async () => null }));
 vi.mock("@/lib/auth", () => ({ DEFAULT_PREFS: { parent: { enabled: true }, student: { enabled: true } }, requirePage: async () => ({ role: "parent" }) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { buildDailyUpdate, dailyMessage, sendDailyUpdate } from "@/lib/daily";
+import { buildDailyUpdate, parentDailyMessage, sendDailyUpdate } from "@/lib/daily";
 import { remindStep } from "@/lib/pipeline/steps/remind";
 import { saveProfile } from "@/app/parent/actions";
 
@@ -49,9 +49,10 @@ it("uses the same parent message for previews, scheduled delivery and test copie
   const created_at = "2027-01-05T23:00:00Z";
   fake.seed("classwork_changes", [{ class_id: "c", classwork_id: "notes", kind: "new", created_at }]);
   fake.seed("work_feedback", [{ classwork_id: "cw", state: "complete", created_at, feedback: { summary: "Review", strengths: [], improve: [], unanswered: [] } }]);
-  fake.seed("question_sets", [{ id: "next", title: "Tides", status: "ready" }]);
+  fake.seed("classes", [{ id: "active", name: "Geography" }]);
+  fake.seed("question_sets", [{ id: "next", class_id: "active", kind: "lesson", title: "Tides", status: "ready" }]);
   fake.seed("sessions", [{ student_id: "k", state: "finished", finished_at: created_at, summary: { text: "Explained the moon’s orbit." } }]);
-  const preview = dailyMessage("parent", await buildDailyUpdate({ now }));
+  const preview = parentDailyMessage(await buildDailyUpdate({ now }));
   await sendDailyUpdate({ now });
   await sendDailyUpdate({ now, onlyTo: parent });
   const parents = sent.filter((s) => s.to === parent);
