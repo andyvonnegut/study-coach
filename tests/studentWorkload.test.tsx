@@ -65,7 +65,7 @@ describe("Student workload", () => {
     expect(html).toContain("/practice/start?set=p");
     expect(html).toContain("/lessons?class=eng");
     expect(html).toContain("Catch up");
-    expect(html).toContain("Ask my teacher");
+    expect(html).not.toContain('type="checkbox"');
     expect(html).toContain("Awaiting confirmation");
     expect(html).toContain(">Undo<");
     expect(html).not.toContain("caught up on tracked homework");

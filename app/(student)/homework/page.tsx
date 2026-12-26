@@ -9,7 +9,6 @@ import { studentWorkload, type StudentTask } from "@/lib/student/workload";
 import { db, must } from "@/lib/supabase/admin";
 import type { ClassworkRow } from "@/lib/types";
 import { tickHomework } from "./actions";
-import { AskTeacher } from "./AskTeacher";
 
 const link = "text-sm font-medium text-indigo-700 underline";
 const primary = "rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700";
@@ -32,11 +31,9 @@ export default async function StudentHomework() {
   const later = due.slice(now.length);
   const [first, ...rest] = catchUp;
 
-  function row(t: StudentTask, section: "catch-up" | "pending" | "todo" = "todo") {
+  function row(t: StudentTask, check = false) {
     const a = t.assignment;
     const fb = t.classworkId ? feedback.get(t.classworkId) : undefined;
-    const check = section === "pending";
-    const old = section === "catch-up";
     const mark = check ? "Undo" : t.classroom ? "I turned it in" : "Finished on paper";
     return (
       <li key={t.id} id={`task-${t.id}`} className="scroll-mt-4 py-3 first:pt-0 last:pb-0">
@@ -80,7 +77,6 @@ export default async function StudentHomework() {
             </form>
           )}
         </div>
-        {old && <AskTeacher studentId={profile.id} taskId={t.id} />}
         {fb && <WorkFeedback fb={fb} timezone={profile.timezone} />}
       </li>
     );
@@ -91,7 +87,7 @@ export default async function StudentHomework() {
     return (
       <Card>
         <H2>{title} <Badge tone={check ? "indigo" : "gray"}>{tasks.length}</Badge></H2>
-        <ul className="divide-y divide-stone-100">{tasks.map((t) => row(t, check ? "pending" : "todo"))}</ul>
+        <ul className="divide-y divide-stone-100">{tasks.map((t) => row(t, check))}</ul>
       </Card>
     );
   }
@@ -108,13 +104,13 @@ export default async function StudentHomework() {
         <Card>
           <H2>Catch up <Badge tone="amber">{catchUp.length}</Badge></H2>
           <p className="mb-2 text-sm text-stone-600">{first.ready ? "Your written answers are ready. Check the document and turn it in." : first.hasWork ? "Start with this one. You already have work attached or saved." : "Start with one missing assignment."}</p>
-          <ul>{row(first, "catch-up")}</ul>
+          <ul>{row(first)}</ul>
           {classes.map((c) => {
             const group = rest.filter((t) => t.classId === c.id);
             return group.length ? (
               <details key={c.id} className="mt-3 border-t border-stone-100 pt-3">
                 <summary className="cursor-pointer text-sm font-medium">{c.name} · {group.length} more</summary>
-                <ul className="mt-3 divide-y divide-stone-100">{group.map((t) => row(t, "catch-up"))}</ul>
+                <ul className="mt-3 divide-y divide-stone-100">{group.map((t) => row(t))}</ul>
               </details>
             ) : null;
           })}
