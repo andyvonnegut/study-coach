@@ -29,6 +29,8 @@ export default async function ParentClasswork({ searchParams }: { searchParams: 
   const rows = cls ? everything.filter((w) => w.class_id === cls.id) : everything;
   const files = rows.length ? (must(await db().from("classwork_files").select("*").in("classwork_id", rows.map((r) => r.id)), "classwork files") as ClassworkFileRow[]) : [];
 
+  const linked = must(await db().from("assignments").select("id, classwork_id").not("classwork_id", "is", null), "linked homework") as { id: string; classwork_id: string }[];
+  const assignmentByPost = new Map(linked.map((a) => [a.classwork_id, a.id]));
   const seenAt = profile.classwork_seen_at ?? null;
   const since = seenAt ?? `${addDays(today, -14)}T00:00:00.000Z`;
   const changes = must(await db().from("classwork_changes").select("*").gt("created_at", since).order("created_at", { ascending: false }).limit(1000), "classwork changes") as ClassworkChangeRow[];
@@ -46,18 +48,23 @@ export default async function ParentClasswork({ searchParams }: { searchParams: 
   };
 
   const control = (row: ClassworkRow) => (
-    <details className="mt-1 text-xs text-stone-500">
-      <summary className="cursor-pointer">{row.category_locked ? "Type set by you" : "Wrong type?"}</summary>
-      <form action={setClassworkCategory} className="mt-1 flex flex-wrap items-center gap-1.5">
-        <input type="hidden" name="id" value={row.id} />
-        <label className="sr-only" htmlFor={`cat-${row.id}`}>What is this item?</label>
-        <select id={`cat-${row.id}`} name="category" defaultValue={row.category} className="rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs text-stone-800">
-          {CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
-          <option value="auto">Decide automatically</option>
-        </select>
-        <button className={small}>Save</button>
-      </form>
-    </details>
+    <>
+      {assignmentByPost.has(row.id) && (
+        <Link className="inline-block py-1 text-sm font-medium text-indigo-700 underline" href={`/parent/homework/${assignmentByPost.get(row.id)}`}>View assignment</Link>
+      )}
+      <details className="mt-1 text-xs text-stone-500">
+        <summary className="cursor-pointer">{row.category_locked ? "Type set by you" : "Wrong type?"}</summary>
+        <form action={setClassworkCategory} className="mt-1 flex flex-wrap items-center gap-1.5">
+          <input type="hidden" name="id" value={row.id} />
+          <label className="sr-only" htmlFor={`cat-${row.id}`}>What is this item?</label>
+          <select id={`cat-${row.id}`} name="category" defaultValue={row.category} className="rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs text-stone-800">
+            {CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
+            <option value="auto">Decide automatically</option>
+          </select>
+          <button className={small}>Save</button>
+        </form>
+      </details>
+    </>
   );
   const feedback = await latestFeedback(rows.filter((r) => r.submitted.length > 0).map((r) => r.id));
   const progress = await sheetProgress(rows.filter((r) => r.submitted.length > 0 && !/graded|returned/i.test(r.classroom_status ?? "")).map((r) => r.id));
@@ -83,10 +90,10 @@ export default async function ParentClasswork({ searchParams }: { searchParams: 
   );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 [overflow-wrap:anywhere]">
       <h1 className="text-2xl font-bold tracking-tight">Classwork</h1>
       <p className="text-sm text-stone-600">
-        Everything the teachers have posted in Google Classroom{lastRead && <>, as of {prettyDate(lastRead.slice(0, 10))}</>}. Work with a due date also shows under <Link href="/parent/homework" className="underline">Homework</Link>; notes, slides and practice games are here only. Attachments with a stored copy open here; the rest open in Classroom or Drive.
+        Google Classroom posts and resources{lastRead && <>, as of {prettyDate(lastRead.slice(0, 10))}</>}. Open Lessons for notes, slides and practice games. Work with a due date also appears in <Link href="/parent/homework" className="underline">Homework</Link>.
       </p>
 
       <nav aria-label="Filter by class" className="flex flex-wrap gap-1.5 text-sm">
@@ -98,9 +105,9 @@ export default async function ParentClasswork({ searchParams }: { searchParams: 
       </nav>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200">
-        <nav aria-label="View" className="flex gap-1 text-sm">
+        <nav aria-label="View" className="flex w-full justify-between gap-1 text-xs sm:w-auto sm:text-sm">
           {TABS.map((t) => (
-            <Link key={t} href={href({ tab: t })} aria-current={t === tab ? "page" : undefined} className={`-mb-px border-b-2 px-3 py-2 font-medium ${t === tab ? "border-indigo-600 text-indigo-800" : "border-transparent text-stone-600 hover:text-stone-900"}`}>
+            <Link key={t} href={href({ tab: t })} aria-current={t === tab ? "page" : undefined} className={`-mb-px border-b-2 px-0.5 py-2 font-medium sm:px-3 ${t === tab ? "border-indigo-600 text-indigo-800" : "border-transparent text-stone-600 hover:text-stone-900"}`}>
               {TAB_LABEL[t]} <span className="font-normal text-stone-500">{counts[t]}</span>
             </Link>
           ))}

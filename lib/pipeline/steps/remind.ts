@@ -5,25 +5,33 @@ import { DEFAULT_PREFS } from "@/lib/auth";
 import { addDays, isoWeek, prettyDate, weekday } from "@/lib/dates";
 import { sendOnce } from "@/lib/email";
 import { env } from "@/lib/env";
+import { parentHomework } from "@/lib/homework";
 import { getLlmStatus } from "@/lib/llm";
-import { classPerformance } from "@/lib/mastery";
+import { parentProgress } from "@/lib/parent-progress";
 import { db, must } from "@/lib/supabase/admin";
-import type { AssignmentRow, ClassRow, ImportRow, Profile, QuestionSetRow, SessionRow } from "@/lib/types";
+import type { AssignmentRow, ImportRow, Profile, QuestionSetRow } from "@/lib/types";
 import type { StepContext, StepResult } from "../types";
 
-import { isOpen } from "@/lib/homework";
+async function weeklyDeadlines(today: string) {
+  const [courses, work] = await Promise.all([
+    db().from("classes").select("id, name"),
+    db().from("assignments").select("class_id, title, due_date, status, parent_mark, student_done_at")
+      .gte("due_date", today).lte("due_date", addDays(today, 7)),
+  ]);
+  const names = new Map(must(courses, "classes").map((c) => [c.id, c.name]));
+  const { dueToday, dueTomorrow, week } = parentHomework(must(work, "assignments") as AssignmentRow[], today);
+  return [...dueToday, ...dueTomorrow, ...week].map((a) => ({ title: a.title, className: names.get(a.class_id) ?? "", due: prettyDate(a.due_date!) }));
+}
 
 export async function remindStep(ctx: StepContext): Promise<StepResult> {
   const result: StepResult = { counts: { sent: 0, already_sent: 0, skipped: 0, no_provider: 0, failed: 0 }, errors: [], more: false };
   const appUrl = env.appUrl();
   const profiles = must(await db().from("profiles").select("*"), "profiles") as Profile[];
-  const classes = must(await db().from("classes").select("*").eq("active", true), "classes") as ClassRow[];
-  const className = (id: string) => classes.find((c) => c.id === id)?.name ?? "";
-  const assignments = (must(await db().from("assignments").select("*").gte("due_date", addDays(ctx.today, -14)).lte("due_date", addDays(ctx.today, 7)).order("due_date"), "assignments") as AssignmentRow[])
-    .filter((a) => classes.some((c) => c.id === a.class_id));
   const dow = weekday(ctx.today);
   const tally = (r: keyof StepResult["counts"] | string) => (result.counts[r] = (result.counts[r] ?? 0) + 1);
 
+  let upcoming: Awaited<ReturnType<typeof weeklyDeadlines>> | undefined;
+  let progress: Awaited<ReturnType<typeof parentProgress>> | undefined;
   for (const [email, role] of env.allowedEmails()) {
     const profile = profiles.find((p) => p.email === email);
     const prefs = { ...DEFAULT_PREFS[role], ...(profile?.reminder_prefs ?? {}) } as Profile["reminder_prefs"];
@@ -52,40 +60,18 @@ export async function remindStep(ctx: StepContext): Promise<StepResult> {
           tally(r);
         }
       }
-      if (prefs.enabled !== false && dow === (prefs.digest_day ?? 0)) {
+      if ((prefs.weekly_enabled ?? prefs.enabled) !== false && dow === (prefs.digest_day ?? 0)) {
         const student = profiles.find((p) => p.role === "student");
-        const weekAgo = `${addDays(ctx.today, -7)}T00:00:00Z`;
-        const sessions = student
-          ? (must(await db().from("sessions").select("*").eq("student_id", student.id).eq("state", "finished").gte("finished_at", weekAgo).order("finished_at"), "sessions") as SessionRow[])
-          : [];
-        const sets = sessions.length ? (must(await db().from("question_sets").select("*").in("id", sessions.map((s) => s.set_id)), "sets") as QuestionSetRow[]) : [];
-        const improving: string[] = [];
-        const slipping: string[] = [];
-        const mistakes: string[] = [];
-        for (const c of classes) {
-          const perf = await classPerformance(c.id, student?.id ?? null, weekAgo);
-          for (const s of perf.skills) {
-            if (!s.mastery?.last_practiced_at || s.mastery.last_practiced_at < weekAgo) continue;
-            if (s.mastery.score >= 0.7) improving.push(`${s.name} (${c.name})`);
-            else if (s.mastery.score < 0.45) slipping.push(`${s.name} (${c.name})`);
-          }
-          mistakes.push(...perf.misconceptions.slice(0, 3).map((m) => `${m.text} (${m.count}x, ${c.name})`));
-        }
+        upcoming ??= await weeklyDeadlines(ctx.today);
+        if (student) progress ??= await parentProgress(student, ctx.today);
         const r = await sendOnce({
           kind: "parent_digest",
           to: email,
           subject: "Study Coach: weekly digest",
           identity: [isoWeek(ctx.today)],
           body: createElement(ParentDigest, {
-            upcoming: assignments.filter((a) => isOpen(a, ctx.today) && a.due_date! >= ctx.today).map((a) => ({ title: a.title, className: className(a.class_id), due: prettyDate(a.due_date!) })),
-            sessions: sessions.map((s) => ({
-              title: sets.find((x) => x.id === s.set_id)?.title ?? "Practice",
-              date: prettyDate((s.finished_at ?? s.started_at).slice(0, 10)),
-              summary: s.summary?.text ?? "",
-            })),
-            improving,
-            slipping,
-            mistakes,
+            upcoming,
+            progress,
             appUrl,
           }),
         });

@@ -42,7 +42,7 @@ export default async function SettingsPage() {
       </Card>
 
       <Card>
-        <H2>Classroom {classroom.configured && <Badge tone={classroom.stale ? "red" : "green"}>{classroom.stale ? "not read today" : "up to date"}</Badge>}</H2>
+        <H2><span id="classroom">Classroom</span> {classroom.configured && <Badge tone={classroom.stale ? "red" : "green"}>{classroom.stale ? "not read today" : "up to date"}</Badge>}</H2>
         {!classroom.configured ? (
           <p className="text-sm text-stone-600">Nothing reads Google Classroom by itself yet. The README has the two ways to set that up: a script in the student&apos;s Google account, or a scheduled job on a computer at home.</p>
         ) : (
@@ -86,26 +86,28 @@ export default async function SettingsPage() {
                       <p className="mt-1 text-xs text-stone-500">Feedback on homework is judged against this grade.</p>
                     </div>
                   ) : (
-                    <div><label className={label} htmlFor={`t-${p.id}`}>Weekly digest time</label><input id={`t-${p.id}`} name="digest_time" type="time" defaultValue={prefs.digest_time ?? "18:00"} className={input} /></div>
-                  )}
-                </div>
-                {p.role === "student" ? null : (
-                  <div className="grid gap-3 sm:grid-cols-3">
                     <div>
-                      <label className={label} htmlFor={`dd-${p.id}`}>Digest day</label>
+                      <label className={label} htmlFor={`dd-${p.id}`}>Weekly digest day</label>
                       <select id={`dd-${p.id}`} name="digest_day" defaultValue={String(prefs.digest_day ?? 0)} className={input}>{DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select>
                     </div>
-                    <label className="flex items-center gap-2 text-sm sm:col-span-2 sm:pt-7"><input type="checkbox" name="alerts" defaultChecked={prefs.alerts !== false} className="h-4 w-4 accent-indigo-600" />Email me the same day when an import fails or a set needs review</label>
+                  )}
+                </div>
+                {p.role === "student" ? (
+                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={prefs.enabled !== false} className="h-4 w-4 accent-indigo-600" />Send the daily 3 PM email</label>
+                ) : (
+                  <div className="space-y-3 text-sm">
+                    <label className="flex items-center gap-2"><input type="checkbox" name="daily_enabled" defaultChecked={(prefs.daily_enabled ?? prefs.enabled) !== false} className="h-4 w-4 shrink-0 accent-indigo-600" />Daily homework update</label>
+                    <label className="flex items-center gap-2"><input type="checkbox" name="weekly_enabled" defaultChecked={(prefs.weekly_enabled ?? prefs.enabled) !== false} className="h-4 w-4 shrink-0 accent-indigo-600" />Weekly progress digest</label>
+                    <label className="flex items-center gap-2"><input type="checkbox" name="alerts" defaultChecked={prefs.alerts !== false} className="h-4 w-4 shrink-0 accent-indigo-600" />Alerts for failed imports, tutor pauses and practice sets needing review</label>
                   </div>
                 )}
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={prefs.enabled !== false} className="h-4 w-4 accent-indigo-600" />{p.role === "student" ? "Send the daily 3 PM email" : "Send the daily 3 PM email and the weekly digest"}</label>
                 <Submit secondary>Save</Submit>
               </ActionForm>
             );
           })}
           {waiting.map(([email, role]) => <p key={email} className="text-sm text-stone-600">{role === "student" ? "Student" : "Parent"} · {email} has not signed in yet. Default reminder settings apply until then.</p>)}
         </div>
-        <p className="mt-4 text-sm text-stone-500">Emails go to the sign-in addresses, which are set in the ALLOWED_EMAILS environment variable. The daily email goes out at 3:00 PM Eastern (on the free Vercel plan, within about 15 minutes after). The daily run is at 2:30 PM so the email reflects that day. The weekly digest goes out on its day.</p>
+        <p className="mt-4 text-sm text-stone-500">Daily updates are scheduled for 3 PM Eastern. The weekly digest goes out during the daily run on the selected day in the student’s time zone. That run is scheduled for 2:30 PM Eastern. Delivery times can vary.</p>
       </Card>
 
       <Card>

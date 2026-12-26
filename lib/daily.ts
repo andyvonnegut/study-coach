@@ -1,26 +1,29 @@
 import { createElement } from "react";
 import { DailyUpdate } from "@/emails/DailyUpdate";
+import { ParentDailyUpdate, parentDailySubject } from "@/emails/ParentDailyUpdate";
 import { DEFAULT_PREFS } from "@/lib/auth";
 import { classroomFreshness } from "@/lib/classroom/fresh";
 import { feedbackSince } from "@/lib/coach/feedback";
 import { LEVEL_LABEL } from "@/lib/coach/schema";
 import { news } from "@/lib/classroom/view";
-import { addDays, daysBetween, localDate, prettyDate } from "@/lib/dates";
+import { addDays, localDate, prettyDate } from "@/lib/dates";
 import { sendOnce, type SendResult } from "@/lib/email";
-import { env } from "@/lib/env";
-import { homeworkState, type HomeworkState } from "@/lib/homework";
+import { env, type Role } from "@/lib/env";
+import { homeworkState, parentHomework } from "@/lib/homework";
 import { recommendedSets } from "@/lib/session/recommend";
 import { studentReminder } from "@/lib/student/reminder";
 import { db, must } from "@/lib/supabase/admin";
 import type { AssignmentRow, ClassRow, ClassworkChangeRow, ClassworkRow, HomeworkChangeRow, Profile, SessionRow } from "@/lib/types";
 
-export type DailyItem = { title: string; className: string; due: string | null; tag: string | null };
-export type DailyFeedback = { title: string; className: string; due: string | null; level: string | null; finished: boolean; summary: string; strengths: string[]; improve: { where: string; what: string }[]; unanswered: string[] };
+export type DailyItem = { id: string; title: string; className: string; due: string | null; tag: string | null };
+export type DailyFeedback = { assignmentId: string | null; title: string; className: string; due: string | null; level: string | null; finished: boolean; summary: string; strengths: string[]; improve: { where: string; what: string }[]; unanswered: string[] };
 export type DailyData = {
   date: string;
   prettyDate: string;
   studentName: string;
+  parent: { missing: DailyItem[]; today: DailyItem[]; tomorrow: DailyItem[]; week: DailyItem[]; latest: string | null };
   due: DailyItem[];
+  confirm: DailyItem[];
   missing: DailyItem[];
   olderMissing: { className: string; count: number }[];
   changes: { what: string; title: string; className: string }[];
@@ -40,12 +43,11 @@ export type DailyData = {
   practice: {
     today: { answered: number; solved: number };
     week: { answered: number; solved: number; setsFinished: number; taught: number };
-    waiting: { title: string; url: string }[];
+    waiting: { id: string; title: string; url: string }[];
   };
   appUrl: string;
 };
 
-const RECENT_DAYS = 14;
 const MAX_CHANGES = 8;
 const MAX_FEEDBACK = 5;
 
@@ -64,24 +66,22 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
   const all = must(await db().from("assignments").select("*"), "assignments") as AssignmentRow[];
   const firstName = student?.display_name?.split(" ")[0] || "Student";
 
-  const state = new Map<string, HomeworkState>(all.map((a) => [a.id, homeworkState(a, today)]));
+  const groups = parentHomework(all, today);
   const item = (a: AssignmentRow, tag: string | null = null): DailyItem => ({
+    id: a.id,
     title: a.title,
     className: className(a.class_id),
     due: a.due_date ? (a.due_date === today ? "today" : a.due_date === addDays(today, 1) ? "tomorrow" : prettyDate(a.due_date)) : null,
-    tag: tag ?? (state.get(a.id) === "says_done" ? `${firstName} says done` : null),
+    tag,
   });
-  const byDue = (a: AssignmentRow, b: AssignmentRow) => (a.due_date ?? "").localeCompare(b.due_date ?? "");
-
-  const due = all
-    .filter((a) => ["todo", "says_done"].includes(state.get(a.id)!) && a.due_date && a.due_date >= today && a.due_date <= addDays(today, 7))
-    .sort(byDue)
-    .map((a) => item(a));
-  const missingAll = all.filter((a) => state.get(a.id) === "missing");
-  const recent = (a: AssignmentRow) => !a.due_date || daysBetween(a.due_date, today) <= RECENT_DAYS;
-  const missing = missingAll.filter(recent).sort(byDue).reverse().map((a) => item(a));
+  const dueToday = groups.dueToday.map((a) => item(a));
+  const tomorrow = groups.dueTomorrow.map((a) => item(a));
+  const week = groups.week.map((a) => item(a));
+  const due = [...dueToday, ...tomorrow, ...week];
+  const confirm = groups.confirm.map((a) => item(a, `${firstName} says done`));
+  const missing = groups.missing.map((a) => item(a));
   const older = new Map<string, number>();
-  for (const a of missingAll.filter((a) => !recent(a))) older.set(className(a.class_id), (older.get(className(a.class_id)) ?? 0) + 1);
+  for (const a of groups.olderMissing) older.set(className(a.class_id), (older.get(className(a.class_id)) ?? 0) + 1);
 
   // What changed since this time yesterday.
   const since = new Date(now.getTime() - 24 * 3600_000).toISOString();
@@ -94,14 +94,15 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
     const a = find(c.assignment_id);
     if (!a) continue;
     if ((c.kind === "status" || c.kind === "marked") && isDone(c.to_value)) {
-      const by = c.kind === "status" ? `Classroom: ${c.to_value}` : c.to_value === "student_done" ? `${firstName} ticked it` : "Marked done by a parent";
+      if (c.to_value === "student_done" || homeworkState(a, today) !== "done") continue;
+      const by = c.kind === "status" ? `Classroom: ${c.to_value}` : "Marked done by a parent";
       if (!done.some((d) => d.title === a.title && d.className === className(a.class_id))) done.push(item(a, by));
       continue;
     }
     if (c.kind === "new") changes.push({ what: a.due_date ? `New, due ${prettyDate(a.due_date)}` : `New (${c.to_value ?? "assigned"})`, title: a.title, className: className(a.class_id) });
     else if (c.kind === "status") changes.push({ what: `Now ${c.to_value}`, title: a.title, className: className(a.class_id) });
     else if (c.kind === "due") changes.push({ what: c.to_value ? `Due date now ${prettyDate(c.to_value)}` : "Due date removed", title: a.title, className: className(a.class_id) });
-    else if (c.kind === "marked" && c.to_value === "not_needed") changes.push({ what: "Marked not needed", title: a.title, className: className(a.class_id) });
+    else if (c.kind === "marked" && c.to_value === "not_needed" && a.parent_mark === "not_needed") changes.push({ what: "Marked not needed", title: a.title, className: className(a.class_id) });
     else if (c.kind === "marked" && c.to_value === "removed") changes.push({ what: "Taken down by the teacher", title: a.title, className: className(a.class_id) });
   }
 
@@ -128,6 +129,7 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
       const row = rows.find((r) => r.id === w.classwork_id);
       if (!row) continue;
       feedbackItems.push({
+        assignmentId: all.find((a) => a.classwork_id === row.id)?.id ?? null,
         title: row.title,
         className: className(row.class_id),
         due: row.due_date ? prettyDate(row.due_date) : null,
@@ -145,6 +147,7 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
   const readAt = fresh.lastOk ? new Date(fresh.lastOk.received_at).toLocaleString("en-US", { timeZone: tz, weekday: "short", hour: "numeric", minute: "2-digit" }) : null;
 
   // Practice.
+  let latest: string | null = null;
   const practice: DailyData["practice"] = { today: { answered: 0, solved: 0 }, week: { answered: 0, solved: 0, setsFinished: 0, taught: 0 }, waiting: [] };
   if (student) {
     const weekAgo = new Date(now.getTime() - 7 * 86_400_000).toISOString();
@@ -152,17 +155,24 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
     const todays = attempts.filter((a) => localDate(tz, new Date(a.created_at)) === today);
     const solved = (rows: typeof attempts) => new Set(rows.filter((a) => a.verdict === "correct").map((a) => a.question_id)).size;
     practice.today = { answered: todays.length, solved: solved(todays) };
-    const sessions = must(await db().from("sessions").select("*").eq("student_id", student.id).eq("state", "finished").gte("finished_at", weekAgo), "sessions") as SessionRow[];
+    const sessions = must(await db().from("sessions").select("summary, finished_at").eq("student_id", student.id).eq("state", "finished").gte("finished_at", weekAgo).order("finished_at", { ascending: false }), "sessions") as Pick<SessionRow, "summary" | "finished_at">[];
+    const last = sessions[0];
+    if (last?.summary?.text && last.finished_at) {
+      const text = last.summary.text;
+      latest = `${prettyDate(localDate(tz, new Date(last.finished_at)))} · ${text.length > 180 ? text.slice(0, 177) + "…" : text}`;
+    }
     const work = must(await db().from("question_work").select("taught, created_at").eq("student_id", student.id).gte("created_at", weekAgo), "work") as { taught: boolean }[];
     practice.week = { answered: attempts.length, solved: solved(attempts), setsFinished: sessions.length, taught: work.filter((w) => w.taught).length };
-    practice.waiting = (await recommendedSets(student.id)).slice(0, 3).map(({ set }) => ({ title: set.title, url: `${appUrl}/practice/start?set=${set.id}` }));
+    practice.waiting = (await recommendedSets(student.id)).slice(0, 3).map(({ set }) => ({ id: set.id, title: set.title, url: `${appUrl}/practice/start?set=${set.id}` }));
   }
 
   return {
     date: today,
     prettyDate: prettyDate(today),
     studentName: firstName,
+    parent: { missing: [...missing, ...groups.olderMissing.map((a) => item(a))], today: dueToday, tomorrow, week, latest },
     due,
+    confirm,
     missing,
     olderMissing: byCount(older),
     changes: changes.slice(0, MAX_CHANGES),
@@ -179,9 +189,17 @@ export function dailySubject(d: DailyData): string {
   const parts = [
     d.due.length ? `${d.due.length} due this week` : "nothing due this week",
     d.missing.length + d.olderMissing.reduce((n, o) => n + o.count, 0) ? `${d.missing.length + d.olderMissing.reduce((n, o) => n + o.count, 0)} missing` : "",
+    d.confirm.length ? `${d.confirm.length} to confirm` : "",
     d.feedback.items.length ? `feedback on ${d.feedback.items.length + d.feedback.more}` : "",
   ].filter(Boolean);
   return `${d.studentName}'s homework, ${d.prettyDate}: ${parts.join(", ")}`;
+}
+
+/** The preview, requested copies and scheduled delivery all use this same selection. */
+export function dailyMessage(role: Role, data: DailyData) {
+  return role === "parent"
+    ? { subject: parentDailySubject(data), body: createElement(ParentDailyUpdate, data) }
+    : { subject: dailySubject(data), body: createElement(DailyUpdate, data) };
 }
 
 /**
@@ -198,15 +216,17 @@ export async function sendDailyUpdate(opts: { onlyTo?: string; now?: Date } = {}
     if (opts.onlyTo && opts.onlyTo !== email) continue;
     const profile = profiles.find((p) => p.email === email);
     const prefs = { ...DEFAULT_PREFS[role], ...(profile?.reminder_prefs ?? {}) } as Profile["reminder_prefs"];
-    if (!opts.onlyTo && prefs.enabled === false) continue;
+    const enabled = role === "parent" ? prefs.daily_enabled ?? prefs.enabled : prefs.enabled;
+    if (!opts.onlyTo && enabled === false) continue;
     try {
-      const reminder = role === "student" ? await studentReminder(profile?.role === "student" ? profile : undefined, opts.now) : null;
+      const message = role === "student"
+        ? await studentReminder(profile?.role === "student" ? profile : undefined, opts.now)
+        : dailyMessage(role, data);
       const r = await sendOnce({
         kind: "daily_update",
         to: email,
-        subject: reminder?.subject ?? dailySubject(data),
+        ...message,
         identity: opts.onlyTo ? [data.date, "copy", String((opts.now ?? new Date()).getTime())] : [data.date],
-        body: reminder?.body ?? createElement(DailyUpdate, data),
       });
       results[r]++;
     } catch (e) {

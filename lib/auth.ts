@@ -25,7 +25,7 @@ export async function currentProfile(): Promise<Profile | null> {
 
 export const DEFAULT_PREFS: Record<Role, Record<string, unknown>> = {
   student: { enabled: true, time: "16:00", days: [1, 2, 3, 4, 5] },
-  parent: { enabled: true, digest_day: 0, digest_time: "18:00", alerts: true },
+  parent: { enabled: true, digest_day: 0, alerts: true },
 };
 
 export async function ensureProfile(id: string, email: string, role: Role): Promise<Profile> {

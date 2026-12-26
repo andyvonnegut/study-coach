@@ -291,7 +291,8 @@ describe("daily email", () => {
   it("says what is due, missing, changed and practised", async () => {
     const d = await buildDailyUpdate({ now });
     expect(d.studentName).toBe("Sam");
-    expect(d.due.map((i) => [i.title, i.due, i.tag])).toEqual([["Due tomorrow", "tomorrow", null], ["Ticked", "Thu, Jan 7", "Sam says done"]]);
+    expect(d.due.map((i) => [i.title, i.due, i.tag])).toEqual([["Due tomorrow", "tomorrow", null]]);
+    expect(d.confirm.map((i) => [i.title, i.due, i.tag])).toEqual([["Ticked", "Thu, Jan 7", "Sam says done"]]);
     expect(d.due.map((i) => i.title)).not.toContain("No date"); // undated work is not homework
     expect(d.missing.map((i) => i.title)).toEqual(["Missing last week"]);
     expect(d.olderMissing).toEqual([{ className: "Algebra 1", count: 1 }]); // the dismissed one is gone

@@ -56,6 +56,7 @@ export async function deleteAssignment(form: FormData) {
   await db().from("question_sets").update({ status: "retired", assignment_id: null }).eq("assignment_id", id);
   must(await db().from("assignments").delete().eq("id", id).select("id"), "delete assignment");
   revalidatePath("/parent", "layout");
+  if (form.get("detail")) redirect("/parent/homework");
 }
 
 // ---------- classes and context ----------
@@ -282,9 +283,10 @@ export async function saveProfile(_prev: ActionState, form: FormData): Promise<A
   } catch {
     return fail("That time zone isn't recognized. Use a name like America/New_York.");
   }
-  const prefs: Profile["reminder_prefs"] = { ...DEFAULT_PREFS[profile.role], ...profile.reminder_prefs, enabled: form.get("enabled") === "on" };
+  const prefs: Profile["reminder_prefs"] = { ...DEFAULT_PREFS[profile.role], ...profile.reminder_prefs };
   let grade: number | null | undefined;
   if (profile.role === "student") {
+    prefs.enabled = form.get("enabled") === "on";
     const t = time.safeParse(str(form, "time"));
     if (!t.success) return fail("Enter a time.");
     prefs.time = t.data;
@@ -296,9 +298,8 @@ export async function saveProfile(_prev: ActionState, form: FormData): Promise<A
       grade = parsed.data;
     } else grade = null;
   } else {
-    const t = time.safeParse(str(form, "digest_time"));
-    if (!t.success) return fail("Enter a time.");
-    prefs.digest_time = t.data;
+    prefs.daily_enabled = form.get("daily_enabled") === "on";
+    prefs.weekly_enabled = form.get("weekly_enabled") === "on";
     prefs.digest_day = Math.min(6, Math.max(0, Number(str(form, "digest_day")) || 0));
     prefs.alerts = form.get("alerts") === "on";
   }
@@ -312,9 +313,15 @@ export async function saveProfile(_prev: ActionState, form: FormData): Promise<A
 export async function setHomeworkMark(form: FormData) {
   const profile = await requirePage("parent");
   const id = z.string().uuid().parse(str(form, "id"));
-  const mark = z.enum(["parent_done", "not_needed", "parent_clear"]).parse(str(form, "mark"));
+  const mark = z.enum(["parent_done", "not_needed", "parent_clear", "parent_undo"]).parse(str(form, "mark"));
   await markHomework(id, mark, localDate(profile.timezone));
   revalidatePath("/parent", "layout");
+  if (form.get("list") === "homework") {
+    const query = new URLSearchParams();
+    if (str(form, "class")) query.set("class", str(form, "class"));
+    if (mark === "parent_done" || mark === "not_needed") query.set("marked", id);
+    redirect(`/parent/homework${query.size ? `?${query}` : ""}#${query.has("marked") ? "marked" : id}`);
+  }
 }
 
 /** The same class turned up under two names: fold this one into another. */

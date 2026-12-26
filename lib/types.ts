@@ -13,11 +13,13 @@ export type Profile = {
   /** The student's school grade, 1 to 12. Feedback on their own work is judged against it. */
   grade_level?: number | null;
   reminder_prefs: {
+    /** Student daily email and fallback for parents who used the combined switch. */
     enabled?: boolean;
+    daily_enabled?: boolean;
+    weekly_enabled?: boolean;
     time?: string;
     days?: number[];
     digest_day?: number;
-    digest_time?: string;
     alerts?: boolean;
   };
 };

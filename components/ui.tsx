@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 
 export const btnPrimary = "inline-flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50";
@@ -42,8 +41,4 @@ export function SignOut() {
       <button className="text-sm text-stone-500 underline">Sign out</button>
     </form>
   );
-}
-
-export function NavLink({ href, children }: { href: string; children: ReactNode }) {
-  return <Link href={href} className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100">{children}</Link>;
 }
