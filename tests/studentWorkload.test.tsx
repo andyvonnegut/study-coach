@@ -59,7 +59,11 @@ describe("Student workload", () => {
 
   it("keeps missing-only and pending work actionable without an all-clear", async () => {
     fake.seed("assignments", [assignment("outstanding", null, { status: "missing" }), assignment("paper", null, { student_done_at: now.toISOString() })]);
+    fake.seed("question_sets", [{ id: "p", assignment_id: "outstanding", status: "ready" }]);
     const html = renderToStaticMarkup(await StudentHomework());
+    expect(html).toContain("Help me start");
+    expect(html).toContain("/practice/start?set=p");
+    expect(html).toContain("/lessons?class=eng");
     expect(html).toContain("Catch up");
     expect(html).toContain("Ask my teacher");
     expect(html).toContain("Awaiting confirmation");

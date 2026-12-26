@@ -6,6 +6,7 @@ import { WorkFeedback } from "@/components/coach/Feedback";
 import { Markdown } from "@/components/Markdown";
 import { btnPrimary, btnSecondary, Card, H2, input } from "@/components/ui";
 import type { WorkFeedbackRow } from "@/lib/coach/schema";
+import { startingPoint } from "@/lib/student/guidance";
 import { tickHomework } from "../../actions";
 
 export type WorkQuestion = {
@@ -34,16 +35,6 @@ export function numberedAnswers(questions: WorkQuestion[], answers: Record<strin
     const text = answers[q.id]?.trim();
     return !q.inDocOnly && text ? [`${q.label.trim() || i + 1}. ${text}`] : [];
   }).join("\n\n");
-}
-
-function firstStep(q: WorkQuestion, instructions: string, passage: string) {
-  const task = `${q.prompt} ${instructions}`;
-  if (q.kind === "multiple_choice") return "Read the question once without the choices. Predict an answer, then rule out choices that conflict with it.";
-  if (/\b(compare|contrast|differ)\b/i.test(task)) return "Name the two things. Note one way they are alike and one way they differ, then check which the question asks for.";
-  if (/\b(solve|calculate|equation|evaluate)\b/i.test(task)) return "Write down what you know and what you need to find. Choose one operation and show that step first.";
-  if (passage || /\b(evidence|quote|cite)\b/i.test(task)) return "Find a line in the text that relates to the question. State your idea in your own words, then explain how that line supports it.";
-  if (q.kind === "fill_in") return "Read the words on either side of the gap. Decide what kind of word or number belongs there before you fill it in.";
-  return "Pick out the action word in the question. Restate what it asks in your own words and jot down one fact you can use.";
 }
 
 type Saved = "saving" | "saved" | "failed";
@@ -207,7 +198,7 @@ export function WorkClient({ sheet, questions, whole, meta, tick }: Props) {
               </label>
               <details className="mt-2 text-sm text-stone-700">
                 <summary className="cursor-pointer font-medium text-indigo-700">Help me start</summary>
-                <p className="mt-1">{firstStep(q, sheet.instructions, sheet.passage)}</p>
+                <p className="mt-1">{startingPoint(`${q.prompt} ${sheet.instructions}`, q.kind, Boolean(sheet.passage))}</p>
                 <a href="#directions" className={link}>See directions and class notes</a>
               </details>
             </div>

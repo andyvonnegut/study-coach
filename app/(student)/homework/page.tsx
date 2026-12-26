@@ -4,6 +4,7 @@ import { Badge, Card, Empty, H2 } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
 import { feedbackSince, latestFeedback } from "@/lib/coach/feedback";
 import { addDays } from "@/lib/dates";
+import { startingPoint } from "@/lib/student/guidance";
 import { studentWorkload, type StudentTask } from "@/lib/student/workload";
 import { db, must } from "@/lib/supabase/admin";
 import type { ClassworkRow } from "@/lib/types";
@@ -18,7 +19,13 @@ export default async function StudentHomework() {
   const profile = await requirePage("student");
   const { today, classes, due, catchUp, pending, closed, undated, win, stale, sync } = await studentWorkload(profile);
   const linked = [...due, ...catchUp, ...pending, ...undated].flatMap((a) => a.classworkId ? [a.classworkId] : []);
-  const [feedback, recentFeedback] = await Promise.all([latestFeedback(linked), feedbackSince(`${addDays(today, -21)}T00:00:00Z`)]);
+  const [feedback, recentFeedback, sets] = await Promise.all([
+    latestFeedback(linked),
+    feedbackSince(`${addDays(today, -21)}T00:00:00Z`),
+    db().from("question_sets").select("id, assignment_id").eq("status", "ready").not("assignment_id", "is", null).order("created_at"),
+  ]);
+  const practice = new Map((must(sets, "related practice") as { id: string; assignment_id: string }[])
+    .map((s) => [s.assignment_id, s.id]));
   const recent = recentFeedback.filter((f) => !linked.includes(f.classwork_id));
   const recentItems = recent.length ? (must(await db().from("classwork").select("id, title, class_id, source_url").in("id", recent.map((f) => f.classwork_id)), "classwork") as Pick<ClassworkRow, "id" | "title" | "class_id" | "source_url">[]) : [];
   const now = due.filter((t) => t.date === today);
@@ -43,10 +50,15 @@ export default async function StudentHomework() {
               "You marked this turned in. Waiting for Classroom to confirm."}
           </p>
         ) : t.progress && <p className="mt-1 text-sm font-medium text-indigo-800">{t.progress}</p>}
-        {!check && a?.description && (
+        {!check && (a?.description || !t.sheets.length) && (
           <details className="mt-2 text-sm text-stone-700" open={!t.sourceUrl && !t.sheets.length}>
-            <summary className="cursor-pointer">Directions</summary>
-            <p className="mt-1 whitespace-pre-line wrap-anywhere">{a.description}</p>
+            <summary className="cursor-pointer font-medium text-indigo-700">{a?.description ? "Directions and help" : "Help me start"}</summary>
+            {a?.description && <p className="mt-1 whitespace-pre-line wrap-anywhere">{a.description}</p>}
+            <p className="mt-2">{startingPoint(`${t.title} ${a?.description ?? ""}`, a?.type)}</p>
+            <div className="mt-2 flex flex-wrap gap-3">
+              <Link href={`/lessons?class=${t.classId}`} className={link}>Find class notes</Link>
+              {practice.has(t.id) && <a href={`/practice/start?set=${practice.get(t.id)}`} className={link}>Try related practice</a>}
+            </div>
           </details>
         )}
         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -87,10 +99,7 @@ export default async function StudentHomework() {
   return (
     <div className="space-y-5">
       <div>
-        <div className="flex items-baseline justify-between">
-          <h1 className="text-2xl font-bold tracking-tight">Homework</h1>
-          <Link href="/" className={link}>Today</Link>
-        </div>
+        <h1 className="text-2xl font-bold tracking-tight">Homework</h1>
         <p className={`mt-1 text-sm ${stale ? "text-amber-800" : "text-stone-600"}`}>{sync}</p>
         {win && <p className="mt-1 text-sm font-medium text-emerald-800">{win}</p>}
       </div>

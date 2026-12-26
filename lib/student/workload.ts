@@ -112,9 +112,9 @@ export function selectWorkload({ today, timezone, classes, assignments, items, s
   const next = due.find((t) => t.date === today) ?? catchUp[0] ?? due[0] ?? undated[0] ?? null;
   const submitted = closed.filter(({ assignment: a, date }) => date && date >= addDays(today, -6) && date <= today &&
     a?.parent_mark !== "not_needed" && (a?.status === "submitted" || a?.status === "graded")).length;
-  const win = submitted ? `${submitted} ${submitted === 1 ? "assignment" : "assignments"} due in the last 7 days handed in` : null;
+  const win = submitted ? `You handed in ${submitted} ${submitted === 1 ? "assignment" : "assignments"} due in the past week.` : null;
   const last = freshness.lastOk;
-  const stale = !last || freshness.stale || freshness.last?.ok === false;
+  const stale = !last || freshness.stale || freshness.last?.ok === false || Boolean(last.problems?.length);
   const sync = last ? `Classroom last checked ${new Date(last.received_at).toLocaleString("en-US", { timeZone: timezone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${stale ? ". Check Classroom for updates." : ""}`
     : "Classroom hasn’t synced yet. Check with your teacher for any other work.";
   return { today, classes, due, catchUp, pending, closed, undated, next, win, sync, stale };
