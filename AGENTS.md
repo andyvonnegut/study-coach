@@ -1,3 +1,5 @@
+Read and follow [CLAUDE.md](./CLAUDE.md) before starting work. Its completion checklist applies to every agent.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
