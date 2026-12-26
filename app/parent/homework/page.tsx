@@ -2,66 +2,85 @@ import Link from "next/link";
 import { Badge, Card, Empty, H2 } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
 import { localDate, prettyDate } from "@/lib/dates";
-import { groupHomework, homeworkState, stateLabel } from "@/lib/homework";
+import { homeworkState, parentHomework, parentStateLabel } from "@/lib/homework";
 import { db, must } from "@/lib/supabase/admin";
 import type { AssignmentRow, ClassDayRow, ClassRow, Profile } from "@/lib/types";
 import { setHomeworkMark } from "../actions";
 
 const TONE = { done: "green", says_done: "indigo", not_needed: "gray", missing: "red", todo: "amber" } as const;
-const small = "rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-800 hover:bg-stone-50";
+const small = "rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-800 hover:bg-stone-50";
 
-export default async function ParentHomework({ searchParams }: { searchParams: Promise<{ class?: string }> }) {
-  const profile = await requirePage("parent");
-  const { class: only } = await searchParams;
+export default async function ParentHomework({ searchParams }: { searchParams: Promise<{ class?: string; marked?: string }> }) {
+  await requirePage("parent");
+  const { class: only, marked } = await searchParams;
   const students = must(await db().from("profiles").select("*").eq("role", "student").limit(1), "student") as Profile[];
-  const today = localDate(students[0]?.timezone ?? profile.timezone);
-  const classes = (must(await db().from("classes").select("*").order("name"), "classes") as ClassRow[]);
+  const today = localDate(students[0]?.timezone ?? "America/New_York");
+  const classes = must(await db().from("classes").select("*").order("name"), "classes") as ClassRow[];
   const className = (id: string) => classes.find((c) => c.id === id)?.name ?? "";
   const everything = must(await db().from("assignments").select("*"), "assignments") as AssignmentRow[];
   const all = only ? everything.filter((a) => a.class_id === only) : everything;
-  const { todo: open, missing, closed } = groupHomework(all, today);
-  // Homework is work with a date to hand it in by. Anything open without one is kept out of the count.
-  const todo = open.filter((a) => a.due_date);
-  const undated = open.filter((a) => !a.due_date);
+  const g = parentHomework(all, today);
+  const lastMarked = g.closed.find((a) => a.id === marked && a.parent_mark);
   const days = must(await db().from("class_days").select("*").eq("day", today), "class days") as ClassDayRow[];
   const withWork = classes.filter((c) => everything.some((a) => a.class_id === c.id));
 
-  const Mark = ({ a, mark, children }: { a: AssignmentRow; mark: string; children: React.ReactNode }) => (
+  const markButton = (a: AssignmentRow, mark: string, children: string) => (
     <form action={setHomeworkMark}>
       <input type="hidden" name="id" value={a.id} />
       <input type="hidden" name="mark" value={mark} />
-      <button className={small}>{children}</button>
+      <input type="hidden" name="list" value="homework" />
+      {only && <input type="hidden" name="class" value={only} />}
+      <button aria-label={`${children} · ${a.title}`} className={small}>{children}</button>
     </form>
   );
-  const Row = ({ a }: { a: AssignmentRow }) => {
+  const row = (a: AssignmentRow) => {
     const s = homeworkState(a, today);
     return (
-      <li className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 py-3">
-        <div className="min-w-0 flex-1 basis-64">
+      <li key={a.id} id={a.id} className="flex scroll-mt-4 flex-wrap items-start justify-between gap-x-3 gap-y-2 py-3 target:bg-indigo-50">
+        <div className="min-w-0 flex-1 basis-64 break-words">
           <p className="font-medium">{a.source_url ? <a href={a.source_url} target="_blank" rel="noreferrer" className="underline decoration-stone-300">{a.title}</a> : a.title}</p>
-          <p className="text-sm text-stone-500">
-            {className(a.class_id)} · {a.due_date ? `due ${prettyDate(a.due_date)}` : "no due date"}
+          <p className="text-sm text-stone-600">
+            {className(a.class_id)} · {a.due_date ? `${a.due_date < today ? "was due" : "due"} ${prettyDate(a.due_date)}` : "no due date"}
             {a.classroom_status ? ` · Classroom: ${a.classroom_status}` : ""}{a.grade ? ` · grade ${a.grade}` : ""}
           </p>
           {a.note && s !== "done" && s !== "not_needed" && <p className="mt-0.5 text-sm text-stone-600">{a.note}</p>}
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Badge tone={TONE[s]}>{stateLabel(s, students[0]?.display_name)}</Badge>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge tone={TONE[s]}>{parentStateLabel(a, today, students[0]?.display_name)}</Badge>
           {s === "todo" || s === "missing" || s === "says_done" ? (
-            <><Mark a={a} mark="parent_done">Done</Mark><Mark a={a} mark="not_needed">Not needed</Mark></>
-          ) : a.parent_mark ? (
-            <Mark a={a} mark="parent_clear">Undo</Mark>
-          ) : null}
-          {s === "says_done" && <Mark a={a} mark="parent_clear">Not done</Mark>}
+            <>{markButton(a, "parent_done", "Mark done")}{markButton(a, "not_needed", "Not needed")}</>
+          ) : a.parent_mark ? markButton(a, "parent_undo", "Undo") : null}
+          {s === "says_done" && markButton(a, "parent_clear", "Not done")}
         </div>
       </li>
     );
   };
+  const list = (items: AssignmentRow[]) => <ul className="divide-y divide-stone-100">{items.map(row)}</ul>;
+  const group = (heading: string, items: AssignmentRow[], tone: "red" | "indigo" | "gray" = "gray") => items.length > 0 && (
+    <Card>
+      <H2>{heading} <Badge tone={tone}>{items.length}</Badge></H2>
+      {items === g.confirm && <p className="text-sm text-stone-600">Check whether these were handed in. Marking done here won’t submit work to Classroom.</p>}
+      {list(items)}
+    </Card>
+  );
+  const archive = (heading: string, items: AssignmentRow[]) => items.length > 0 && (
+    <Card>
+      <details>
+        <summary className="cursor-pointer font-semibold">{heading} ({items.length})</summary>
+        {list(items)}
+      </details>
+    </Card>
+  );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <h1 className="text-2xl font-bold tracking-tight">Homework</h1>
-      <p className="text-sm text-stone-600">Homework is work with a due date, or that Classroom calls missing. Done means Classroom shows it turned in or graded, or you marked it done. “Not needed” takes an old or optional item off the lists and out of the daily email. Notes, slides and everything else a teacher posted are under <Link href="/parent/classwork" className="underline">Classwork</Link>.</p>
+      {lastMarked && (
+        <div id="marked" role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
+          <p>{lastMarked.title} · {parentStateLabel(lastMarked, today)}</p>
+          {markButton(lastMarked, "parent_undo", "Undo")}
+        </div>
+      )}
 
       <nav aria-label="Filter by class" className="flex flex-wrap gap-1.5 text-sm">
         <Link href="/parent/homework" className={`rounded-full border px-3 py-1 ${!only ? "border-indigo-600 bg-indigo-50 font-medium text-indigo-800" : "border-stone-300"}`}>All classes</Link>
@@ -70,10 +89,19 @@ export default async function ParentHomework({ searchParams }: { searchParams: P
         ))}
       </nav>
 
-      {!only && (
+      {group("Missing or overdue", [...g.missing, ...g.olderMissing], "red")}
+      {group("To confirm", g.confirm, "indigo")}
+      {group("Due today", g.dueToday)}
+      {group("Due tomorrow", g.dueTomorrow)}
+      {group("Coming up", g.week)}
+      {g.dueToday.length + g.dueTomorrow.length + g.week.length === 0 && <Empty>No additional assignments due in the next week.</Empty>}
+      {group("Further ahead", g.later)}
+      {archive("No due date", g.undated)}
+      {archive("Done or not needed", g.closed)}
+      {!only && days.length > 0 && (
         <Card>
-          <H2>What changed today</H2>
-          {days.length === 0 ? <Empty>Nothing new has come in today.</Empty> : (
+          <details>
+            <summary className="mb-2 cursor-pointer font-semibold">What changed today</summary>
             <ul className="space-y-1.5 text-sm">
               {days.sort((a, b) => b.new_count - a.new_count).map((d) => (
                 <li key={d.id}>
@@ -82,31 +110,10 @@ export default async function ParentHomework({ searchParams }: { searchParams: P
                 </li>
               ))}
             </ul>
-          )}
+          </details>
         </Card>
       )}
-
-      <Card>
-        <H2>To do <Badge>{todo.length}</Badge></H2>
-        {todo.length === 0 ? <Empty>Nothing open.</Empty> : <ul className="divide-y divide-stone-100">{todo.map((a) => <Row key={a.id} a={a} />)}</ul>}
-        {undated.length > 0 && (
-          <details className="mt-3 border-t border-stone-100 pt-3">
-            <summary className="cursor-pointer text-sm text-stone-600">{undated.length} open with no due date (not counted as homework)</summary>
-            <p className="mt-1 text-sm text-stone-500">Usually notes or classwork a teacher posted without a date. Mark one “Not needed” to clear it; lesson material is under <Link href="/parent/classwork?tab=lessons" className="underline">Classwork</Link>.</p>
-            <ul className="divide-y divide-stone-100">{undated.map((a) => <Row key={a.id} a={a} />)}</ul>
-          </details>
-        )}
-      </Card>
-      <Card>
-        <H2>Missing <Badge tone="red">{missing.length}</Badge></H2>
-        {missing.length === 0 ? <Empty>Nothing missing.</Empty> : <ul className="divide-y divide-stone-100">{missing.map((a) => <Row key={a.id} a={a} />)}</ul>}
-      </Card>
-      <Card>
-        <details>
-          <summary className="cursor-pointer font-semibold">Done or not needed ({closed.length})</summary>
-          <ul className="mt-2 divide-y divide-stone-100">{closed.map((a) => <Row key={a.id} a={a} />)}</ul>
-        </details>
-      </Card>
+      <p className="text-sm text-stone-600">Marking something done or not needed removes it from reminders here. This won’t submit it to Classroom. <Link href="/parent/classwork" className="underline">View classroom materials</Link></p>
     </div>
   );
 }

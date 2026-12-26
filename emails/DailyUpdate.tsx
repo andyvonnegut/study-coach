@@ -41,6 +41,13 @@ export function DailyUpdate(d: DailyData) {
         </Section>
       )}
 
+      {d.confirm.length > 0 && (
+        <Section>
+          <Text style={styles.h2}>Check submission</Text>
+          <Items items={d.confirm} />
+        </Section>
+      )}
+
       {d.done.length > 0 && (
         <Section>
           <Text style={styles.h2}>Done since yesterday</Text>

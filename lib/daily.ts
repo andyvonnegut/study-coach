@@ -5,10 +5,10 @@ import { classroomFreshness } from "@/lib/classroom/fresh";
 import { feedbackSince } from "@/lib/coach/feedback";
 import { LEVEL_LABEL } from "@/lib/coach/schema";
 import { news } from "@/lib/classroom/view";
-import { addDays, daysBetween, localDate, prettyDate } from "@/lib/dates";
+import { addDays, localDate, prettyDate } from "@/lib/dates";
 import { sendOnce, type SendResult } from "@/lib/email";
 import { env } from "@/lib/env";
-import { homeworkState, type HomeworkState } from "@/lib/homework";
+import { homeworkState, parentHomework } from "@/lib/homework";
 import { recommendedSets } from "@/lib/session/recommend";
 import { db, must } from "@/lib/supabase/admin";
 import type { AssignmentRow, ClassRow, ClassworkChangeRow, ClassworkRow, HomeworkChangeRow, Profile, SessionRow } from "@/lib/types";
@@ -20,6 +20,7 @@ export type DailyData = {
   prettyDate: string;
   studentName: string;
   due: DailyItem[];
+  confirm: DailyItem[];
   missing: DailyItem[];
   olderMissing: { className: string; count: number }[];
   changes: { what: string; title: string; className: string }[];
@@ -44,7 +45,6 @@ export type DailyData = {
   appUrl: string;
 };
 
-const RECENT_DAYS = 14;
 const MAX_CHANGES = 8;
 const MAX_FEEDBACK = 5;
 
@@ -63,24 +63,18 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
   const all = must(await db().from("assignments").select("*"), "assignments") as AssignmentRow[];
   const firstName = student?.display_name?.split(" ")[0] || "Student";
 
-  const state = new Map<string, HomeworkState>(all.map((a) => [a.id, homeworkState(a, today)]));
+  const groups = parentHomework(all, today);
   const item = (a: AssignmentRow, tag: string | null = null): DailyItem => ({
     title: a.title,
     className: className(a.class_id),
     due: a.due_date ? (a.due_date === today ? "today" : a.due_date === addDays(today, 1) ? "tomorrow" : prettyDate(a.due_date)) : null,
-    tag: tag ?? (state.get(a.id) === "says_done" ? `${firstName} says done` : null),
+    tag,
   });
-  const byDue = (a: AssignmentRow, b: AssignmentRow) => (a.due_date ?? "").localeCompare(b.due_date ?? "");
-
-  const due = all
-    .filter((a) => ["todo", "says_done"].includes(state.get(a.id)!) && a.due_date && a.due_date >= today && a.due_date <= addDays(today, 7))
-    .sort(byDue)
-    .map((a) => item(a));
-  const missingAll = all.filter((a) => state.get(a.id) === "missing");
-  const recent = (a: AssignmentRow) => !a.due_date || daysBetween(a.due_date, today) <= RECENT_DAYS;
-  const missing = missingAll.filter(recent).sort(byDue).reverse().map((a) => item(a));
+  const due = [...groups.dueToday, ...groups.dueTomorrow, ...groups.week].map((a) => item(a));
+  const confirm = groups.confirm.map((a) => item(a, `${firstName} says done`));
+  const missing = groups.missing.map((a) => item(a));
   const older = new Map<string, number>();
-  for (const a of missingAll.filter((a) => !recent(a))) older.set(className(a.class_id), (older.get(className(a.class_id)) ?? 0) + 1);
+  for (const a of groups.olderMissing) older.set(className(a.class_id), (older.get(className(a.class_id)) ?? 0) + 1);
 
   // What changed since this time yesterday.
   const since = new Date(now.getTime() - 24 * 3600_000).toISOString();
@@ -93,14 +87,15 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
     const a = find(c.assignment_id);
     if (!a) continue;
     if ((c.kind === "status" || c.kind === "marked") && isDone(c.to_value)) {
-      const by = c.kind === "status" ? `Classroom: ${c.to_value}` : c.to_value === "student_done" ? `${firstName} ticked it` : "Marked done by a parent";
+      if (c.to_value === "student_done" || homeworkState(a, today) !== "done") continue;
+      const by = c.kind === "status" ? `Classroom: ${c.to_value}` : "Marked done by a parent";
       if (!done.some((d) => d.title === a.title && d.className === className(a.class_id))) done.push(item(a, by));
       continue;
     }
     if (c.kind === "new") changes.push({ what: a.due_date ? `New, due ${prettyDate(a.due_date)}` : `New (${c.to_value ?? "assigned"})`, title: a.title, className: className(a.class_id) });
     else if (c.kind === "status") changes.push({ what: `Now ${c.to_value}`, title: a.title, className: className(a.class_id) });
     else if (c.kind === "due") changes.push({ what: c.to_value ? `Due date now ${prettyDate(c.to_value)}` : "Due date removed", title: a.title, className: className(a.class_id) });
-    else if (c.kind === "marked" && c.to_value === "not_needed") changes.push({ what: "Marked not needed", title: a.title, className: className(a.class_id) });
+    else if (c.kind === "marked" && c.to_value === "not_needed" && a.parent_mark === "not_needed") changes.push({ what: "Marked not needed", title: a.title, className: className(a.class_id) });
     else if (c.kind === "marked" && c.to_value === "removed") changes.push({ what: "Taken down by the teacher", title: a.title, className: className(a.class_id) });
   }
 
@@ -162,6 +157,7 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
     prettyDate: prettyDate(today),
     studentName: firstName,
     due,
+    confirm,
     missing,
     olderMissing: byCount(older),
     changes: changes.slice(0, MAX_CHANGES),
@@ -178,6 +174,7 @@ export function dailySubject(d: DailyData): string {
   const parts = [
     d.due.length ? `${d.due.length} due this week` : "nothing due this week",
     d.missing.length + d.olderMissing.reduce((n, o) => n + o.count, 0) ? `${d.missing.length + d.olderMissing.reduce((n, o) => n + o.count, 0)} missing` : "",
+    d.confirm.length ? `${d.confirm.length} to confirm` : "",
     d.feedback.items.length ? `feedback on ${d.feedback.items.length + d.feedback.more}` : "",
   ].filter(Boolean);
   return `${d.studentName}'s homework, ${d.prettyDate}: ${parts.join(", ")}`;

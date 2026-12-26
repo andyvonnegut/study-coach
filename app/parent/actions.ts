@@ -312,9 +312,15 @@ export async function saveProfile(_prev: ActionState, form: FormData): Promise<A
 export async function setHomeworkMark(form: FormData) {
   const profile = await requirePage("parent");
   const id = z.string().uuid().parse(str(form, "id"));
-  const mark = z.enum(["parent_done", "not_needed", "parent_clear"]).parse(str(form, "mark"));
+  const mark = z.enum(["parent_done", "not_needed", "parent_clear", "parent_undo"]).parse(str(form, "mark"));
   await markHomework(id, mark, localDate(profile.timezone));
   revalidatePath("/parent", "layout");
+  if (form.get("list") === "homework") {
+    const query = new URLSearchParams();
+    if (str(form, "class")) query.set("class", str(form, "class"));
+    if (mark === "parent_done" || mark === "not_needed") query.set("marked", id);
+    redirect(`/parent/homework${query.size ? `?${query}` : ""}#${query.has("marked") ? "marked" : id}`);
+  }
 }
 
 /** The same class turned up under two names: fold this one into another. */

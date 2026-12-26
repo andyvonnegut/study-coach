@@ -42,7 +42,7 @@ export default async function SettingsPage() {
       </Card>
 
       <Card>
-        <H2>Classroom {classroom.configured && <Badge tone={classroom.stale ? "red" : "green"}>{classroom.stale ? "not read today" : "up to date"}</Badge>}</H2>
+        <H2><span id="classroom">Classroom</span> {classroom.configured && <Badge tone={classroom.stale ? "red" : "green"}>{classroom.stale ? "not read today" : "up to date"}</Badge>}</H2>
         {!classroom.configured ? (
           <p className="text-sm text-stone-600">Nothing reads Google Classroom by itself yet. The README has the two ways to set that up: a script in the student&apos;s Google account, or a scheduled job on a computer at home.</p>
         ) : (

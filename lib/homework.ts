@@ -1,3 +1,4 @@
+import { addDays } from "@/lib/dates";
 import type { AssignmentRow } from "@/lib/types";
 
 /**
@@ -55,4 +56,39 @@ export function groupHomework<T extends Marks>(all: T[], today: string): { todo:
     (s === "missing" ? missing : s === "todo" || s === "says_done" ? todo : closed).push(a);
   }
   return { todo: todo.sort(ORDER), missing: missing.sort(ORDER).reverse(), closed: closed.sort(ORDER).reverse() };
+}
+
+/** Disjoint groups for Today, the full parent homework list and the daily email.
+ * A child's checkmark always deserves confirmation, even after the deadline.
+ * The student list still keeps these items open so the child can undo a check. */
+export function parentHomework<T extends Marks>(all: T[], today: string) {
+  const { todo, missing, closed } = groupHomework(all, today);
+  const tomorrow = addDays(today, 1);
+  const end = addDays(today, 7);
+  const recent = addDays(today, -14);
+  const confirm: T[] = [], dueToday: T[] = [], dueTomorrow: T[] = [], week: T[] = [], later: T[] = [], undated: T[] = [];
+  for (const a of todo) {
+    if (a.student_done_at) confirm.push(a);
+    else if (!a.due_date) undated.push(a);
+    else if (a.due_date === today) dueToday.push(a);
+    else if (a.due_date === tomorrow) dueTomorrow.push(a);
+    else if (a.due_date <= end) week.push(a);
+    else later.push(a);
+  }
+  return {
+    missing: missing.filter((a) => !a.due_date || a.due_date >= recent),
+    olderMissing: missing.filter((a) => a.due_date && a.due_date < recent),
+    confirm, dueToday, dueTomorrow, week, later, undated, closed,
+  };
+}
+
+export function parentStateLabel(a: AssignmentRow, today: string, studentName?: string) {
+  const state = homeworkState(a, today);
+  if (state === "done") {
+    if (a.status === "graded") return "Graded";
+    if (a.status === "submitted") return "Submitted";
+    return "Marked done by parent";
+  }
+  if (state === "missing" && a.status !== "missing") return "Overdue";
+  return stateLabel(state, studentName);
 }
