@@ -4,7 +4,7 @@ A private homework tutor for one student and their parent.
 
 A collector reads Google Classroom on a schedule, and the parent can drop in anything else (pasted text, screenshots, PDFs, JSON). The app keeps a running picture of each class, writes practice questions matched to what is being taught, checks every question before it is shown, tutors the student through them one at a time without giving answers away, and emails reminders.
 
-- **Student**: today's work, a big "Start practice" button, one question at a time, a tutor chat that is always there. Answers can be typed, tapped, drawn on a graph, or photographed.
+- **Student**: Today recommends the next step. Homework tracks drafts and submissions. Study groups practice and lessons, with tutor chat beside each practice question. Answers can be typed, tapped, drawn on a graph, or photographed.
 - **Parent**: add information, see and edit what the tutor knows about each class, preview sets with answers, see progress, change settings, run the daily job by hand.
 
 Stack: Next.js (App Router, TypeScript, Tailwind) on Vercel · Supabase (Postgres, Auth, private Storage) · Claude through the Anthropic SDK · Gmail or Resend for email · Vercel Schedules.
@@ -27,7 +27,7 @@ You need accounts with Supabase, Vercel, Anthropic (Claude Console) and Resend. 
    npx supabase db push
    ```
 
-   (Or paste the two SQL files, in order, into the SQL editor.)
+   (Or run all pending SQL files in filename order in the SQL editor.)
 
 3. **Storage bucket.** The second migration creates a private bucket named `uploads`. Check under Storage that it exists and is **not public**. If it is missing, create it by hand: name `uploads`, public off. Do not add storage policies: files are only read and written by the server.
 4. **Auth settings** (Authentication → URL Configuration):
@@ -200,12 +200,18 @@ Nothing else changes: storage, de-duplication, extraction and everything after i
 
 ## How it works
 
+### Student planning
+
+Today puts work due today first, followed by catch-up and upcoming deadlines. A student can add a personal task with an optional class and date, move suggested steps before a project or test, and plan a short study block. The 5-minute suggestion links to normal resumable practice. It does not shorten or rescore a session. Personal plans are stored by student in `student_tasks` and cannot reschedule teacher work.
+
+Apply the `20261229000001_student_deadlines.sql` and `20261229000002_student_tasks.sql` migrations before updating the app. Refresh the Apps Script code or restart the browser collector with the updated version to include clock times in future snapshots. The collector time zone should match the student’s. The app keeps untimed deadlines date-only.
+
 ### Homework tracking
 
-Every assignment the app learns about is a row in `assignments` (title, class, due date, Classroom's own status). **Homework** in both the student and parent views lists them as To do, Missing and Done. One rule (`lib/homework.ts`) decides the state:
+Every assignment the app learns about is a row in `assignments` (title, class, due date, Classroom's own status). Student **Homework** separates due work, catch-up, submissions awaiting confirmation, and completed or excused items. One rule (`lib/homework.ts`) decides the state:
 
 - **Done**: Classroom shows it turned in or graded, or a parent marked it done.
-- **Says done**: the student ticked "I did this" and Classroom has not confirmed it yet.
+- **Says done**: the student selected **I turned it in** or **Finished on paper**. This moves the assignment to **Awaiting confirmation** until Classroom or a parent confirms it. **Undo** restores the item.
 - **Not needed**: a parent dismissed it (old, optional, excused). It leaves the lists and the daily email.
 - **Missing**: Classroom calls it missing, or the due date has passed. Otherwise **To do**.
 
@@ -226,7 +232,7 @@ The result is stored per class per day in `class_days` and shown under **Homewor
 
 ### Daily email
 
-Every day at 3:00 PM Eastern everyone on the sign-in list gets one email: what is due in the next 7 days, what is missing, what was done or changed since yesterday, what else is new in Classroom (lessons, materials, grades), and how practice is going. The last line says when Classroom was last read, and warns when today's reading is missing. **Daily email** in the parent view shows today's email as it stands and can send you a copy. Each person can switch it off under Settings. The daily run is at 2:30 PM so the email reflects that day. Both times are in `vercel.json` (Vercel Schedules, `America/New_York`, so they follow daylight saving); on the Hobby plan a schedule can start up to 15 minutes late.
+At 3:00 PM Eastern students with daily email enabled get one short plan with links to their work, including catch-up items. Parents who opt in receive a separate summary of what is due in the next 7 days, what is missing, what was done or changed since yesterday, what else is new in Classroom (lessons, materials, grades), and how practice is going. The last line says when Classroom was last read, and warns when today's reading is missing. **Daily email** in the parent view shows today's email as it stands and can send you a copy. Each person can switch it off under Settings. The daily run is at 2:30 PM so the email reflects that day. Both times are in `vercel.json` (Vercel Schedules, `America/New_York`, so they follow daylight saving); on the Hobby plan a schedule can start up to 15 minutes late.
 
 To send, the app needs a mail account. The simplest is a Gmail account:
 
@@ -237,13 +243,13 @@ To send, the app needs a mail account. The simplest is a Gmail account:
 
 ### Feedback on his own work, and homework done in the app (`lib/coach`)
 
-**Feedback before it is graded.** The collector reports when each of the student's own documents on ungraded work last changed. A changed document gets a fresh stored copy, and the `evaluate` step reads it (author model) against the grade on his profile (Settings, **Grade**): where the work stands, up to two things done well, up to four things to improve with the reason for each, and which questions have no answer. The feedback (`work_feedback`) is in the daily email for everyone, under the assignment on his Homework page and on the parent's Classwork page. Work is read while it is open and near its due date, when it has just been handed in, and whenever the document changes; never once it is graded.
+**Feedback before it is graded.** The collector reports when each of the student's own documents on ungraded work last changed. A changed document gets a fresh stored copy, and the `evaluate` step reads it (author model) against the grade on his profile (Settings, **Grade**): where the work stands, up to two things done well, up to four things to improve with the reason for each, and which questions have no answer. The feedback (`work_feedback`) is in the parent summary, under the assignment on his Homework page and on the parent's Classwork page. Work is read while it is open and near its due date, when it has just been handed in, and whenever the document changes; never once it is graded.
 
-**Homework in the app.** A Google Doc he is given (his own copy) is read once for its questions by the `sheets` step: directions, any text the questions are about, and each question in order (`homework_sheets`, `homework_questions`). What he had already typed becomes his starting answers. On **Homework**, "Work on it here" opens the worksheet: he types each answer (saved as he types, `homework_answers`), presses **Check this answer** (tutor model, five checks an answer) or **Check everything**, then copies each answer into his document and turns it in himself. Drawings, tables and diagrams are marked "do this one in your document"; a worksheet that is mostly those stays a plain link. The app never writes to his documents or to Classroom.
+**Homework in the app.** A Google Doc he is given (his own copy) is read once for its questions by the `sheets` step: directions, any text the questions are about, and each question in order (`homework_sheets`, `homework_questions`). What he had already typed becomes his starting answers. On **Homework**, **Start worksheet** or **Continue worksheet** opens the worksheet at the directions, next unanswered question or hand-in checklist. He types each answer (saved as he types, `homework_answers`), presses **Check this answer** (tutor model, five checks an answer) or **Check everything**, then copies individual answers or a numbered list into his document and turns it in himself. Drawings, tables and diagrams are marked "do this one in your document"; a worksheet that is mostly those stays a plain link. The app never writes to his documents or to Classroom.
 
 **It says what to improve, never the words.** The rules are in one place (`coachRules` in `lib/prompts/coach.ts`): say what is missing, unclear, unsupported or wrong and where to look again; never state an answer; never write, start or rewrite a sentence. The check that does not rely on the prompt is `noSuppliedWording` (`lib/coach/guard.ts`): a quoted passage of more than four words is removed unless it is already in front of him (his own answer, the worksheet, the teacher's instructions). His work goes to the model as data inside `<student_work>`.
 
-**Catch-up email (temporary).** `lib/catchup.ts` sends the student one email a day listing Classroom work due on or before a fixed date that Classroom still shows as not handed in, with a link to each. It stops when the list is empty and parents are told once; the file's header lists what to delete then.
+**Older work.** Catch-up items appear alongside current assignments in Homework and the student reminder. Parents receive a one-time notice when the older Classroom list clears. Teacher-question flags stay on the current device. Hand-in checklist boxes last for the current visit.
 
 ### Practice from lessons (`lib/practice`)
 
