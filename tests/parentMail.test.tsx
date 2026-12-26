@@ -103,3 +103,16 @@ it("saves parent switches independently without requiring a digest time", async 
   expect(await saveProfile(null, form)).toMatchObject({ ok: true });
   expect(getParent().reminder_prefs).toMatchObject({ daily_enabled: false, weekly_enabled: true, digest_day: 4, alerts: false });
 });
+
+it("preserves a student's saved preferences when a parent changes grade and daily delivery", async () => {
+  const student = fake.rows<Profile>("profiles")[1];
+  student.id = "00000000-0000-4000-8000-000000000002";
+  student.reminder_prefs = { enabled: true, days: [1, 3], time: "15:45" };
+  const form = new FormData();
+  form.set("id", student.id);
+  form.set("grade_level", "8");
+  expect(await saveProfile(null, form)).toMatchObject({ ok: true });
+  expect(fake.rows<Profile>("profiles")[1]).toMatchObject({
+    grade_level: 8, reminder_prefs: { enabled: false, days: [1, 3], time: "15:45" },
+  });
+});

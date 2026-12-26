@@ -267,7 +267,6 @@ export async function saveProfile(_prev: ActionState, form: FormData): Promise<A
   await requirePage("parent");
   const id = z.string().uuid().parse(str(form, "id"));
   const profile = must(await db().from("profiles").select("*").eq("id", id).single(), "profile") as Profile;
-  const time = z.string().regex(/^\d{2}:\d{2}$/);
   const timezone = str(form, "timezone") || profile.timezone;
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: timezone });
@@ -278,10 +277,6 @@ export async function saveProfile(_prev: ActionState, form: FormData): Promise<A
   let grade: number | null | undefined;
   if (profile.role === "student") {
     prefs.enabled = form.get("enabled") === "on";
-    const t = time.safeParse(str(form, "time"));
-    if (!t.success) return fail("Enter a time.");
-    prefs.time = t.data;
-    prefs.days = [0, 1, 2, 3, 4, 5, 6].filter((d) => form.get(`day_${d}`) === "on");
     const g = str(form, "grade_level");
     if (g) {
       const parsed = z.coerce.number().int().min(1).max(12).safeParse(g);

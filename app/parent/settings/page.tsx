@@ -109,7 +109,6 @@ export default async function SettingsPage() {
                   <div><label className={label} htmlFor={`z-${p.id}`}>Time zone</label><input id={`z-${p.id}`} name="timezone" defaultValue={p.timezone} className={input} /></div>
                   {p.role === "student" ? (
                     <div>
-                      <input type="hidden" name="time" value={prefs.time ?? "16:00"} />
                       <label className={label} htmlFor={`g-${p.id}`}>Grade</label>
                       <input id={`g-${p.id}`} name="grade_level" type="number" min={1} max={12} defaultValue={p.grade_level ?? ""} className={input} />
                       <p className="mt-1 text-xs text-stone-500">The tutor uses this grade for homework feedback.</p>
