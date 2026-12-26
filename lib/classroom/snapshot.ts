@@ -21,6 +21,7 @@ export const SnapshotItem = z.object({
   posted_date: DATE,
   edited_date: DATE,
   due_date: DATE,
+  due_time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).nullish(),
   /** Classroom's wording: "Assigned", "Turned in", "Turned in late", "Missing", "Graded", "Returned". */
   status: z.string().max(60).nullable(),
   grade: z.string().max(60).nullable(),

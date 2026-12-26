@@ -11,6 +11,7 @@ import { sendOnce, type SendResult } from "@/lib/email";
 import { env, type Role } from "@/lib/env";
 import { homeworkState, parentHomework } from "@/lib/homework";
 import { recommendedSets } from "@/lib/session/recommend";
+import { studentReminder } from "@/lib/student/reminder";
 import { db, must } from "@/lib/supabase/admin";
 import type { AssignmentRow, ClassRow, ClassworkChangeRow, ClassworkRow, HomeworkChangeRow, Profile, SessionRow } from "@/lib/types";
 
@@ -213,14 +214,18 @@ export async function sendDailyUpdate(opts: { onlyTo?: string; now?: Date } = {}
   const errors: string[] = [];
   for (const [email, role] of env.allowedEmails()) {
     if (opts.onlyTo && opts.onlyTo !== email) continue;
-    const prefs = { ...DEFAULT_PREFS[role], ...(profiles.find((p) => p.email === email)?.reminder_prefs ?? {}) } as Profile["reminder_prefs"];
+    const profile = profiles.find((p) => p.email === email);
+    const prefs = { ...DEFAULT_PREFS[role], ...(profile?.reminder_prefs ?? {}) } as Profile["reminder_prefs"];
     const enabled = role === "parent" ? prefs.daily_enabled ?? prefs.enabled : prefs.enabled;
     if (!opts.onlyTo && enabled === false) continue;
     try {
+      const message = role === "student"
+        ? await studentReminder(profile?.role === "student" ? profile : undefined, opts.now)
+        : dailyMessage(role, data);
       const r = await sendOnce({
         kind: "daily_update",
         to: email,
-        ...dailyMessage(role, data),
+        ...message,
         identity: opts.onlyTo ? [data.date, "copy", String((opts.now ?? new Date()).getTime())] : [data.date],
       });
       results[r]++;

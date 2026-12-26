@@ -6,6 +6,7 @@ import { WorkFeedback } from "@/components/coach/Feedback";
 import { Markdown } from "@/components/Markdown";
 import { btnPrimary, btnSecondary, Card, H2, input } from "@/components/ui";
 import type { WorkFeedbackRow } from "@/lib/coach/schema";
+import { startingPoint } from "@/lib/student/guidance";
 import { tickHomework } from "../../actions";
 
 export type WorkQuestion = {
@@ -24,9 +25,17 @@ type Props = {
   sheet: { id: string; title: string; instructions: string; passage: string; docUrl: string };
   questions: WorkQuestion[];
   whole: { feedback: WorkFeedbackRow | null; checksLeft: number };
-  meta: { className: string; due: string | null; classroomUrl: string | null; grade: number | null };
+  meta: { className: string; due: string | null; classroomUrl: string | null; grade: number | null; classId?: string; practiceId?: string; closed?: string };
   tick: { id: string; ticked: boolean } | null;
 };
+
+/** Keep the teacher’s labels, including gaps for tasks done in the document. */
+export function numberedAnswers(questions: WorkQuestion[], answers: Record<string, string>): string {
+  return questions.flatMap((q, i) => {
+    const text = answers[q.id]?.trim();
+    return !q.inDocOnly && text ? [`${q.label.trim() || i + 1}. ${text}`] : [];
+  }).join("\n\n");
+}
 
 type Saved = "saving" | "saved" | "failed";
 type CheckReply = { feedback?: WorkFeedbackRow; checksLeft?: number; repeated?: boolean; error?: string };
@@ -114,30 +123,41 @@ export function WorkClient({ sheet, questions, whole, meta, tick }: Props) {
   };
 
   const copy = async (id: string) => {
+    setProblem((p) => ({ ...p, copy: "" }));
     try {
-      await navigator.clipboard.writeText(answers[id] ?? "");
+      await navigator.clipboard.writeText(id === "all" ? numberedAnswers(questions, answers) : answers[id] ?? "");
       setCopied(id);
       setTimeout(() => setCopied((c) => (c === id ? null : c)), 2000);
     } catch {
-      setProblem((p) => ({ ...p, [id]: "Copying didn't work here. Select the text in the box and copy it." }));
+      setProblem((p) => ({ ...p, copy: "Copying didn't work here. Select the answer text below and copy it." }));
     }
   };
 
   const done = answerable.filter((q) => (answers[q.id] ?? "").trim()).length;
-  const name = (q: WorkQuestion) => (q.label ? `Question ${q.label}` : "Question");
+  const name = (q: WorkQuestion) => `Question ${q.label.trim() || questions.indexOf(q) + 1}`;
+  const docTasks = questions.filter((q) => q.inDocOnly);
+  const next = answerable.find((q) => !answers[q.id]?.trim());
+  // Keep #resume stable while typing. On a fresh worksheet start at the directions.
+  const started = answerable.some((q) => q.answer.trim());
+  const resumeAt = answerable.find((q) => !q.answer.trim());
+  const link = "font-medium text-indigo-700 underline";
 
   return (
     <div className="space-y-5">
-      <div>
+      <div id={!started ? "resume" : undefined}>
         <Link href="/homework" className="text-sm text-indigo-700 underline">Back to homework</Link>
         <h1 className="mt-1 text-2xl font-bold tracking-tight">{sheet.title}</h1>
-        <p className="text-sm text-stone-500">{[meta.className, meta.due, `${done} of ${answerable.length} answered`].filter(Boolean).join(" · ")}</p>
+        <p className="text-sm text-stone-500">{[meta.className, meta.due, `${done} of ${answerable.length} written answers`, docTasks.length ? `${docTasks.length} ${docTasks.length === 1 ? "task" : "tasks"} in your document` : "", meta.closed].filter(Boolean).join(" · ")}</p>
       </div>
 
+      <nav aria-label="Worksheet" className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-stone-200 bg-stone-50 py-2 text-sm">
+        <a href="#directions" className={link}>Directions</a>
+        <a href="#hand-in" className={btnPrimary}>{tick?.ticked || meta.closed ? "Check submission" : "Finish and hand in"}</a>
+      </nav>
       <Card>
-        <p className="text-sm text-stone-700">
-          Type each answer here. <span className="font-medium">Check</span> tells you what to improve{meta.grade ? ` for grade ${meta.grade} work` : ""}; it never gives you the answer or the words. When you are happy, copy your answers into <a href={sheet.docUrl} target="_blank" rel="noreferrer" className="text-indigo-700 underline">your document</a> and turn it in.
-        </p>
+        <div id="directions" className="scroll-mt-20 text-sm text-stone-700">
+          Check offers feedback{meta.grade ? ` for grade ${meta.grade} work` : ""}. It never gives you the answer or the words. Drafts save here. Copy them into <a href={sheet.docUrl} target="_blank" rel="noreferrer" className={link}>your document</a> before you turn it in.
+        </div>
         {sheet.instructions && (
           <div className="mt-3">
             <p className="text-sm font-semibold text-stone-900">Directions</p>
@@ -150,6 +170,10 @@ export function WorkClient({ sheet, questions, whole, meta, tick }: Props) {
             <div className="mt-1 max-h-96 overflow-y-auto rounded-lg bg-stone-50 p-3"><Markdown className="text-sm text-stone-800">{sheet.passage}</Markdown></div>
           </details>
         )}
+        <div className="mt-3 flex flex-wrap gap-3 text-sm">
+          <Link href={meta.classId ? `/lessons?class=${meta.classId}` : "/lessons"} target="_blank" rel="noreferrer" className={link}>Find class notes</Link>
+          {meta.practiceId && <a href={`/practice/start?set=${meta.practiceId}`} target="_blank" rel="noreferrer" className={link}>Try related practice · use Teach me for an example</a>}
+        </div>
       </Card>
 
       {questions.map((q) => {
@@ -167,10 +191,17 @@ export function WorkClient({ sheet, questions, whole, meta, tick }: Props) {
         const stale = changedSince(text, fb, checked[q.id]);
         return (
           <Card key={q.id}>
-            <label htmlFor={`a-${q.id}`} className="block">
+            <div id={started && resumeAt?.id === q.id ? "resume" : undefined} className="scroll-mt-20">
+              <label id={`prompt-${q.id}`} htmlFor={`a-${q.id}`} className="block scroll-mt-20">
               <span className="text-xs font-semibold uppercase tracking-wide text-stone-500">{name(q)}</span>
               <Markdown className="mt-1 font-medium">{q.prompt}</Markdown>
-            </label>
+              </label>
+              <details className="mt-2 text-sm text-stone-700">
+                <summary className="cursor-pointer font-medium text-indigo-700">Help me start</summary>
+                <p className="mt-1">{startingPoint(`${q.prompt} ${sheet.instructions}`, q.kind, Boolean(sheet.passage))}</p>
+                <a href="#directions" className={link}>See directions and class notes</a>
+              </details>
+            </div>
             {q.kind === "multiple_choice" && q.options.length > 0 ? (
               <div className="mt-2 space-y-1.5">
                 {q.options.map((o) => (
@@ -204,10 +235,15 @@ export function WorkClient({ sheet, questions, whole, meta, tick }: Props) {
       })}
 
       <Card>
-        <H2>Before you hand it in</H2>
+        <div className="scroll-mt-20" id={started && !resumeAt ? "resume" : undefined}>
+          <div id="hand-in" className="scroll-mt-20"><H2>Hand-in checklist</H2></div>
+          <p className="mb-3 text-sm text-stone-600">Your answers are saved separately. Checklist boxes reset when you leave.</p>
+          {next && <p className="mb-3 text-sm"><a className={link} href={`#prompt-${next.id}`}>{name(next)} is still blank</a></p>}
+          {Object.values(saved).includes("failed") && <p role="alert" className="mb-3 text-sm text-red-700">Some answers haven’t saved. Copy them before leaving.</p>}
+        </div>
         <ol className="list-decimal space-y-4 pl-5 text-sm text-stone-800">
           <li>
-            <p>Have the whole worksheet read once more.</p>
+            <p>Review your written answers if you like.</p>
             <button type="button" onClick={() => void checkAll()} disabled={busy !== null || done === 0 || all.checksLeft <= 0} className={`${btnPrimary} mt-2`}>
               {busy === "all" ? "Reading your answers…" : "Check everything"}
             </button>
@@ -216,7 +252,9 @@ export function WorkClient({ sheet, questions, whole, meta, tick }: Props) {
             {all.feedback && <WorkFeedback fb={all.feedback} open />}
           </li>
           <li>
-            <p>Open <a href={sheet.docUrl} target="_blank" rel="noreferrer" className="font-medium text-indigo-700 underline">your document</a> and paste each answer under its question.</p>
+            <p>Open <a href={sheet.docUrl} target="_blank" rel="noreferrer" className={link}>your document</a>. Paste the numbered list if allowed, or copy each answer under its question.</p>
+            <button type="button" onClick={() => void copy("all")} disabled={!done} className={`${btnSecondary} mt-2`}>{copied === "all" ? "Copied" : `Copy all answers (${done})`}</button>
+            {problem.copy && <p role="alert" className="mt-2 text-red-700">{problem.copy}</p>}
             <ul className="mt-2 space-y-2">
               {answerable.map((q) => (
                 <li key={q.id} className="flex items-start justify-between gap-3 rounded-lg bg-stone-50 px-3 py-2">
@@ -228,14 +266,26 @@ export function WorkClient({ sheet, questions, whole, meta, tick }: Props) {
                 </li>
               ))}
             </ul>
+            <label className="mt-3 flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-indigo-600" /> My answers are in the document</label>
           </li>
+          {docTasks.length > 0 && (
+            <li>
+              <p>Finish these tasks in <a href={sheet.docUrl} target="_blank" rel="noreferrer" className={link}>your document</a>.</p>
+              {docTasks.map((q) => (
+                <label key={q.id} className="mt-2 flex items-start gap-2">
+                  <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-600" />
+                  <span>{name(q)} · {q.prompt}</span>
+                </label>
+              ))}
+            </li>
+          )}
           <li>
-            <p>{meta.classroomUrl ? <a href={meta.classroomUrl} target="_blank" rel="noreferrer" className="font-medium text-indigo-700 underline">Open it in Classroom</a> : "Open it in Classroom"} and press Turn in.</p>
+            {meta.closed ? <p>{meta.closed}</p> : tick?.ticked ? <p>Awaiting confirmation. {meta.classroomUrl && <a href={meta.classroomUrl} target="_blank" rel="noreferrer" className={link}>Check in Classroom</a>}</p> : <p>{meta.classroomUrl ? <a href={meta.classroomUrl} target="_blank" rel="noreferrer" className="font-medium text-indigo-700 underline">Open it in Classroom</a> : "Open it in Classroom"} and press <strong>Turn in</strong>. Marking it here only updates Study Coach.</p>}
             {tick && (
               <form action={tickHomework} className="mt-2">
                 <input type="hidden" name="id" value={tick.id} />
                 <input type="hidden" name="done" value={tick.ticked ? "0" : "1"} />
-                <button className={btnSecondary}>{tick.ticked ? "Undo “I did this”" : "I did this"}</button>
+                <button className={btnSecondary}>{tick.ticked ? "Undo" : "I turned it in"}</button>
               </form>
             )}
           </li>

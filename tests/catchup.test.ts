@@ -16,6 +16,7 @@ const work = (over: Record<string, unknown>) => ({ class_id: CLASS, external_id:
 
 beforeEach(async () => {
   fake = new FakeDb();
+  for (const key of ["GMAIL_USER", "GMAIL_APP_PASSWORD", "RESEND_API_KEY"]) vi.stubEnv(key, "");
   vi.stubEnv("ALLOWED_EMAILS", "parent@example.com:parent,kid@example.com:student");
   await fake.from("classes").insert({ id: CLASS, name: "Science 8", active: true });
   await fake.from("classroom_runs").insert({ collector: "apps_script", ok: true, received_at: "2026-12-28T19:30:00Z" });
@@ -51,14 +52,16 @@ describe("the catch-up list", () => {
 describe("the catch-up email", () => {
   const log = () => fake.rows<{ kind: string; recipient: string }>("reminders_log").map((r) => [r.kind, r.recipient]);
 
-  it("goes to the student only, once a day, while anything is left", async () => {
+  it("leaves student catch-up to the daily email", async () => {
     await fake.from("classwork").insert(work({ title: "Lab report" }));
-    const first = await sendCatchUp(NOW);
-    expect(first).toMatchObject({ state: "sent", left: 1 });
-    expect((await sendCatchUp(NOW)).results).toEqual(["already_sent"]);
-    await fake.from("classroom_runs").insert({ collector: "apps_script", ok: true, received_at: "2026-12-29T19:30:00Z" });
-    expect((await sendCatchUp(new Date("2026-12-29T20:00:00Z"))).results).toHaveLength(1);
-    expect(log()).toEqual([["catch_up", "kid@example.com"], ["catch_up", "kid@example.com"]]);
+    expect(await sendCatchUp(NOW)).toEqual({ state: "waiting", left: 1, results: [] });
+    expect(log()).toEqual([]);
+  });
+
+  it("does not announce completion after a partial sync", async () => {
+    fake.rows<{ problems: string[] }>("classroom_runs")[0].problems = ["One class failed"];
+    expect(await sendCatchUp(NOW)).toMatchObject({ state: "stale", results: [] });
+    expect(log()).toEqual([]);
   });
 
   it("says nothing when Classroom has not been read today", async () => {

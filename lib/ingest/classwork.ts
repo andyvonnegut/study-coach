@@ -82,6 +82,17 @@ export function classroomDate(text: string | null | undefined, today: string, lo
   return /^\d{1,2}:\d{2}/.test(t) ? today : null;
 }
 
+/** A date without a clock time is intentionally left untimed. */
+export function classroomTime(label: string | undefined): string | null {
+  const match = label?.match(/\b(\d{1,2}):([0-5]\d)\s*(am|pm)?$/i);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const period = match[3]?.toLowerCase();
+  if (period ? hour < 1 || hour > 12 : hour > 23) return null;
+  const local = period ? hour % 12 + (period === "pm" ? 12 : 0) : hour;
+  return `${String(local).padStart(2, "0")}:${match[2]}`;
+}
+
 function kindOf(label: string | undefined): ClassworkKind {
   const l = (label ?? "").toLowerCase();
   if (l.includes("announcement")) return "announcement";
@@ -155,6 +166,8 @@ export type ClassworkInput = Omit<ClassworkRow, "id" | "class_id" | "first_seen"
 export function classworkFromScrape(item: ScrapedItem, courseUrl: string | null, today: string): ClassworkInput | null {
   const head = item.head ?? [];
   const kind = kindOf(head[0]);
+  const deadline = head.find((h) => /^due\b/i.test(h));
+  const due = classroomDate(deadline, today, "ahead");
   const links = item.links ?? [];
   const attached = files(links.filter((l) => !l.mine), item.text ?? []);
   // An announcement is read as its visible lines: what is left after the attachment cards is what the teacher wrote.
@@ -177,7 +190,8 @@ export function classworkFromScrape(item: ScrapedItem, courseUrl: string | null,
     posted_date: classroomDate(posted?.split("(")[0], today),
     // an edited material shows "Edited Dec 9" in its row in place of the posted date
     edited_date: classroomDate(posted?.match(/\(\s*(?:last )?edited ([^)]+)\)/i)?.[1] ?? head.find((h) => /^edited/i.test(h)), today),
-    due_date: classroomDate(head.find((h) => /^due\b/i.test(h)), today, "ahead"),
+    due_date: due,
+    due_time: due ? classroomTime(deadline) : null,
     classroom_status: status.find((s) => !IS_GRADE.test(s)) ?? work?.notes?.[0] ?? null,
     grade: grade ?? status.find((s) => IS_GRADE.test(s)) ?? null,
     points: work?.possible != null ? String(work.possible) : null,
@@ -220,7 +234,7 @@ const canon = (v: unknown) =>
   JSON.stringify(v ?? null, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))) : x));
 const differs = (a: unknown, b: unknown) => canon(a) !== canon(b);
 
-const ROW_FIELDS = ["kind", "topic", "position", "title", "due_date"] as const;
+const ROW_FIELDS = ["kind", "topic", "position", "title", "due_date", "due_time"] as const;
 const DETAIL_FIELDS = ["description", "posted_date", "edited_date", "classroom_status", "grade", "points", "materials", "submitted", "source_url", "source_updated_at"] as const;
 /** A collector that cannot see one of these says nothing about it: what is on record stays. */
 const KEEP_WHEN_UNKNOWN = new Set<string>(["posted_date", "edited_date", "points", "source_url", "source_updated_at"]);
@@ -266,6 +280,8 @@ export async function upsertClasswork(classId: string, items: ClassworkInput[], 
     if (prev.source_url && item.source_url && sameLink(prev.source_url, item.source_url)) next.source_url = prev.source_url;
     const patch: Record<string, unknown> = {};
     for (const key of partial ? ROW_FIELDS : [...ROW_FIELDS, ...DETAIL_FIELDS]) {
+      // Legacy snapshots omit the clock entirely. Keep it only on the same date.
+      if (key === "due_time" && next[key] === undefined && prev.due_date === item.due_date) continue;
       if (next[key] == null && KEEP_WHEN_UNKNOWN.has(key)) continue;
       if (differs(prev[key], next[key])) patch[key] = next[key] ?? null;
     }

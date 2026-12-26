@@ -35,3 +35,9 @@ export function isoWeek(date: string): string {
 export function prettyDate(date: string): string {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 }
+
+/** Local clock time from Classroom, already paired with the local due date. */
+export function prettyTime(time: string): string {
+  const hour = Number(time.slice(0, 2));
+  return `${hour % 12 || 12}:${time.slice(3, 5)} ${hour < 12 ? "AM" : "PM"}`;
+}

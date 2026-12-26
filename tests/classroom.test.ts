@@ -52,6 +52,16 @@ beforeEach(() => {
 });
 
 describe("snapshot format", () => {
+  it("keeps a local deadline through old collector reads but clears it on reschedule", async () => {
+    await applySnapshot(snap([{ ...worksheet, due_time: "17:30" }]), { day: DAY });
+    expect(rows()[0].due_time).toBe("17:30");
+    await applySnapshot(snap([worksheet]), { day: DAY });
+    expect(rows()[0].due_time).toBe("17:30");
+    await applySnapshot(snap([{ ...worksheet, due_date: "2027-01-16" }]), { day: DAY });
+    expect(rows()[0].due_time).toBeNull();
+    expect(() => snap([{ ...worksheet, due_time: "25:00" }])).toThrow();
+  });
+
   it("accepts what a collector sends and refuses what is not that", () => {
     expect(snap([worksheet]).courses[0].items).toHaveLength(1);
     expect(Snapshot.safeParse({ collector: "apps_script", taken_at: DAY, courses: [] }).success).toBe(false);

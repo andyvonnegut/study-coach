@@ -72,8 +72,8 @@ it("uses the same parent message for previews, scheduled delivery and test copie
   expect(html).not.toMatch(/href="https:\/\/study.example.org\/(?!parent)/);
   const student = renderToStaticMarkup(sent.find((s) => s.to === kid)!.body);
   expect(student).not.toContain("/parent");
-  expect(student).toContain("/practice/start?set=next");
-  expect(student).toContain("/lessons");
+  expect(student).toContain("/homework#task-quiz");
+  expect(student).toContain("Start here · quiz");
 });
 
 it.each([

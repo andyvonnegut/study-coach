@@ -94,6 +94,7 @@ function itemFrom(scraped: ScrapedItem, courseUrl: string, today: string): Snaps
     posted_date: row.posted_date,
     edited_date: row.edited_date,
     due_date: row.due_date,
+    due_time: row.due_time,
     status: row.classroom_status,
     grade: row.grade,
     points: row.points,

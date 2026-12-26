@@ -5,7 +5,7 @@ import { mustImpl } from "./helpers/mocks";
 let fake = new FakeDb();
 vi.mock("@/lib/supabase/admin", () => ({ db: () => fake, BUCKET: "uploads", must: mustImpl }));
 
-import { classForCourse, classroomDate, classworkFromScrape, cleanUrl, loadClasswork, upsertClasswork, type ScrapedItem } from "@/lib/ingest/classwork";
+import { classForCourse, classroomDate, classroomTime, classworkFromScrape, cleanUrl, loadClasswork, upsertClasswork, type ScrapedItem } from "@/lib/ingest/classwork";
 import { downloadUrl, fileKey, matchFiles, missingFiles, wantedFrom } from "@/lib/ingest/classwork-files";
 import { mergeClasses } from "@/lib/ingest/merge";
 import type { ClassRow, ClassworkRow } from "@/lib/types";
@@ -34,6 +34,15 @@ const worksheet: ScrapedItem = {
 const slides: ScrapedItem = { id: "700000000002", pos: 1, topic: "Unit 5", title: "Lesson 5.3 Slides", head: ["Material", "Lesson 5.3 Slides", "Posted Jan 11", "Posted Jan 11"], posted: null, status: [], description: "", links: [], text: [] };
 
 describe("classroomDate", () => {
+  it("preserves local classroom deadlines without inventing a time", () => {
+    expect(classroomTime("Due tomorrow, 12:00 AM")).toBe("00:00");
+    expect(classroomTime("Due Friday, 12:05 PM")).toBe("12:05");
+    expect(classroomTime("Due Jan 15, 16:15")).toBe("16:15");
+    expect(classroomTime("Due today")).toBeNull();
+    expect(classroomTime("Due tomorrow, 24:00")).toBeNull();
+    expect(classworkFromScrape(worksheet, null, TODAY)?.due_time).toBe("23:59");
+  });
+
   it("reads the forms Classroom uses", () => {
     expect(classroomDate("Due Dec 9, 8:51 PM", TODAY)).toBe("2027-12-09");
     expect(classroomDate("Posted Sep 3, 2026", TODAY)).toBe("2026-09-03");
