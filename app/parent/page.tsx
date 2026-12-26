@@ -1,3 +1,4 @@
+import { notices } from "@/lib/schoolwork/view";
 import Link from "next/link";
 import { Badge, Card, H2, Notice, btnPrimary, btnSecondary } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
@@ -55,6 +56,7 @@ export default async function ParentHome() {
   const lines = news(changes, changed);
   const newsByClass = courses.map((c) => ({ cls: c, lines: lines.slice(0, NEWS_SHOWN).filter((l) => l.class_id === c.id) })).filter((g) => g.lines.length > 0).sort((a, b) => b.lines[0].at.localeCompare(a.lines[0].at));
 
+  const {review:workReview}=await notices(today);
   const deadlines = [
     { label: "Missing or overdue", items: [...g.missing, ...g.olderMissing], tone: "red" },
     { label: "To confirm", items: g.confirm, tone: "indigo" },
@@ -74,6 +76,7 @@ export default async function ParentHome() {
           {!sync.configured && !setup && <> · <Link href="/parent/settings#classroom" className="underline">Set up Classroom</Link></>}
         </p>
       </div>
+      {workReview>0 && <Link className={link} href="/parent/classwork/review">Needs review ({workReview}) · Check teacher instructions</Link>}
       {(sync.stale || sync.last?.ok === false || !!sync.lastOk?.problems.length) && <Notice>Classroom updates are incomplete. This list may be out of date. <Link href="/parent/settings#classroom" className="underline">Check connection</Link></Notice>}
       <div className="grid items-start gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         {setup ? (

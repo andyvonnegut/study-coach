@@ -63,10 +63,14 @@ export type HomeworkSync = Pick<UpsertResult, "created" | "updated" | "unchanged
  */
 export async function syncHomework(classId: string, day: string, today: string = day, opts: { quiet?: boolean } = {}): Promise<HomeworkSync> {
   const rows = must(await db().from("classwork").select("*").eq("class_id", classId), "classwork") as ClassworkRow[];
-  const due = rows.filter(isHomework);
-  const result = await upsertAssignments(classId, due.map(homeworkFrom), null, { day, quiet: opts.quiet });
+  // A normalized task can own an undated worksheet. Continue syncing its official
+  // submission status, even if the teacher never adds a Classroom due date.
+  const known = must(await db().from("assignments").select("classwork_id,schoolwork").eq("class_id", classId)) as Pick<AssignmentRow,"classwork_id"|"schoolwork">[];
+  const tracked = new Set(known.filter(a=>a.schoolwork).map(a=>a.classwork_id));
+  const due = rows.filter(r=>isHomework(r)||(!r.removed_at && tracked.has(r.id)));
+  const result = await upsertAssignments(classId, due.map(homeworkFrom), null, { day, quiet: opts.quiet, classroomIds: due.map(r=>r.id) });
   for (const [i, row] of result.rows.entries()) {
-    if (due[i] && row.classwork_id !== due[i].id) await db().from("assignments").update({ classwork_id: due[i].id }).eq("id", row.id);
+    if (due[i] && row.classwork_id !== due[i].id) must(await db().from("assignments").update({ classwork_id: due[i].id }).eq("id", row.id), "link homework");
   }
   // Work the teacher took down is no longer owed.
   let withdrawn = 0;

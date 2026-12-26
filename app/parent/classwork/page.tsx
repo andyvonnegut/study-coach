@@ -1,3 +1,4 @@
+import { notices } from "@/lib/schoolwork/view";
 import Link from "next/link";
 import { latestFeedback } from "@/lib/coach/feedback";
 import { sheetProgress } from "@/lib/coach/sheets";
@@ -22,6 +23,7 @@ export default async function ParentClasswork({ searchParams }: { searchParams: 
   const tab = tabOf(tabParam);
   const students = must(await db().from("profiles").select("*").eq("role", "student").limit(1), "student") as Profile[];
   const today = localDate(students[0]?.timezone ?? profile.timezone);
+  const {review}=await notices(today);
   const classes = must(await db().from("classes").select("*").order("name"), "classes") as ClassRow[];
   const everything = must(await db().from("classwork").select("*").order("position"), "classwork") as ClassworkRow[];
   const withWork = classes.filter((c) => everything.some((w) => w.class_id === c.id));
@@ -92,6 +94,7 @@ export default async function ParentClasswork({ searchParams }: { searchParams: 
   return (
     <div className="space-y-5 [overflow-wrap:anywhere]">
       <h1 className="text-2xl font-bold tracking-tight">Classwork</h1>
+      <Link className="inline-block text-sm font-semibold text-indigo-700 underline" href="/parent/classwork/review">Schoolwork · Needs review ({review})</Link>
       <p className="text-sm text-stone-600">
         Google Classroom posts and resources{lastRead && <>, as of {prettyDate(lastRead.slice(0, 10))}</>}. Open Lessons for notes, slides and practice games. Work with a due date also appears in <Link href="/parent/homework" className="underline">Homework</Link>.
       </p>

@@ -42,7 +42,7 @@ export async function upsertAssignments(
   /** The raw import these came from; null for items read straight off Classroom. */
   importId: string | null,
   /** `quiet`: a reworded description is recorded without being logged as a change. */
-  opts: { day?: string; sameAs?: Map<number, string>; quiet?: boolean } = {},
+  opts: { classroomIds?: string[]; day?: string; sameAs?: Map<number, string>; quiet?: boolean } = {},
 ): Promise<UpsertResult> {
   const day = opts.day ?? new Date().toISOString().slice(0, 10);
   const existing = must(await db().from("assignments").select("*").eq("class_id", classId), "assignments") as AssignmentRow[];
@@ -54,7 +54,11 @@ export async function upsertAssignments(
     const incoming = { class_id: classId, title, due_date: due, source_url: item.source_url };
     const fingerprint = fingerprintOf(item, due);
     const judged = opts.sameAs?.get(index);
-    const match = (judged ? existing.find((e) => e.id === judged) : null) ?? matchExisting(existing, incoming);
+    const post = opts.classroomIds?.[index];
+    const known = post && existing.find(e=>e.classwork_id===post);
+    // A distinct formal ID always wins over a reused title or shared course URL.
+    const candidates = existing.filter(e=>e.schoolwork?.state!=="merged" && (!post || !e.classwork_id));
+    const match = known || (judged ? candidates.find(e=>e.id===judged) : null) || matchExisting(candidates, incoming);
     if (match) {
       const prev = match as AssignmentRow;
       // A loose mention judged to be an item that Classroom itself describes adds nothing: Classroom's record stands.
@@ -81,13 +85,13 @@ export async function upsertAssignments(
       }
       if (!prev.parent_edited) {
         // newer information wins, but never blank out something we already know
-        if (!judged) patch.title = title; // a judged match keeps the wording already on record
+        if (!judged && !prev.schoolwork?.locked && (!post || !prev.schoolwork || due)) patch.title = title; // a judged match keeps the wording already on record
         if (item.description.trim()) patch.description = item.description;
-        if (due) patch.due_date = due;
-        patch.type = item.type;
+        if (due && !prev.schoolwork?.override) patch.due_date = due;
+        if (!prev.schoolwork) patch.type = item.type;
         if (item.materials.length) patch.materials = [...new Set([...prev.materials, ...item.materials])];
         if (item.source_url) patch.source_url = item.source_url;
-        patch.dedupe_key = dedupeKey({ class_id: classId, title: patch.title ?? prev.title, due_date: due ?? prev.due_date, source_url: item.source_url ?? prev.source_url });
+        if (!post || identifiesAssignment(item.source_url)) patch.dedupe_key = dedupeKey({ class_id: classId, title: patch.title ?? prev.title, due_date: due ?? prev.due_date, source_url: item.source_url ?? prev.source_url });
       }
       const before = { status: prev.status, due_date: prev.due_date, classroom: prev.classroom_status ?? null, hadFingerprint: Boolean(prev.fingerprint) };
       const row = must(await db().from("assignments").update(patch).eq("id", prev.id).select("*").single(), "update assignment") as AssignmentRow;
@@ -111,7 +115,8 @@ export async function upsertAssignments(
             materials: item.materials,
             source_url: item.source_url,
             source_import_ids: importId ? [importId] : [],
-            dedupe_key: dedupeKey(incoming),
+            ...(post ? {classwork_id:post} : {}),
+            dedupe_key: post && !identifiesAssignment(item.source_url) ? "classwork:"+post : dedupeKey(incoming),
             posted_date: item.extra?.posted_date ?? null,
             classroom_status: item.extra?.classroom_status ?? null,
             points: item.extra?.points ?? null,

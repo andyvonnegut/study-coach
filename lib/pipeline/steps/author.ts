@@ -64,6 +64,7 @@ Title: ${a.title}
 Type: ${a.type}
 Due: ${a.due_date ?? "unknown"}
 Description: ${a.description || "(none given)"}`;
+    if(a.schoolwork) excerpts.push(JSON.stringify({coverage:a.schoolwork.topics,requirements:a.schoolwork.requirements}));
     if (a.source_import_ids.length) {
       const imports = must(await db().from("imports").select("*").in("id", a.source_import_ids.slice(-3)), "imports") as ImportRow[];
       for (const imp of imports) {

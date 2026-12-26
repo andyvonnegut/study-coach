@@ -32,6 +32,7 @@ export async function studentReminder(profile?: Pick<Profile, "id" | "timezone">
   const upcoming = due.find((t) => t !== next && t.deadlineChanged) ?? due.find((t) => t !== next);
   if (upcoming) links.push({ href: taskLink(upcoming).href, label: `${upcoming.title} · ${upcoming.dueLabel}` });
   if (confirm && confirm !== action) links.push(confirm);
+  for (const r of work.reminders) links.push({href:todayLink.href,label:"Remember · "+r.title});
   if (action !== todayLink) links.push(todayLink);
 
   return { subject, body: createElement(StudentReminder, {

@@ -5,7 +5,7 @@ import type { AssignmentRow, ClassRow, ClassworkRow, Profile } from "@/lib/types
 
 type Course = Pick<ClassRow, "id" | "name" | "aliases">;
 type Work = Pick<ClassworkRow, "id" | "class_id" | "title" | "source_url" | "due_date" | "posted_date" | "classroom_status" | "category" | "removed_at" | "grade">;
-type Task = Pick<AssignmentRow, "id" | "class_id" | "title" | "source_url" | "due_date" | "posted_date" | "classwork_id" | "status" | "parent_mark" | "student_done_at">;
+type Task = Pick<AssignmentRow, "id" | "class_id" | "title" | "source_url" | "due_date" | "posted_date" | "classwork_id" | "status" | "parent_mark" | "student_done_at" | "schoolwork">;
 type Entry = {
   key: string; classId: string; course: string; title: string; url: string | null;
   due: string | null; posted: string | null; score: string | null; inAspen: boolean;
@@ -34,7 +34,7 @@ export function gradeHistory(today: string, classes: Course[], tasks: Task[], wo
       due, posted, url: w?.source_url ?? source.source_url, score: null, inAspen: false,
     });
   }
-  for (const t of tasks) add(t, t.classwork_id ? byWork.get(t.classwork_id) : undefined);
+  for (const t of tasks) if(!t.schoolwork || (t.schoolwork.state==="active" && ["assignment","assessment"].includes(t.schoolwork.kind))) add(t, t.classwork_id ? byWork.get(t.classwork_id) : undefined);
   for (const w of work) if (!linked.has(w.id)) add(null, w);
 
   const incoming: Entry[] = [];
@@ -83,7 +83,7 @@ async function allRows<T>(table: string, columns: string) {
 export async function studentGrades(profile: Pick<Profile, "id" | "timezone">, now = new Date()) {
   const [classes, tasks, work, snapshot, latest] = await Promise.all([
     db().from("classes").select("id, name, aliases"),
-    allRows<Task>("assignments", "id, class_id, title, source_url, due_date, posted_date, classwork_id, status, parent_mark, student_done_at"),
+    allRows<Task>("assignments", "id, class_id, title, source_url, due_date, posted_date, classwork_id, status, parent_mark, student_done_at, schoolwork"),
     allRows<Work>("classwork", "id, class_id, title, source_url, due_date, posted_date, classroom_status, category, removed_at, grade"),
     db().from("aspen_gradebooks").select("taken_at, items").eq("student_id", profile.id).maybeSingle(),
     db().from("aspen_runs").select("failure").eq("student_id", profile.id).order("taken_at", { ascending: false }).limit(1).maybeSingle(),

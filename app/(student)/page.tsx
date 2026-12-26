@@ -75,6 +75,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
         <p className={`mt-1 text-xs ${work.stale ? "text-amber-800" : "text-stone-500"}`}>{work.sync}</p>
       </div>
 
+      {work.reminders.length>0 && <Card><h2 className="font-semibold">Remember</h2>{work.reminders.map((r,i)=><p key={i} className="mt-1 text-sm">{r.title} · {work.classes.find(c=>c.id===r.classId)?.name} {r.date&&prettyDate(r.date)}</p>)}</Card>}
       {next ? (
         <Card className="ring-indigo-200">
           <p className="text-sm font-semibold text-indigo-700">{reason} · {next.dueLabel}</p>

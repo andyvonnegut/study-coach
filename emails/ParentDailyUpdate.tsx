@@ -45,6 +45,8 @@ export function ParentDailyUpdate(d: DailyData) {
           <Link href={`${base}/settings#classroom`}>Check connection</Link>
         </Text>
       )}
+      {!!d.notices?.review&&<Text style={styles.li}><Link href={base+"/classwork/review"}>Needs review ({d.notices.review})</Link></Text>}
+      {d.notices?.reminders.map((r,i)=><Text style={styles.li} key={i}>Remember · {r.title} {r.date}</Text>)}
       <Deadlines title="Missing or overdue" items={missing} base={base} />
       <Deadlines title="To confirm" items={d.confirm} base={base} />
       {d.confirm.length > 0 && <Text style={styles.li}>Check whether the work was handed in.</Text>}

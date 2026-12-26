@@ -106,6 +106,7 @@ export async function mergeClasses(fromId: string, intoId: string): Promise<{ mo
     await db().from("class_days").delete().eq("id", d.id);
   }
 
+  must(await db().from("schoolwork_items").update({class_id:intoId}).eq("class_id",fromId),"move normalized schoolwork");
   const { error } = await db().from("classes").delete().eq("id", fromId);
   if (error) throw new Error(`Could not remove the merged class: ${error.message}`);
   const aliases = [...new Set([...(into.aliases ?? []), from.name, ...(from.aliases ?? [])])].filter((a) => a.toLowerCase() !== into.name.toLowerCase());

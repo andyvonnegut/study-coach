@@ -1,3 +1,4 @@
+import { notices } from "@/lib/schoolwork/view";
 import { CATCH_UP_THROUGH } from "@/lib/catchup";
 import { classroomFreshness, type Freshness } from "@/lib/classroom/fresh";
 import { addDays, localDate, prettyDate, prettyTime } from "@/lib/dates";
@@ -58,6 +59,7 @@ export function selectWorkload({ today, timezone, classes, assignments, items, s
     const classworkId = a?.classwork_id ?? item?.id ?? null;
     if (classworkId && seen.has(classworkId)) return;
     if (classworkId) seen.add(classworkId);
+    if (a?.schoolwork?.state === "merged") return;
     const mine = classworkId ? byItem.get(classworkId) ?? [] : [];
     const stillOpen = item && (!item.classroom_status || /missing|assigned/i.test(item.classroom_status));
     const overdue = item?.due_date && item.due_date < today;
@@ -67,12 +69,13 @@ export function selectWorkload({ today, timezone, classes, assignments, items, s
     if (!a && (!stillOpen || (!mine.length && !legacy && !missing))) return;
     const date = a ? a.due_date : item!.due_date;
     const time = date && item?.due_date === date ? item.due_time : null;
-    if (a && time) a = { ...a, due_time: time };
+    if (a?.schoolwork?.time) a={...a,due_time:a.schoolwork.time};
+    else if (a && time) a = { ...a, due_time: time };
     const state = a ? homeworkState(a, today) : overdue || missing ? "missing" : "todo";
     const id = a?.id ?? `classwork-${classworkId}`;
     const classId = a?.class_id ?? item!.class_id;
     const sourceUrl = a?.source_url ?? item?.source_url ?? null;
-    const classroom = Boolean(classworkId || a?.classroom_status || sourceUrl?.includes("classroom.google.com/"));
+    const classroom = a?.schoolwork?.mode !== "paper" && Boolean(a?.schoolwork?.mode==="online" || classworkId || a?.classroom_status || sourceUrl?.includes("classroom.google.com/"));
     const answered = mine.reduce((n, s) => n + s.answered, 0);
     const total = mine.reduce((n, s) => n + s.total, 0);
     const docs = mine.reduce((n, s) => n + s.documents, 0);
@@ -102,7 +105,7 @@ export function selectWorkload({ today, timezone, classes, assignments, items, s
     else if (check) pending.push(task);
     else if (state === "missing") catchUp.push(task);
     else if (date) due.push(task);
-    else if (mine.length) undated.push(task);
+    else if (mine.length || a?.schoolwork) undated.push(task);
   }
 
   for (const a of assignments) add(a, a.classwork_id ? byId.get(a.classwork_id) : undefined);
@@ -127,11 +130,11 @@ export function selectWorkload({ today, timezone, classes, assignments, items, s
     catchUp.length && `${catchUp.length} to catch up`,
     pending.length && `${pending.length} to confirm`,
   ].filter(Boolean).join(" · ");
-  const reason = next && next === catchUp[0] ? "Catch up" : next?.date === today ? "Start here" : next?.date ? "Get ahead" : "Open worksheet";
+  const reason = next && next === catchUp[0] ? "Catch up" : next?.date === today ? "Start here" : next?.date ? "Get ahead" : next?.sheets.length ? "Open worksheet" : "Start here";
   return { today, classes, due, catchUp, pending, closed, undated, next, reason, summary, win, sync, stale };
 }
 
-export type StudentWorkload = ReturnType<typeof selectWorkload>;
+export type StudentWorkload = ReturnType<typeof selectWorkload> & {reminders:Awaited<ReturnType<typeof notices>>["reminders"]};
 
 // Fetch progress in batches, scoped to this student. Avoid retrieving worksheet
 // passages and avoid a separate database call per assignment.
@@ -176,9 +179,10 @@ export async function studentWorkload(profile: Pick<Profile, "id" | "timezone">,
   const closed = new Set(work.flatMap((a) => a.classwork_id && ["done", "not_needed"].includes(homeworkState(a, today)) ? [a.classwork_id] : []));
   const sheets = await sheetCounts(profile.id, closed);
   const recent = must(changes, "deadline changes") as { assignment_id: string; to_value: string | null }[];
-  return selectWorkload({
+
+  return { ...selectWorkload({
     moved: new Map(recent.map((c) => [c.assignment_id, c.to_value])),
     today, timezone: profile.timezone, classes: known?.classes ?? must(classes!, "classes") as Course[],
     assignments: work, items: must(items, "classwork") as Item[], sheets, freshness,
-  });
+  }), reminders:(await notices(today)).reminders };
 }

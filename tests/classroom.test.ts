@@ -442,3 +442,26 @@ describe("the one-time cleanup", () => {
     expect(withoutSample({ doc: { ...doc, current_unit: null, notes: [], teacher_question_styles: [], upcoming_assessments: [] }, unsure: [] }, [])).toBeNull();
   });
 });
+
+describe("normalized homework sync", () => {
+  it("retains an announcement extension while updating submission status", async () => {
+    await applySnapshot(snap([worksheet]), { day: DAY });
+    const a=homework()[0];
+    a.due_date="2027-01-21";
+    a.schoolwork={id:"packet",state:"active",kind:"assignment",mode:"online",override:true,requirements:[],topics:[],time:null};
+    await applySnapshot(snap([{...worksheet,status:"Turned in"}]), {day:DAY});
+    expect(homework()).toHaveLength(1);
+    expect(homework()[0]).toMatchObject({due_date:"2027-01-21",status:"submitted",id:a.id});
+  });
+  it("does not post the Stream item in email a second time",async()=>{
+    await applySnapshot(snap([worksheet]),{day:DAY});
+    const post=item({id:"post",kind:"announcement",title:"Don't forget",description:"Remember the worksheet."});
+    await applySnapshot(snap([worksheet,post]),{day:DAY});
+    const w=rows().find(r=>r.kind==="announcement")!;
+    fake.seed("schoolwork_items",[{id:"i",assignment_id:homework()[0].id,state:"active",doc:{kind:"assignment"}}]);
+    fake.seed("schoolwork_sources",[{item_id:"i",extraction_id:"e",position:0}]);
+    fake.seed("schoolwork_extractions",[{id:"e",classwork_id:w.id}]);
+    const data=await buildDailyUpdate();
+    expect(data.classroom.items.some(i=>i.title===post.title)).toBe(false);
+  });
+});

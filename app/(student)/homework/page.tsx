@@ -1,3 +1,5 @@
+import { schoolworkIndex } from "@/lib/schoolwork/view";
+import { Evidence } from "@/components/classwork/Evidence";
 import Link from "next/link";
 import { WorkFeedback } from "@/components/coach/Feedback";
 import { Badge, Card, Empty, H2 } from "@/components/ui";
@@ -17,6 +19,7 @@ const secondary = "rounded-lg border border-stone-300 px-3 py-2 text-sm font-med
 export default async function StudentHomework() {
   const profile = await requirePage("student");
   const { today, classes, due, catchUp, pending, closed, undated, win, stale, sync } = await studentWorkload(profile);
+  const index=await schoolworkIndex();
   const linked = [...due, ...catchUp, ...pending, ...undated].flatMap((a) => a.classworkId ? [a.classworkId] : []);
   const [feedback, recentFeedback, sets] = await Promise.all([
     latestFeedback(linked),
@@ -47,6 +50,11 @@ export default async function StudentHomework() {
               "You marked this turned in. Waiting for Classroom to confirm."}
           </p>
         ) : t.progress && <p className="mt-1 text-sm font-medium text-indigo-800">{t.progress}</p>}
+        {a?.schoolwork && <>
+          <p className="mt-1 text-xs font-semibold text-indigo-700">{a.schoolwork.kind==="assessment"?"Assessment":a.schoolwork.mode==="paper"?"On paper":"From your teacher"}</p>
+          {a.schoolwork.requirements.map(r=><label key={r} className="mt-1 flex items-start gap-2 text-sm"><input className="mt-1" type="checkbox"/>{r}</label>)}
+          <Evidence index={index} id={a.schoolwork.id}/>
+        </>}
         {!check && (a?.description || !t.sheets.length) && (
           <details className="mt-2 text-sm text-stone-700" open={!t.sourceUrl && !t.sheets.length}>
             <summary className="cursor-pointer font-medium text-indigo-700">{a?.description ? "Directions and help" : "Help me start"}</summary>
@@ -69,7 +77,7 @@ export default async function StudentHomework() {
               {t.classroom ? check ? "Check in Classroom" : "Open in Classroom" : "Open assignment"}
             </a>
           )}
-          {a && !a.parent_mark && (
+          {a && !a.parent_mark && !(a.schoolwork?.mode==="in_class" && a.schoolwork.kind==="assessment") && (
             <form action={tickHomework}>
               <input type="hidden" name="id" value={a.id} />
               <input type="hidden" name="done" value={check ? "0" : "1"} />
@@ -118,7 +126,7 @@ export default async function StudentHomework() {
       )}
       {list("Awaiting confirmation", pending, true)}
       {list("Coming up", later)}
-      {list("Worksheets without a deadline", undated)}
+      {list(undated.some(t=>!t.sheets.length)?"Without a deadline":"Worksheets without a deadline", undated)}
       {!due.length && !catchUp.length && !pending.length && !undated.length && (
         <Card><Empty>{stale ? "No open homework in the last update." : "You’re caught up on tracked homework."}</Empty></Card>
       )}

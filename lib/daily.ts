@@ -1,3 +1,4 @@
+import { notices,schoolworkIndex } from "@/lib/schoolwork/view";
 import { createElement } from "react";
 import { ParentDailyUpdate, parentDailySubject } from "@/emails/ParentDailyUpdate";
 import { DEFAULT_PREFS } from "@/lib/auth";
@@ -18,6 +19,7 @@ import type { AssignmentRow, ClassRow, ClassworkChangeRow, ClassworkRow, Homewor
 export type DailyItem = { id: string; title: string; className: string; due: string | null; tag: string | null };
 export type DailyFeedback = { assignmentId: string | null; title: string; className: string; due: string | null; level: string | null; finished: boolean; summary: string; strengths: string[]; improve: { where: string; what: string }[]; unanswered: string[] };
 export type DailyData = {
+  notices?: Awaited<ReturnType<typeof notices>>;
   date: string;
   prettyDate: string;
   studentName: string;
@@ -99,7 +101,8 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
       if (!done.some((d) => d.title === a.title && d.className === className(a.class_id))) done.push(item(a, by));
       continue;
     }
-    if (c.kind === "new") changes.push({ what: a.due_date ? `New, due ${prettyDate(a.due_date)}` : `New (${c.to_value ?? "assigned"})`, title: a.title, className: className(a.class_id) });
+    if(c.kind==="marked" && c.to_value==="cancelled") changes.push({what:"Cancelled", title:a.title, className:className(a.class_id)});
+    else if (c.kind === "new") changes.push({ what: a.due_date ? `New, due ${prettyDate(a.due_date)}` : `New (${c.to_value ?? "assigned"})`, title: a.title, className: className(a.class_id) });
     else if (c.kind === "status") changes.push({ what: `Now ${c.to_value}`, title: a.title, className: className(a.class_id) });
     else if (c.kind === "due") changes.push({ what: c.to_value ? `Due date now ${prettyDate(c.to_value)}` : "Due date removed", title: a.title, className: className(a.class_id) });
     else if (c.kind === "marked" && c.to_value === "not_needed" && a.parent_mark === "not_needed") changes.push({ what: "Marked not needed", title: a.title, className: className(a.class_id) });
@@ -114,6 +117,8 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
     const rows: Pick<ClassworkRow, "id" | "title">[] = [];
     for (let i = 0; i < ids.length; i += 200) rows.push(...(must(await db().from("classwork").select("id, title").in("id", ids.slice(i, i + 200)), "classwork") as Pick<ClassworkRow, "id" | "title">[]));
     const homework = new Set(all.map((a) => a.classwork_id).filter(Boolean));
+    const index=await schoolworkIndex(true);
+    for(const s of index.evidence) if(index.byId.get(s.item_id)?.assignment_id) homework.add(s.post.id);
     for (const n of news(seen, rows)) {
       // homework already has its own lines; its grade is the one thing they do not carry
       if (homework.has(n.classwork_id) && !n.text.startsWith("graded")) continue;
@@ -167,6 +172,7 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
   }
 
   return {
+    notices: await notices(today),
     date: today,
     prettyDate: prettyDate(today),
     studentName: firstName,

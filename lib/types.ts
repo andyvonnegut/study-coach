@@ -59,6 +59,7 @@ export type AssignmentType = "homework" | "quiz" | "test" | "project" | "reading
 export type AssignmentStatus = "assigned" | "missing" | "submitted" | "graded" | "unknown";
 
 export type AssignmentRow = {
+  schoolwork?: import("@/lib/schoolwork/model").Meta | null;
   id: string;
   class_id: string;
   title: string;

@@ -1,3 +1,4 @@
+import { homeworkState } from "@/lib/homework";
 import { db, must } from "@/lib/supabase/admin";
 import { missingFiles } from "@/lib/ingest/classwork-files";
 import type { AssignmentRow, ClassRow, ClassworkFileRow, ClassworkRow, MasteryRow, SkillRow } from "@/lib/types";
@@ -6,8 +7,8 @@ import type { StepContext, StepResult } from "../types";
 
 export async function planStep(ctx: StepContext): Promise<StepResult> {
   const classes = must(await db().from("classes").select("*").eq("active", true), "classes") as ClassRow[];
-  const assignments = must(await db().from("assignments").select("id, class_id, title, due_date, type, status, parent_mark").gte("due_date", ctx.today), "assignments") as AssignmentRow[];
-  const existing = must(await db().from("question_sets").select("plan_key"), "sets") as { plan_key: string }[];
+  const assignments = must(await db().from("assignments").select("id, class_id, title, due_date, type, status, parent_mark, student_done_at, schoolwork").gte("due_date", ctx.today), "assignments") as AssignmentRow[];
+  const existing = must(await db().from("question_sets").select("plan_key,assignment_id"), "sets") as { plan_key: string; assignment_id:string|null }[];
   const skills = must(await db().from("skills").select("*"), "skills") as SkillRow[];
   const mastery = ctx.studentId
     ? (must(await db().from("mastery").select("*").eq("student_id", ctx.studentId), "mastery") as MasteryRow[])
@@ -15,7 +16,7 @@ export async function planStep(ctx: StepContext): Promise<StepResult> {
   const planned = planSets({
     today: ctx.today,
     activeClassIds: classes.map((c) => c.id),
-    assignments,
+    assignments: assignments.filter(a=>homeworkState(a,ctx.today)!=="not_needed" && !existing.some(e=>e.assignment_id===a.id)),
     existingKeys: new Set(existing.map((e) => e.plan_key)),
     skills: mastery.flatMap((m) => {
       const s = skills.find((k) => k.id === m.skill_id);

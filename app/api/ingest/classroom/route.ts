@@ -56,7 +56,7 @@ export async function POST(request: Request) {
     // New lessons or homework go through the daily steps now rather than at the next 2:30 PM,
     // and so do attachments that are still waiting to be read into the class notes.
     const day = localDate(TZ, taken);
-    if (result.newImports > 0 || result.homeworkChanged || (await sheetsAwaiting(day)) > 0 || (await workAwaitingEvaluation(day)) > 0 || (await filesAwaitingReview(day)) > 0 || (await setsAwaiting()) > 0) {
+    if (result.created || result.updated || result.newImports > 0 || result.homeworkChanged || (await sheetsAwaiting(day)) > 0 || (await workAwaitingEvaluation(day)) > 0 || (await filesAwaitingReview(day)) > 0 || (await setsAwaiting()) > 0) {
       after(async () => {
         try {
           // Sets made from lessons are written in server calls of their own; the pipeline skips the ones those calls have taken.

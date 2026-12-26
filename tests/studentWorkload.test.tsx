@@ -71,3 +71,16 @@ describe("Student workload", () => {
     expect(html).not.toContain("caught up on tracked homework");
   });
 });
+
+it("shows undated paper work with its checklist and original teacher evidence",async()=>{
+  const schoolwork={id:"i",kind:"assignment",state:"active",mode:"paper",requirements:["Use a ruler"]};
+  fake.seed("assignments",[assignment("measure",null,{schoolwork})]);
+  fake.seed("classwork",[item("stream",null,{kind:"announcement"})]);
+  fake.seed("schoolwork_items",[{id:"i",state:"active",doc:schoolwork}]);
+  fake.seed("schoolwork_extractions",[{id:"x",classwork_id:"stream"}]);
+  fake.seed("schoolwork_sources",[{item_id:"i",extraction_id:"x",position:0,evidence:{evidence:"Bring your diagram"}}]);
+  const html=renderToStaticMarkup(await StudentHomework());
+  expect(html).toContain("Use a ruler");
+  expect(html).toContain("Bring your diagram");
+  expect(html).toContain("Finished on paper");
+});

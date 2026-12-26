@@ -6,6 +6,7 @@ type Deadline = Pick<ClassworkRow, "id" | "due_date" | "due_time" | "removed_at"
 
 // A parent may have corrected the due date since the Classroom reading.
 export function withDeadline(a: AssignmentRow, post?: Deadline | null): AssignmentRow {
+  if (a.schoolwork?.time && a.due_date) return {...a,due_time:a.schoolwork.time};
   return a.due_date && post?.due_date === a.due_date && post.due_time && !post.removed_at
     ? { ...a, due_time: post.due_time } : a;
 }
@@ -15,7 +16,7 @@ export function dueLabel(a: AssignmentRow, day = a.due_date && prettyDate(a.due_
 }
 
 export async function parentAssignments(weekFrom?: string) {
-  const work = db().from("assignments").select("id, class_id, classwork_id, type, title, due_date, status, classroom_status, parent_mark, student_done_at, source_url, grade, note");
+  const work = db().from("assignments").select("id, class_id, classwork_id, type, title, due_date, status, classroom_status, parent_mark, student_done_at, source_url, grade, note, schoolwork");
   if (weekFrom) work.gte("due_date", weekFrom).lte("due_date", addDays(weekFrom, 7));
   const [assignments, timed] = await Promise.all([
     work,

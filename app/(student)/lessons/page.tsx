@@ -1,3 +1,5 @@
+import { schoolworkIndex } from "@/lib/schoolwork/view";
+import { Evidence } from "@/components/classwork/Evidence";
 import Link from "next/link";
 import { TopicList } from "@/components/classwork/Items";
 import { MakePractice, PRACTICE_NOTICES, SetAction } from "@/components/practice/SetAction";
@@ -33,6 +35,8 @@ export default async function StudentLessons({ searchParams }: { searchParams: P
   const back = cls ? `/lessons?class=${cls.id}` : "/lessons";
   const usable = new Set(rows.filter((r) => canPractise(r, files)).map((r) => r.id));
 
+  const index=await schoolworkIndex();
+  const resources=index.all.filter(i=>(!cls||cls.id===i.class_id)&&["lesson","optional","material"].includes(i.doc.kind));
   const control = (row: ClassworkRow) => {
     if (!usable.has(row.id)) return null;
     const entry = sets.get(row.id);
@@ -57,6 +61,8 @@ export default async function StudentLessons({ searchParams }: { searchParams: P
       {notice && PRACTICE_NOTICES[notice] && <Notice>{PRACTICE_NOTICES[notice]}</Notice>}
       {capped && !notice && <Notice>{PRACTICE_NOTICES.limit}</Notice>}
 
+      {resources.length>0 && <Card><details><summary className="cursor-pointer font-semibold">Study materials and optional practice · {resources.length}</summary>
+      {resources.map(i=><div key={i.id} className="border-b border-stone-100 py-3 text-sm"><p className="font-medium">{i.doc.title} · {classes.find(c=>c.id===i.class_id)?.name}</p><p>{i.doc.topics.join(" · ")}</p><Evidence index={index} id={i.id}/></div>)}</details></Card>}
       {withLessons.length > 1 && (
         <nav aria-label="Filter by class" className="flex flex-wrap gap-1.5 text-sm">
           <Link href="/lessons" className={chip(!cls)}>All classes</Link>

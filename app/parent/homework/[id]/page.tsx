@@ -1,3 +1,5 @@
+import { schoolworkIndex,history } from "@/lib/schoolwork/view";
+import { Evidence } from "@/components/classwork/Evidence";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AssignmentEditor } from "@/components/AssignmentEditor";
@@ -7,7 +9,7 @@ import { Badge, Card, H2 } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
 import { latestFeedback } from "@/lib/coach/feedback";
 import { sheetProgress } from "@/lib/coach/sheets";
-import { localDate } from "@/lib/dates";
+import { localDate,prettyDate } from "@/lib/dates";
 import { dueLabel, withDeadline } from "@/lib/parent-assignments";
 import { db, must } from "@/lib/supabase/admin";
 import type { AssignmentRow, ClassRow, ClassworkFileRow, ClassworkRow, ImportSourceId, Profile, QuestionSetRow } from "@/lib/types";
@@ -29,6 +31,7 @@ export default async function AssignmentPage({ params, searchParams }: { params:
   const a = must(result, "assignment") as AssignmentRow | null;
   if (!a) notFound();
 
+  const normalized=a.schoolwork?{index:await schoolworkIndex(true),log:await history(a.schoolwork.id)}:null;
   const post = a.classwork_id;
   const [students, courses, sources, item, copies, sheets, feedback, practice] = await Promise.all([
     db().from("profiles").select("display_name, timezone").eq("role", "student").limit(1),
@@ -53,7 +56,7 @@ export default async function AssignmentPage({ params, searchParams }: { params:
   const materials = a.materials.filter((m) => !row?.materials.some((f) => m === f.title || m === f.url));
   const source = row?.source_url ?? a.source_url;
   const origins = new Set(sources ? (must(sources, "sources") as { source: ImportSourceId }[]).map((i) => sourceNames[i.source]) : []);
-  if (post || a.classroom_status) origins.add(sourceNames.classroom);
+  if (post || a.classroom_status || a.schoolwork) origins.add(sourceNames.classroom);
   const status = row?.classroom_status ?? a.classroom_status;
   const grade = row?.grade ?? a.grade;
 
@@ -68,6 +71,12 @@ export default async function AssignmentPage({ params, searchParams }: { params:
         <p className="text-base font-semibold">
           {a.due_date ? `${a.due_date < today ? "Was due" : a.due_date === today ? "Due today," : "Due"} ${dueLabel(withDeadline(a, row))}` : "No due date"}
         </p>
+        {a.schoolwork&&normalized&&<>
+          {row?.due_date&&row.due_date!==a.due_date&&<p>Original Classroom deadline · {prettyDate(row.due_date)}</p>}
+          <Evidence index={normalized.index} id={a.schoolwork.id} parent/>
+          {normalized.log.map((h,n)=>h.before_doc?.date&&h.before_doc.date!==h.after_doc.date?<p key={n}>{h.reason} · {h.before_doc.date} → {h.after_doc.date}</p>:null)}
+          <Link className={link} href={"/parent/classwork/review?id="+a.schoolwork.id}>Review sources and changes</Link>
+        </>}
         <HomeworkStatus a={a} today={today} name={student?.display_name} />
         <p className="text-stone-600">These marks change reminders here. They won’t submit work to Classroom.</p>
         <div className="space-y-1 border-t border-stone-200 pt-3">

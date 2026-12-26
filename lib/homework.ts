@@ -11,13 +11,16 @@ import type { AssignmentRow } from "@/lib/types";
  */
 export type HomeworkState = "done" | "says_done" | "not_needed" | "missing" | "todo";
 
-type Marks = Pick<AssignmentRow, "status" | "due_date" | "student_done_at" | "parent_mark">;
+type Marks = Pick<AssignmentRow, "status" | "due_date" | "student_done_at" | "parent_mark" | "schoolwork">;
 
 export function homeworkState(a: Marks, today: string): HomeworkState {
+  const sw = a.schoolwork;
+  if (sw && (sw.state !== "active" || !["assignment","assessment"].includes(sw.kind))) return "not_needed";
   if (a.parent_mark === "not_needed") return "not_needed";
   if (a.parent_mark === "done" || a.status === "submitted" || a.status === "graded") return "done";
+  if (sw?.kind === "assessment" && sw.mode === "in_class" && a.due_date && a.due_date < today) return "not_needed";
   if (a.student_done_at) return "says_done";
-  if (a.status === "missing" || (a.due_date !== null && a.due_date < today)) return "missing";
+  if ((a.status === "missing" && !(sw?.override && a.due_date && a.due_date >= today)) || (a.due_date !== null && a.due_date < today)) return "missing";
   return "todo";
 }
 
@@ -54,6 +57,7 @@ export function groupHomework<T extends Marks>(all: T[], today: string): { todo:
   const missing: T[] = [];
   const closed: T[] = [];
   for (const a of all) {
+    if (a.schoolwork?.state === "merged") continue;
     const s = homeworkState(a, today);
     (s === "missing" ? missing : s === "todo" || s === "says_done" ? todo : closed).push(a);
   }

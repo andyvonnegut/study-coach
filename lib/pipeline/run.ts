@@ -1,3 +1,4 @@
+import { normalizeStep } from "@/lib/schoolwork/process";
 import { localDate } from "@/lib/dates";
 import { PIPELINE_STOP, classifyLlmError, friendlyLlmMessage, type LlmError } from "@/lib/llm-errors";
 import { db, must } from "@/lib/supabase/admin";
@@ -30,6 +31,7 @@ const STEPS: { name: StepName; usesModel: boolean; run: (ctx: StepContext) => Pr
   { name: "sheets", usesModel: true, run: sheetsStep },
   { name: "evaluate", usesModel: true, run: evaluateStep },
   { name: "refine", usesModel: true, run: refineStep },
+  { name: "normalize", usesModel: true, run: normalizeStep },
   { name: "plan", usesModel: false, run: planStep },
   { name: "author", usesModel: true, run: authorStep },
   { name: "verify", usesModel: true, run: verifyStep },

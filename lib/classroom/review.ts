@@ -112,7 +112,7 @@ export async function attachmentBlocks(files: ReviewFile[], opts: { labels?: str
       continue;
     }
     const base64 = Buffer.from(await data.arrayBuffer()).toString("base64");
-    blocks.push({ type: "text", text: `${labels[i]}:` });
+    blocks.push({ type: "text", text: `${opts.labels?labels[i]:labels[i].replace(/^Attachment \d+/, "Attachment "+(sent.length+1))}:` });
     if (f.file.content_type === "application/pdf") blocks.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: base64 } });
     else blocks.push({ type: "image", source: { type: "base64", media_type: f.file.content_type as "image/jpeg" | "image/png" | "image/gif" | "image/webp", data: base64 } });
     sent.push(f);

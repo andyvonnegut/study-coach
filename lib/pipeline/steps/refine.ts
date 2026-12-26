@@ -1,3 +1,5 @@
+import { rememberFiles } from "@/lib/schoolwork/process";
+import { batchSchema, instructions, version } from "@/lib/schoolwork/model";
 import { db, must } from "@/lib/supabase/admin";
 import { callStructured, modelFor } from "@/lib/llm";
 import { refineContextPrompt } from "@/lib/prompts";
@@ -59,19 +61,21 @@ export async function refineClass(cls: ClassRow, ctx: Pick<StepContext, "today" 
     attachments: describeFiles(attached.sent),
   });
 
+  const withFiles = ContextRefineSchema.extend({ schoolwork: batchSchema });
   const out = await callStructured({
     purpose: "refine-context",
     tier: "author",
-    promptVersion: refineContextPrompt.version,
-    system: [{ type: "text", text: refineContextPrompt.system, cache_control: { type: "ephemeral" } }],
+    promptVersion: attached.sent.length ? refineContextPrompt.version + version : refineContextPrompt.version,
+    system: [{ type: "text", text: refineContextPrompt.system + (attached.sent.length ? "\nFor the schoolwork field only, use the numbered attachments as sources. " + instructions : ""), cache_control: { type: "ephemeral" } }],
     // files first, then the text that says what to do with them
     content: attached.blocks.length ? [...attached.blocks, { type: "text", text: prompt }] : prompt,
-    schema: ContextRefineSchema,
+    schema: attached.sent.length ? withFiles : ContextRefineSchema,
     effort: "medium",
     // The notes for a class with a lot of material, plus the thinking before them, pass 8,000 tokens.
     maxTokens: 20_000,
     timeoutMs: attached.blocks.length ? 240_000 : 150_000,
   });
+  if ("schoolwork" in out) await rememberFiles(attached.sent, batchSchema.parse(out.schoolwork), ctx.today);
   // Shown once, whatever the review made of them. A copy that could not be read is not offered again either.
   await markReviewed(picked.send);
   const done = (outcome: RefineOutcome["outcome"]): RefineOutcome => ({ outcome, filesWaiting: picked.waiting });
