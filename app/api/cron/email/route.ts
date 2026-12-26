@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   try {
     if (!bearerOk(request, env.cronSecret())) throw new HttpError(401, "Unauthorized.");
     const daily = await sendDailyUpdate();
-    // TEMPORARY (lib/catchup.ts): the student's list of older work that is not handed in.
+    // Parents still get a one-time notice when the older work is complete.
     const catchUp = await sendCatchUp().catch((e) => ({ state: "failed", error: e instanceof Error ? e.message : String(e) }));
     return Response.json({ ...daily, catchUp });
   } catch (e) {

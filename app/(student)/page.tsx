@@ -4,7 +4,7 @@ import { requirePage } from "@/lib/auth";
 import { addDays, prettyDate, prettyTime, weekday } from "@/lib/dates";
 import { getLlmStatus } from "@/lib/llm";
 import { friendlyLlmMessage } from "@/lib/llm-errors";
-import { readPlan } from "@/lib/student/plan";
+import { readPlan, todayPriorities } from "@/lib/student/plan";
 import { Planner } from "./plan/Planner";
 import { studentPractice } from "@/lib/student/recommend";
 import { studentWorkload, type StudentTask } from "@/lib/student/workload";
@@ -51,14 +51,10 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
   const [work, status, done] = await Promise.all([studentWorkload(profile), getLlmStatus(), recentPractice(profile.id)]);
   const [[practice], plan] = await Promise.all([studentPractice(profile.id, work), readPlan(profile.id, work)]);
   const { today, due, pending, catchUp, undated } = work;
-  const items = [...plan.tasks, ...plan.steps].sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"));
-  const open = items.filter((item) => !item.completed);
-  const planned = open.some((item) => item.due_date && item.due_date <= today);
-  const next = planned && work.next?.date !== today && !catchUp.length ? null : work.next;
+  const { items, open, next, summary, reason } = todayPriorities(work, plan);
   const tomorrow = addDays(today, 1);
   const monday = addDays(today, 8 - (weekday(today) || 7));
   const through = addDays(monday, 6);
-  const todayCount = due.filter((t) => t.date === today).length + plan.tasks.filter((t) => !t.completed && t.due_date === today).length;
   const days = new Map<string, StudentTask[]>();
   for (const t of due) {
     if (!t.date || t.date > through) continue;
@@ -68,7 +64,6 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
   const busy = [...days].find(([day, tasks]) => day > today && tasks.length >= 3);
   const later = [...days].map(([date, tasks]) => ({ date, tasks: tasks.filter((t) => t !== next) })).filter((g) => g.tasks.length);
   const behind = catchUp.filter((t) => t !== next);
-  const reason = next && next === catchUp[0] ? "Catch up" : next?.date === today ? "Start here" : next?.date ? "Get ahead" : "Open worksheet";
 
   return (
     <div className="space-y-4">
@@ -78,7 +73,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
           <time dateTime={today} className="text-sm text-stone-600">{prettyDate(today)}</time>
         </div>
         <p className="mt-1 text-sm font-medium text-stone-700">
-          {[todayCount ? `${todayCount} due today` : work.stale ? "No deadlines listed for today" : "Nothing due today", catchUp.length && `${catchUp.length} to catch up`, pending.length && `${pending.length} to confirm`].filter(Boolean).join(" · ")}
+          {summary}
         </p>
         <p className={`mt-1 text-xs ${work.stale ? "text-amber-800" : "text-stone-500"}`}>{work.sync}</p>
       </div>

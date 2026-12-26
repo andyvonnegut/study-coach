@@ -10,6 +10,7 @@ import { sendOnce, type SendResult } from "@/lib/email";
 import { env } from "@/lib/env";
 import { homeworkState, type HomeworkState } from "@/lib/homework";
 import { recommendedSets } from "@/lib/session/recommend";
+import { studentReminder } from "@/lib/student/reminder";
 import { db, must } from "@/lib/supabase/admin";
 import type { AssignmentRow, ClassRow, ClassworkChangeRow, ClassworkRow, HomeworkChangeRow, Profile, SessionRow } from "@/lib/types";
 
@@ -195,15 +196,17 @@ export async function sendDailyUpdate(opts: { onlyTo?: string; now?: Date } = {}
   const errors: string[] = [];
   for (const [email, role] of env.allowedEmails()) {
     if (opts.onlyTo && opts.onlyTo !== email) continue;
-    const prefs = { ...DEFAULT_PREFS[role], ...(profiles.find((p) => p.email === email)?.reminder_prefs ?? {}) } as Profile["reminder_prefs"];
+    const profile = profiles.find((p) => p.email === email);
+    const prefs = { ...DEFAULT_PREFS[role], ...(profile?.reminder_prefs ?? {}) } as Profile["reminder_prefs"];
     if (!opts.onlyTo && prefs.enabled === false) continue;
     try {
+      const reminder = role === "student" ? await studentReminder(profile?.role === "student" ? profile : undefined, opts.now) : null;
       const r = await sendOnce({
         kind: "daily_update",
         to: email,
-        subject: dailySubject(data),
+        subject: reminder?.subject ?? dailySubject(data),
         identity: opts.onlyTo ? [data.date, "copy", String((opts.now ?? new Date()).getTime())] : [data.date],
-        body: createElement(DailyUpdate, data),
+        body: reminder?.body ?? createElement(DailyUpdate, data),
       });
       results[r]++;
     } catch (e) {

@@ -62,3 +62,16 @@ export async function readPlan(studentId: string, work: Pick<StudentWorkload, "d
   const byDate = (a: PlanItem, b: PlanItem) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999");
   return { tasks: tasks.sort(byDate), steps: steps.sort(byDate) };
 }
+
+/** Keep the first action and counts in the daily reminder in sync with Today. */
+export function todayPriorities(work: StudentWorkload, plan: Awaited<ReturnType<typeof readPlan>>) {
+  const { today, due, pending, catchUp } = work;
+  const items = [...plan.tasks, ...plan.steps].sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"));
+  const open = items.filter((item) => !item.completed);
+  const planned = open.some((item) => item.due_date && item.due_date <= today);
+  const next = planned && work.next?.date !== today && !catchUp.length ? null : work.next;
+  const todayCount = due.filter((t) => t.date === today).length + plan.tasks.filter((t) => !t.completed && t.due_date === today).length;
+  const reason = next && next === catchUp[0] ? "Catch up" : next?.date === today ? "Start here" : next?.date ? "Get ahead" : "Open worksheet";
+  const summary = [todayCount ? `${todayCount} due today` : work.stale ? "No deadlines listed for today" : "Nothing due today", catchUp.length && `${catchUp.length} to catch up`, pending.length && `${pending.length} to confirm`].filter(Boolean).join(" · ");
+  return { items, open, planned, next, summary, reason };
+}
