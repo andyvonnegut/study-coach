@@ -402,15 +402,15 @@ Covered: answer comparison, the exactly-one-correct check, figure/answer agreeme
 
 Raw Classroom posts stay in Classwork. After class notes are reviewed, the normalize step reads individual posts in active classes, including Stream announcements, and reuses evidence from teacher file reviews. It can find multiple tasks in one post, match repeated instructions to existing work, and link a study guide to an assessment. The formal Classroom record still supplies grades, submission status and the original deadline. A newer explicit teacher change controls the effective deadline. A parent can resolve uncertain matches, correct items, dismiss them or separate a source under **Classwork → Schoolwork review**. Clear inferred assignments participate in the normal overdue rules. In-class assessments expire after their date.
 
-The additive schoolwork migration is required before rollout. The first pass includes the last 30 days plus open work. Earlier assignments remain available for matching. The administrative script uses the same private service connection and model budget as the app. It prints aggregate counts only.
+The additive schoolwork migration is required before rollout. The first pass includes the last 30 days plus open work. Earlier assignments remain available for matching. The administrative script uses the same private service connection and model budget as the app. Vercel can mask sensitive variables on export. Supply a valid Claude key in the local environment and verify that both environment files point to the intended database. It prints aggregate counts only.
 
 ```sh
 # Estimate without model calls
-npx tsx --env-file=.env.vercel.local scripts/schoolwork.ts
+npx tsx --env-file=.env.vercel.local --env-file=.env.local scripts/schoolwork.ts
 # Cache and preview one batch per active class (uses the model budget)
-npx tsx --env-file=.env.vercel.local scripts/schoolwork.ts --preview
+npx tsx --env-file=.env.vercel.local --env-file=.env.local scripts/schoolwork.ts --preview
 # Process remaining batches silently. Safe to resume after interruption.
-npx tsx --env-file=.env.vercel.local scripts/schoolwork.ts --apply
+npx tsx --env-file=.env.vercel.local --env-file=.env.local scripts/schoolwork.ts --apply
 ```
 
 The script sends no emails. The next daily summary includes current obligations. Review pipeline counts and schoolwork-extract and schoolwork-match spending in the existing job and usage records. Failures leave the raw sync intact and pending work retries on a later run.

@@ -7,10 +7,14 @@ import { classifyLlmError } from "@/lib/llm-errors";
 
 async function run() {
   const apply = process.argv.includes("--apply");
+  // Vercel may mask sensitive values in exports. Support the project's local Claude alias.
+  if (process.env.claude_API_KEY && (process.env.ANTHROPIC_API_KEY?.trim().length ?? 0) < 24) {
+    process.env.ANTHROPIC_API_KEY = process.env.claude_API_KEY;
+  }
   const preview = process.argv.includes("--preview");
   const tz = must(await db().from("profiles").select("timezone").eq("role", "student").limit(1)) as { timezone: string }[];
   const today = localDate(tz[0]?.timezone ?? "America/New_York");
-  const classes = must(await db().from("classes").select("id").eq("active", true)) as { id: string }[];
+  const classes = must(await db().from("classes").select("id").eq("active", true).order("id")) as { id: string }[];
   const initial = await monthUsage();
   let posts = 0,
     files = 0,
@@ -20,7 +24,7 @@ async function run() {
     for (const j of course.jobs) {
       if (j.file) files++;
       else posts++;
-      if (!j.cache?.result) input += j.post.description.length / 3 + 700 + (j.file ? 4000 : 0);
+      if (!j.cache?.result) input += j.post.description.length / 3 + 700 + (j.file ? 20000 : 0);
     }
   }
   const estimate = costUsd(modelFor("light"), { input_tokens: Math.ceil(input * 2), output_tokens: 450 * (posts + files) });
@@ -53,10 +57,6 @@ async function run() {
 }
 run().catch((e) => {
   const err = classifyLlmError(e);
-  console.error(
-    "Backfill stopped",
-    err.code,
-    e instanceof Error ? e.message.replace(/https?:\/\/\S+|[A-Za-z0-9_-]{20,}/g, "[redacted]").slice(0, 140) : "",
-  );
+  console.error("Backfill stopped", err.code, "Check project credentials, usage limits and pending schoolwork batches.");
   process.exitCode = 1;
 });

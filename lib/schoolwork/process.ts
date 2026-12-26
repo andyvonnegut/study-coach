@@ -201,7 +201,7 @@ export async function processCourse(c: Course, today: string, opts: { preview?: 
       return bytes <= (j.file ? 20000000 : 50000);
     })
     .slice(0, first?.cache?.attempts ? 1 : first?.file ? 4 : 8);
-  if (next.length && (!c.jobs.some(j=>j.cache?.result) || !first?.file)) await extract(next, !!opts.backfill);
+  if (next.length && !c.jobs.some((j) => j.cache?.result)) await extract(next, !!opts.backfill);
   const ready = c.jobs
     .filter((j) => j.cache?.result)
     .sort((a, b) => (a.post.posted_date ?? "").localeCompare(b.post.posted_date ?? ""))

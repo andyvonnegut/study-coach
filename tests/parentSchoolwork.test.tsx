@@ -73,3 +73,16 @@ it("keeps imported work editable, marks and undoes in place and returns to Homew
   await expect(deleteAssignment(form)).rejects.toThrow("/parent/homework");
   expect(fake.rows("assignments")).toHaveLength(0);
 });
+
+it("prioritizes tasks and changes while keeping uncertain materials available", async () => {
+  const { default: Review } = await import("@/app/parent/classwork/review/page");
+  fake.seed("schoolwork_items", ["material","assignment","update"].map(kind=>({
+    id:kind, class_id:"c", state:"review", doc:{kind,title:"Check "+kind,topics:[],requirements:[]}
+  })));
+  const html=render(await Review({searchParams:Promise.resolve({focus:"tasks"})}));
+  expect(html).toContain("Tasks and changes (2)");
+  expect(html).toContain("Check assignment");
+  expect(html).toContain("Check update");
+  expect(html).not.toContain("Check material");
+  expect(render(await Review({searchParams:Promise.resolve({})}))).toContain("Check material");
+});

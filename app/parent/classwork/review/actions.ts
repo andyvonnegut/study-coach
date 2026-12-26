@@ -46,6 +46,7 @@ export async function decide(form: FormData) {
     write({ ...original, doc: { ...original.doc, date, requirements, topics, override: true } }, "Parent kept remaining sources");
     changes.sources.push({ ...source, item_id: id });
   } else if (operation === "merge") {
+    if (!form.get("target")) return;
     const choice = z.uuid().parse(form.get("target"));
     const target = c.items.find((i) => i.id === choice && i.id !== original.id && ["active", "cancelled"].includes(i.state));
     const a = c.assignments.find((a) => a.id === choice && !a.schoolwork && !c.items.some((i) => i.assignment_id === a.id));
@@ -93,6 +94,18 @@ export async function decide(form: FormData) {
     const doc = {
       ...original.doc,
       kind,
+      mode: z.enum(["paper", "online", "in_class", "unknown"]).parse(form.get("mode")),
+      requirements: [
+        ...new Set(
+          z
+            .string()
+            .max(5000)
+            .parse(form.get("requirements"))
+            .split("\n")
+            .map((s) => s.trim())
+            .filter(Boolean),
+        ),
+      ],
       title,
       date,
       override: true,

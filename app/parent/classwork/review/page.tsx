@@ -3,22 +3,28 @@ import { requirePage } from "@/lib/auth";
 import { db, must } from "@/lib/supabase/admin";
 import { Card, Empty } from "@/components/ui";
 import { Evidence } from "@/components/classwork/Evidence";
-import { kinds } from "@/lib/schoolwork/model";
+import { kinds, type Item } from "@/lib/schoolwork/model";
 import { schoolworkIndex, history } from "@/lib/schoolwork/view";
 import { decide } from "./actions";
 
+const priority = (i: Item) => ["assignment", "assessment", "update", "reminder"].includes(i.doc.kind);
 const input = "block mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-base";
 const button = "rounded-lg border border-stone-300 px-3 py-2 font-medium";
-export default async function Review({ searchParams }: { searchParams: Promise<{ id?: string; q?: string; all?: string }> }) {
+export default async function Review({
+  searchParams,
+}: {
+  searchParams: Promise<{ id?: string; q?: string; all?: string; focus?: string }>;
+}) {
   await requirePage("parent");
-  const { id, q, all } = await searchParams;
+  const { id, q, all, focus } = await searchParams;
   const index = await schoolworkIndex(true);
   const classes = must(await db().from("classes").select("id,name,schoolwork_revision")) as {
     id: string;
     name: string;
     schoolwork_revision: number;
   }[];
-  const count = index.all.filter((i) => i.state === "review").length;
+  const pending = index.all.filter((i) => i.state === "review");
+  const count = pending.length;
   const rows = index.all.filter(
     (i) =>
       i.state !== "merged" &&
@@ -26,8 +32,10 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
         ? i.id === id
         : q
           ? [i.doc.title, i.doc.description, ...i.doc.topics].join(" ").toLowerCase().includes(q.toLowerCase())
-          : all || i.state === "review"),
+          : all || (i.state === "review" && (!focus || priority(i)))),
   );
+  if (!id && !q && !all)
+    rows.sort((a, b) => Number(priority(b)) - Number(priority(a)) || (a.doc.date ?? "9999").localeCompare(b.doc.date ?? "9999"));
   const item = id ? rows[0] : null;
   const related = item
     ? index.all.filter((i) => i.id !== id && i.class_id === item.class_id && ["active", "cancelled"].includes(i.state))
@@ -49,10 +57,19 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
         ← Classwork
       </Link>
       <h1 className="text-2xl font-bold">Schoolwork review</h1>
-      <div className="flex gap-4 font-medium text-indigo-700">
+      <div className="flex flex-wrap gap-4 font-medium text-indigo-700">
+        <Link href="?focus=tasks" aria-current={focus ? "page" : undefined} className={focus ? "underline" : ""}>
+          Tasks and changes ({pending.filter(priority).length})
+        </Link>
         <Link href="/parent/classwork/review">Needs review ({count})</Link>
         <Link href="?all=1">All items</Link>
       </div>
+      {!id && !all && !q && (
+        <p className="text-stone-600">
+          These suggestions are waiting for you. They won’t change homework or reminders until you confirm them. Check for
+          existing work before adding a new task.
+        </p>
+      )}
       <form className="flex items-end gap-2">
         <input
           className={input}
@@ -90,6 +107,25 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
                 Title
                 <input name="title" className={input} maxLength={300} defaultValue={i.doc.title} />
               </label>
+              <label className="block">
+                Requirements, one per line
+                <textarea
+                  className={input}
+                  name="requirements"
+                  rows={3}
+                  maxLength={5000}
+                  defaultValue={i.doc.requirements.join("\n")}
+                />
+              </label>
+              <label className="block">
+                How the work is done
+                <select className={input} name="mode" defaultValue={i.doc.mode}>
+                  <option value="unknown">Unspecified</option>
+                  <option value="paper">On paper</option>
+                  <option value="online">Online</option>
+                  <option value="in_class">In class</option>
+                </select>
+              </label>
               <div className="grid gap-2 sm:grid-cols-2">
                 <label>
                   Category
@@ -109,7 +145,7 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
               <div className="flex flex-wrap gap-2">
                 {i.doc.kind !== "update" && (
                   <button className="rounded-lg bg-indigo-600 px-3 py-2 font-medium text-white" name="operation" value="save">
-                    Confirm and save
+                    {i.doc.target && i.state === "review" ? "Save as a separate item" : "Confirm and save"}
                   </button>
                 )}
                 <button className={button} name="operation" value="dismiss">
@@ -124,7 +160,12 @@ export default async function Review({ searchParams }: { searchParams: Promise<{
               {(related.length > 0 || tasks.length > 0) && (
                 <details open={i.doc.kind === "update" || !!i.doc.target}>
                   <summary className="cursor-pointer font-medium">Combine with existing work</summary>
-                  <select aria-label="Existing work" name="target" className={input + " mb-2"} defaultValue={i.doc.target ?? ""}>
+                  <select
+                    aria-label="Existing work"
+                    name="target"
+                    className={input + " mb-2"}
+                    defaultValue={related.find((r) => r.assignment_id === i.doc.target)?.id ?? i.doc.target ?? ""}
+                  >
                     <option value="">Choose the same work</option>
                     {related.map((r) => (
                       <option key={r.id} value={r.id}>
