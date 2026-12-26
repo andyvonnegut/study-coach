@@ -121,7 +121,14 @@ export function selectWorkload({ today, timezone, classes, assignments, items, s
   const stale = !last || freshness.stale || freshness.last?.ok === false || Boolean(last.problems?.length);
   const sync = last ? `Classroom last checked ${new Date(last.received_at).toLocaleString("en-US", { timeZone: timezone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${stale ? ". Check Classroom for updates." : ""}`
     : "Classroom hasn’t synced yet. Check with your teacher for any other work.";
-  return { today, classes, due, catchUp, pending, closed, undated, next, win, sync, stale };
+  const todayCount = due.filter((t) => t.date === today).length;
+  const summary = [
+    todayCount ? `${todayCount} due today` : stale ? "No deadlines listed for today" : "Nothing due today",
+    catchUp.length && `${catchUp.length} to catch up`,
+    pending.length && `${pending.length} to confirm`,
+  ].filter(Boolean).join(" · ");
+  const reason = next && next === catchUp[0] ? "Catch up" : next?.date === today ? "Start here" : next?.date ? "Get ahead" : "Open worksheet";
+  return { today, classes, due, catchUp, pending, closed, undated, next, reason, summary, win, sync, stale };
 }
 
 export type StudentWorkload = ReturnType<typeof selectWorkload>;

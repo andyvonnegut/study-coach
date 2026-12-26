@@ -200,11 +200,11 @@ Nothing else changes: storage, de-duplication, extraction and everything after i
 
 ## How it works
 
-### Student planning
+### Student deadlines
 
-Today puts work due today first, followed by catch-up and upcoming deadlines. A student can add a personal task with an optional class and date, move suggested steps before a project or test, and plan a short study block. The 5-minute suggestion links to normal resumable practice. It does not shorten or rescore a session. Personal plans are stored by student in `student_tasks` and cannot reschedule teacher work.
+Today puts work due today first, followed by catch-up and upcoming deadlines. The daily student reminder uses the same priorities.
 
-Apply the `20261229000001_student_deadlines.sql` and `20261229000002_student_tasks.sql` migrations before updating the app. Refresh the Apps Script code or restart the browser collector with the updated version to include clock times in future snapshots. The collector time zone should match the student’s. The app keeps untimed deadlines date-only.
+Apply the `20261229000001_student_deadlines.sql` migration before updating the collector. Refresh the Apps Script code or restart the browser collector with the updated version to include clock times in future snapshots. The collector time zone should match the student’s. The app keeps untimed deadlines date-only.
 
 ### Parent view
 
@@ -239,7 +239,7 @@ The result is stored per class per day in `class_days` and shown under **Homewor
 
 ### Daily email
 
-At 3 PM Eastern, students with daily email enabled get one short plan with links to their work, including catch-up items. Parents receive a separate check-in covering missing work, hand-ins to confirm, deadlines, feedback and practice. It warns when Classroom updates are incomplete. **More → Daily email** lets a parent preview the message, send a test copy when delivery is configured and open the full activity list.
+At 3 PM Eastern, students with daily email enabled get one short reminder with links to their work, including catch-up items. Parents receive a separate check-in covering missing work, hand-ins to confirm, deadlines, feedback and practice. It warns when Classroom updates are incomplete. **More → Daily email** lets a parent preview the message, send a test copy when delivery is configured and open the full activity list.
 
 Parents can control daily email, the weekly digest and alerts separately in Settings. The digest runs with the daily job on the selected day, normally around 2:30 PM Eastern. The schedules in `vercel.json` follow daylight saving time. On the Hobby plan a schedule can start up to 15 minutes late.
 

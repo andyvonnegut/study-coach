@@ -36,7 +36,7 @@ export async function catchUpList(): Promise<CatchUpItem[]> {
 
 export type CatchUpResult = { state: "waiting" | "stale" | "finished"; left: number; results: SendResult[] };
 
-/** Student catch-up is part of the daily plan. Only the one-time parent notice remains here. */
+/** Student catch-up is part of the daily reminder. Only the one-time parent notice remains here. */
 export async function sendCatchUp(now: Date = new Date()): Promise<CatchUpResult> {
   const fresh = await classroomFreshness(now);
   if (!fresh.lastOk || fresh.stale || fresh.last?.ok === false || fresh.lastOk.problems?.length) {

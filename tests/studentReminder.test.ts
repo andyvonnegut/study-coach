@@ -66,22 +66,21 @@ describe("Student daily email", () => {
     expect(html).not.toContain("Nothing due today");
   });
 
-  it("prioritizes personal tasks without including private titles, and isolates recipients", async () => {
+  it("links students to upcoming homework and isolates recipients", async () => {
     vi.stubEnv("ALLOWED_EMAILS", "kid@example.com:student,new@example.com:student,parent@example.com:parent");
     fake.seed("profiles", [profile]);
-    fake.seed("student_tasks", [{ student_id: "kid", title: "Private task", due_date: today }]);
     fake.seed("assignments", [homework("Essay", "2027-01-06")]);
     const result = await sendDailyUpdate({ now });
     expect(result.errors).toEqual([]);
     const messages = vi.mocked(sendOnce).mock.calls.map(([msg]) => msg);
     expect(messages.map((m) => m.to)).toEqual(["kid@example.com", "new@example.com", "parent@example.com"]);
     const [kid, guest, parent] = await Promise.all(messages.map((m) => render(m.body)));
-    expect(kid).toContain("1 due today");
-    expect(kid).toContain("https://coach.example.com/#my-plan");
-    expect(kid).not.toContain("Get ahead");
+    expect(kid).toContain("Get ahead · Essay");
+    expect(kid).toContain("https://coach.example.com/homework#task-Essay");
+    expect(kid).toContain("Due tomorrow");
     expect(guest).toContain("Sign in");
     expect(guest).not.toMatch(/Essay|due today/);
-    expect(parent).not.toContain("#my-plan");
-    expect(kid + guest + parent).not.toContain("Private task");
+    expect(guest).toContain('href="https://coach.example.com/"');
+    expect(parent).not.toContain("Get ahead · Essay");
   });
 });

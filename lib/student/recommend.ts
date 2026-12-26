@@ -30,7 +30,7 @@ export async function studentPractice(studentId: string, work: StudentWorkload) 
     Number(b.active) - Number(a.active) || Number(b.test) - Number(a.test) || b.created.localeCompare(a.created));
 }
 
-/** Use the student's ranked list for parent previews too, without loading personal plans. */
+/** Use the student's ranked list for parent previews too. */
 export async function practicePreviews(...args: Parameters<typeof studentWorkload>) {
   const work = await studentWorkload(...args);
   return studentPractice(args[0].id, work);
