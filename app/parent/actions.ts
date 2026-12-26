@@ -56,6 +56,7 @@ export async function deleteAssignment(form: FormData) {
   await db().from("question_sets").update({ status: "retired", assignment_id: null }).eq("assignment_id", id);
   must(await db().from("assignments").delete().eq("id", id).select("id"), "delete assignment");
   revalidatePath("/parent", "layout");
+  if (form.get("detail")) redirect("/parent/homework");
 }
 
 // ---------- classes and context ----------

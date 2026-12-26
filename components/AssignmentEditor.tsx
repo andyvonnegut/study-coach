@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ActionForm, ConfirmSubmit, Submit } from "@/components/Forms";
 import { input, label } from "@/components/ui";
 import { deleteAssignment, saveAssignment } from "@/app/parent/actions";
@@ -9,16 +10,17 @@ const TYPES = ["homework", "quiz", "test", "project", "reading"];
 const STATUSES = ["assigned", "missing", "submitted", "graded", "unknown"];
 
 /** One extracted assignment, correctable in place. */
-export function AssignmentEditor({ a, classes, open }: { a: AssignmentRow; classes: Pick<ClassRow, "id" | "name">[]; open?: boolean }) {
+export function AssignmentEditor({ a, classes, open, detail }: { a: AssignmentRow; classes: Pick<ClassRow, "id" | "name">[]; open?: boolean; detail?: boolean }) {
   return (
     <details open={open} className="rounded-xl border border-stone-200 bg-white">
       <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-2.5">
-        <span className="font-medium">{a.title}</span>
+        <span className="font-medium">{detail ? "Correct or remove assignment" : a.title}</span>
         <span className="text-sm text-stone-500">
           {classes.find((c) => c.id === a.class_id)?.name} · {a.type} · {a.due_date ? `due ${a.due_date}` : "no due date"} · {a.status}
         </span>
       </summary>
       <div className="space-y-3 border-t border-stone-200 p-3">
+        {!detail && <Link className="inline-block text-sm text-indigo-700 underline" href={`/parent/homework/${a.id}`}>View assignment</Link>}
         <ActionForm action={saveAssignment} className="grid gap-3 sm:grid-cols-2">
           <input type="hidden" name="id" value={a.id} />
           <div className="sm:col-span-2">
@@ -51,6 +53,7 @@ export function AssignmentEditor({ a, classes, open }: { a: AssignmentRow; class
         </ActionForm>
         <form action={deleteAssignment}>
           <input type="hidden" name="id" value={a.id} />
+          {detail && <input type="hidden" name="detail" value="1" />}
           <ConfirmSubmit confirmLabel="Yes, remove it">Not a real assignment? Remove</ConfirmSubmit>
         </form>
       </div>

@@ -34,7 +34,7 @@ export function Attachments({ list, copies, fileBase, mine, thumbs }: { list: Cl
         <ul className="space-y-0.5 text-xs text-stone-600">
           {rest.map((o) => (
             <li key={o.f.url}>
-              {mine && <span className="text-stone-500">Handed in: </span>}
+              {mine && <span className="text-stone-500">Student file: </span>}
               <a href={o.href} target="_blank" rel="noreferrer" className="text-indigo-700 underline">{o.f.title}</a>
               {o.f.kind && <span className="text-stone-400"> · {o.f.kind}</span>}
               {o.stored && <span className="text-stone-400"> · <a href={o.f.url} target="_blank" rel="noreferrer" className="underline">in Drive</a></span>}

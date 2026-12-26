@@ -51,6 +51,10 @@ it("shows the same actionable groups across Today, Homework and email, including
     expect(page.indexOf("Late")).toBeLessThan(page.indexOf("Check it"));
     expect(page.indexOf("Check it")).toBeLessThan(page.indexOf("First map"));
   }
+  for (const page of [html, list]) {
+    expect(page).toContain("/parent/homework/First map");
+    expect(page).toContain("/parent/homework/Last map");
+  }
   expect(list).toContain("Later quiz");
   expect(html).not.toContain("Later quiz");
   expect(html).toContain("may be out of date");

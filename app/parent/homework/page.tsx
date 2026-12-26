@@ -2,13 +2,10 @@ import Link from "next/link";
 import { Badge, Card, Empty, H2 } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
 import { localDate, prettyDate } from "@/lib/dates";
-import { homeworkState, parentHomework, parentStateLabel } from "@/lib/homework";
+import { homeworkState, parentHomework } from "@/lib/homework";
 import { db, must } from "@/lib/supabase/admin";
 import type { AssignmentRow, ClassDayRow, ClassRow, Profile } from "@/lib/types";
-import { setHomeworkMark } from "../actions";
-
-const TONE = { done: "green", says_done: "indigo", not_needed: "gray", missing: "red", todo: "amber" } as const;
-const small = "rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-800 hover:bg-stone-50";
+import { HomeworkStatus } from "./HomeworkStatus";
 
 export default async function ParentHomework({ searchParams }: { searchParams: Promise<{ class?: string; marked?: string }> }) {
   await requirePage("parent");
@@ -24,34 +21,19 @@ export default async function ParentHomework({ searchParams }: { searchParams: P
   const days = must(await db().from("class_days").select("*").eq("day", today), "class days") as ClassDayRow[];
   const withWork = classes.filter((c) => everything.some((a) => a.class_id === c.id));
 
-  const markButton = (a: AssignmentRow, mark: string, children: string) => (
-    <form action={setHomeworkMark}>
-      <input type="hidden" name="id" value={a.id} />
-      <input type="hidden" name="mark" value={mark} />
-      <input type="hidden" name="list" value="homework" />
-      {only && <input type="hidden" name="class" value={only} />}
-      <button aria-label={`${children} · ${a.title}`} className={small}>{children}</button>
-    </form>
-  );
   const row = (a: AssignmentRow) => {
     const s = homeworkState(a, today);
     return (
       <li key={a.id} id={a.id} className="flex scroll-mt-4 flex-wrap items-start justify-between gap-x-3 gap-y-2 py-3 target:bg-indigo-50">
         <div className="min-w-0 flex-1 basis-64 break-words">
-          <p className="font-medium">{a.source_url ? <a href={a.source_url} target="_blank" rel="noreferrer" className="underline decoration-stone-300">{a.title}</a> : a.title}</p>
+          <Link href={`/parent/homework/${a.id}${only ? `?class=${a.class_id}` : ""}`} className="font-medium text-indigo-700 underline decoration-indigo-200 underline-offset-2">{a.title}</Link>
           <p className="text-sm text-stone-600">
             {className(a.class_id)} · {a.due_date ? `${a.due_date < today ? "was due" : "due"} ${prettyDate(a.due_date)}` : "no due date"}
             {a.classroom_status ? ` · Classroom: ${a.classroom_status}` : ""}{a.grade ? ` · grade ${a.grade}` : ""}
           </p>
           {a.note && s !== "done" && s !== "not_needed" && <p className="mt-0.5 text-sm text-stone-600">{a.note}</p>}
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge tone={TONE[s]}>{parentStateLabel(a, today, students[0]?.display_name)}</Badge>
-          {s === "todo" || s === "missing" || s === "says_done" ? (
-            <>{markButton(a, "parent_done", "Mark done")}{markButton(a, "not_needed", "Not needed")}</>
-          ) : a.parent_mark ? markButton(a, "parent_undo", "Undo") : null}
-          {s === "says_done" && markButton(a, "parent_clear", "Not done")}
-        </div>
+        <HomeworkStatus a={a} today={today} name={students[0]?.display_name} list only={only} />
       </li>
     );
   };
@@ -73,12 +55,12 @@ export default async function ParentHomework({ searchParams }: { searchParams: P
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 [overflow-wrap:anywhere]">
       <h1 className="text-2xl font-bold tracking-tight">Homework</h1>
       {lastMarked && (
         <div id="marked" role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
-          <p>{lastMarked.title} · {parentStateLabel(lastMarked, today)}</p>
-          {markButton(lastMarked, "parent_undo", "Undo")}
+          <p>{lastMarked.title}</p>
+          <HomeworkStatus a={lastMarked} today={today} list only={only} />
         </div>
       )}
 

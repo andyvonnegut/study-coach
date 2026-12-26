@@ -17,7 +17,7 @@ export default async function ParentHome() {
   const [students, classes, work, sets, failed, flagged, sync] = await Promise.all([
     db().from("profiles").select("*").eq("role", "student").limit(1),
     db().from("classes").select("*"),
-    db().from("assignments").select("id, class_id, title, due_date, status, parent_mark, student_done_at"),
+    db().from("assignments").select("id, class_id, classwork_id, title, due_date, status, parent_mark, student_done_at"),
     db().from("question_sets").select("*").neq("status", "retired").order("created_at", { ascending: false }).limit(40),
     db().from("imports").select("*").eq("status", "failed").order("created_at", { ascending: false }).limit(5),
     db().from("questions").select("*").eq("flagged", true).limit(10),
@@ -35,6 +35,7 @@ export default async function ParentHome() {
   const courses = must(classes, "classes") as ClassRow[];
   const className = (id: string) => courses.find((c) => c.id === id)?.name ?? "";
   const all = must(work, "assignments") as AssignmentRow[];
+  const assignmentByPost = new Map(all.filter((a) => a.classwork_id).map((a) => [a.classwork_id, a.id]));
   const g = parentHomework(all, today);
   const practice = must(sets, "sets") as QuestionSetRow[];
   const review = practice.filter((s) => s.needs_parent_review && s.status !== "ready");
@@ -93,7 +94,7 @@ export default async function ParentHome() {
                   <ul className="space-y-2">
                     {items.slice(0, 2).map((a) => (
                       <li key={a.id} className="mt-2">
-                        <Link href={`/parent/homework#${a.id}`} className={link}>{a.title}</Link>
+                        <Link href={`/parent/homework/${a.id}`} className={link}>{a.title}</Link>
                         <p className="text-sm text-stone-600">
                           {className(a.class_id)} · {a.due_date ? `${a.due_date < today ? "was due" : "due"} ${prettyDate(a.due_date)}` : "no due date"}
                           {(tone === "red" || tone === "indigo") && ` · ${parentStateLabel(a, today, name)}`}
@@ -110,7 +111,7 @@ export default async function ParentHome() {
                 <summary className="cursor-pointer font-medium">Coming up through {prettyDate(addDays(today, 7))} <Badge>{g.week.length}</Badge></summary>
                 <ul className="mt-2 space-y-2">
                   {g.week.map((a) => (
-                    <li key={a.id}><Link href={`/parent/homework#${a.id}`} className={link}>{a.title}</Link>
+                    <li key={a.id}><Link href={`/parent/homework/${a.id}`} className={link}>{a.title}</Link>
                       <p className="text-stone-600">{className(a.class_id)} · due {prettyDate(a.due_date!)}</p>
                     </li>
                   ))}
@@ -179,7 +180,9 @@ export default async function ParentHome() {
                 <div key={cls.id}>
                   <p className="text-sm font-medium"><Link href={`/parent/classwork?class=${cls.id}&tab=days`} className="underline decoration-stone-300">{cls.name}</Link></p>
                   <ul className="ml-5 list-disc text-sm text-stone-700">
-                    {mine.map((l) => <li key={`${l.classwork_id}-${l.text}`}>{l.title} <span className="text-stone-500">· {l.text}</span></li>)}
+                    {mine.map((l) => <li key={`${l.classwork_id}-${l.text}`}>
+                      {assignmentByPost.has(l.classwork_id) ? <Link className={link} href={`/parent/homework/${assignmentByPost.get(l.classwork_id)}`}>{l.title}</Link> : l.title}{" "}
+                      <span className="text-stone-500">· {l.text}</span></li>)}
                   </ul>
                 </div>
               ))}

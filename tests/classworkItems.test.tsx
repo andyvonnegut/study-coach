@@ -23,7 +23,7 @@ describe("classwork items", () => {
     const html = renderToStaticMarkup(<ul><ClassworkItem row={a} files={files} fileBase="/api/parent/classwork/file" /></ul>);
     expect(html).toContain('href="/api/parent/classwork/file/f1"');
     expect(html).toContain('href="https://example.com/p"');
-    expect(html).toContain("Handed in: ");
+    expect(html).toContain("Student file: ");
     expect(html).toContain("Missing");
     expect(html).toContain("8/10");
     expect(html).toContain("due Jan 15");
