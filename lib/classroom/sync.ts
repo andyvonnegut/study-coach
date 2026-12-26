@@ -63,10 +63,11 @@ export type HomeworkSync = Pick<UpsertResult, "created" | "updated" | "unchanged
  */
 export async function syncHomework(classId: string, day: string, today: string = day, opts: { quiet?: boolean } = {}): Promise<HomeworkSync> {
   const rows = must(await db().from("classwork").select("*").eq("class_id", classId), "classwork") as ClassworkRow[];
-  // A normalized task can own an undated worksheet. Continue syncing its official
-  // submission status, even if the teacher never adds a Classroom due date.
-  const known = must(await db().from("assignments").select("classwork_id,schoolwork").eq("class_id", classId)) as Pick<AssignmentRow,"classwork_id"|"schoolwork">[];
-  const tracked = new Set(known.filter(a=>a.schoolwork).map(a=>a.classwork_id));
+  // Work already on the homework list keeps following its Classroom item, dated
+  // or not. An undated item stops being "missing" the moment it is handed in, and
+  // the list has to hear about that too.
+  const known = must(await db().from("assignments").select("classwork_id").eq("class_id", classId)) as Pick<AssignmentRow,"classwork_id">[];
+  const tracked = new Set(known.map(a=>a.classwork_id));
   const due = rows.filter(r=>isHomework(r)||(!r.removed_at && tracked.has(r.id)));
   const result = await upsertAssignments(classId, due.map(homeworkFrom), null, { day, quiet: opts.quiet, classroomIds: due.map(r=>r.id) });
   for (const [i, row] of result.rows.entries()) {

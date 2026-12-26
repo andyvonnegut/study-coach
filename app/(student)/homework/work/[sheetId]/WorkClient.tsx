@@ -7,7 +7,6 @@ import { Markdown } from "@/components/Markdown";
 import { btnPrimary, btnSecondary, Card, H2, input } from "@/components/ui";
 import type { WorkFeedbackRow } from "@/lib/coach/schema";
 import { startingPoint } from "@/lib/student/guidance";
-import { tickHomework } from "../../actions";
 
 export type WorkQuestion = {
   id: string;
@@ -25,8 +24,7 @@ type Props = {
   sheet: { id: string; title: string; instructions: string; passage: string; docUrl: string };
   questions: WorkQuestion[];
   whole: { feedback: WorkFeedbackRow | null; checksLeft: number };
-  meta: { className: string; due: string | null; classroomUrl: string | null; grade: number | null; classId?: string; practiceId?: string; closed?: string };
-  tick: { id: string; ticked: boolean } | null;
+  meta: { className: string; due: string | null; classroomUrl: string | null; grade: number | null; classId?: string; practiceId?: string; closed?: string; awaiting?: boolean };
 };
 
 /** Keep the teacher’s labels, including gaps for tasks done in the document. */
@@ -48,7 +46,7 @@ async function post(path: string, body: unknown): Promise<{ ok: boolean; json: C
 /** Whether what is in the box still matches what the feedback was written about. */
 const changedSince = (answer: string, fb: WorkFeedbackRow | null, checkedText: string | undefined) => Boolean(fb) && checkedText !== undefined && checkedText !== answer;
 
-export function WorkClient({ sheet, questions, whole, meta, tick }: Props) {
+export function WorkClient({ sheet, questions, whole, meta }: Props) {
   const answerable = questions.filter((q) => !q.inDocOnly);
   const [answers, setAnswers] = useState<Record<string, string>>(() => Object.fromEntries(answerable.map((q) => [q.id, q.answer])));
   const [saved, setSaved] = useState<Record<string, Saved>>({});
@@ -152,7 +150,7 @@ export function WorkClient({ sheet, questions, whole, meta, tick }: Props) {
 
       <nav aria-label="Worksheet" className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-stone-200 bg-stone-50 py-2 text-sm">
         <a href="#directions" className={link}>Directions</a>
-        <a href="#hand-in" className={btnPrimary}>{tick?.ticked || meta.closed ? "Check submission" : "Finish and hand in"}</a>
+        <a href="#hand-in" className={btnPrimary}>{meta.awaiting || meta.closed ? "Check submission" : "Finish and hand in"}</a>
       </nav>
       <Card>
         <div id="directions" className="scroll-mt-20 text-sm text-stone-700">
@@ -280,14 +278,7 @@ export function WorkClient({ sheet, questions, whole, meta, tick }: Props) {
             </li>
           )}
           <li>
-            {meta.closed ? <p>{meta.closed}</p> : tick?.ticked ? <p>Awaiting confirmation. {meta.classroomUrl && <a href={meta.classroomUrl} target="_blank" rel="noreferrer" className={link}>Check in Classroom</a>}</p> : <p>{meta.classroomUrl ? <a href={meta.classroomUrl} target="_blank" rel="noreferrer" className="font-medium text-indigo-700 underline">Open it in Classroom</a> : "Open it in Classroom"} and press <strong>Turn in</strong>. Marking it here only updates Study Coach.</p>}
-            {tick && (
-              <form action={tickHomework} className="mt-2">
-                <input type="hidden" name="id" value={tick.id} />
-                <input type="hidden" name="done" value={tick.ticked ? "0" : "1"} />
-                <button className={btnSecondary}>{tick.ticked ? "Undo" : "I turned it in"}</button>
-              </form>
-            )}
+            {meta.closed ? <p>{meta.closed}</p> : meta.awaiting ? <p>Awaiting confirmation. {meta.classroomUrl && <a href={meta.classroomUrl} target="_blank" rel="noreferrer" className={link}>Check in Classroom</a>}</p> : <p>{meta.classroomUrl ? <a href={meta.classroomUrl} target="_blank" rel="noreferrer" className="font-medium text-indigo-700 underline">Open it in Classroom</a> : "Open it in Classroom"} and press <strong>Turn in</strong>. Study Coach shows it as done after it next checks Classroom.</p>}
           </li>
         </ol>
       </Card>

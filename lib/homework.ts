@@ -4,7 +4,8 @@ import type { AssignmentRow } from "@/lib/types";
 /**
  * The one rule for whether a piece of homework is done.
  *  - done:       Classroom shows it turned in or graded, or a parent marked it done
- *  - says_done:  the student ticked "I did this" and Classroom has not confirmed yet
+ *  - says_done:  the student ticked it done in the app before that was retired, and neither
+ *                Classroom nor a parent has confirmed it. Nothing sets this any more.
  *  - not_needed: a parent dismissed it (old, optional, excused)
  *  - missing:    Classroom calls it missing, or its due date has passed
  *  - todo:       everything else
@@ -65,8 +66,7 @@ export function groupHomework<T extends Marks>(all: T[], today: string): { todo:
 }
 
 /** Disjoint groups for Today, the full parent homework list and the daily email.
- * A child's checkmark always deserves confirmation, even after the deadline.
- * The student list still keeps these items open so the child can undo a check. */
+ * A checkmark the child left earlier still deserves confirmation, even after the deadline. */
 export function parentHomework<T extends Marks>(all: T[], today: string) {
   const { todo, missing, closed } = groupHomework(all, today);
   const tomorrow = addDays(today, 1);

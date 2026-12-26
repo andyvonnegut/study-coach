@@ -7,7 +7,6 @@ let fake = new FakeDb();
 const profile = { id: "kid", timezone: "America/New_York" };
 vi.mock("@/lib/supabase/admin", () => ({ db: () => fake, must: mustImpl }));
 vi.mock("@/lib/auth", () => ({ requirePage: async () => profile }));
-vi.mock("@/app/(student)/homework/actions", () => ({ tickHomework: async () => {} }));
 import { studentWorkload } from "@/lib/student/workload";
 import StudentHomework from "@/app/(student)/homework/page";
 
@@ -57,7 +56,7 @@ describe("Student workload", () => {
     expect(plan.next?.ready).toBe(false);
   });
 
-  it("keeps missing-only and pending work actionable without an all-clear", async () => {
+  it("keeps missing-only and pending work visible without an all-clear, and gives the student no way to mark it done", async () => {
     fake.seed("assignments", [assignment("outstanding", null, { status: "missing" }), assignment("paper", null, { student_done_at: now.toISOString() })]);
     fake.seed("question_sets", [{ id: "p", assignment_id: "outstanding", status: "ready" }]);
     const html = renderToStaticMarkup(await StudentHomework());
@@ -67,7 +66,9 @@ describe("Student workload", () => {
     expect(html).toContain("Catch up");
     expect(html).not.toContain('type="checkbox"');
     expect(html).toContain("Awaiting confirmation");
-    expect(html).toContain(">Undo<");
+    expect(html).not.toContain(">Undo<");
+    expect(html).not.toContain("I turned it in");
+    expect(html).not.toContain("<form");
     expect(html).not.toContain("caught up on tracked homework");
   });
 });
@@ -82,5 +83,6 @@ it("shows undated paper work with its checklist and original teacher evidence",a
   const html=renderToStaticMarkup(await StudentHomework());
   expect(html).toContain("Use a ruler");
   expect(html).toContain("Bring your diagram");
-  expect(html).toContain("Finished on paper");
+  expect(html).not.toContain("Finished on paper");
+  expect(html).not.toContain("<form");
 });

@@ -2,7 +2,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/app/(student)/homework/actions", () => ({ tickHomework: async () => undefined }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => createElement("a", { href, ...rest }, children) }));
 
 import { WorkClient, numberedAnswers, type WorkQuestion } from "@/app/(student)/homework/work/[sheetId]/WorkClient";
@@ -19,7 +18,6 @@ describe("the worksheet page", () => {
       questions: [q({ answer: "it broke", checksLeft: 4, feedback: fb }), q({ id: "q2", label: "2", prompt: "Which word fits?", kind: "multiple_choice", options: ["calm", "uneasy"] }), q({ id: "q3", label: "3", prompt: "Draw the yard.", kind: "other", inDocOnly: true })],
       whole: { feedback: null, checksLeft: 5 },
       meta: { className: "English 8", classId: "eng", practiceId: "practice-1", due: "due tomorrow", classroomUrl: "https://classroom.google.com/c/AAA/a/BBB/details", grade: 8 },
-      tick: { id: "a1", ticked: false },
     }),
   );
 
@@ -49,18 +47,17 @@ describe("the worksheet page", () => {
     expect(numberedAnswers(questions, { q1: " First ", q2: "Ignored", q3: " ", q4: "Last" })).toBe("1. First\n\n4. Last");
   });
 
-  it("resumes at the hand-in checklist when writing is complete and shows a pending mark", () => {
+  it("resumes at the hand-in checklist when writing is complete and shows an earlier pending mark", () => {
     const complete = renderToStaticMarkup(createElement(WorkClient, {
       sheet: { id: "s", title: "Weather", instructions: "", passage: "", docUrl: "https://example.org" },
       questions: [q({ answer: "Draft" }), q({ id: "q2", label: "2", prompt: "Draw the sky.", inDocOnly: true })],
       whole: { feedback: null, checksLeft: 5 },
-      meta: { className: "English", due: null, classroomUrl: null, grade: null },
-      tick: { id: "a", ticked: true },
+      meta: { className: "English", due: null, classroomUrl: null, grade: null, awaiting: true },
     }));
     expect(complete).toMatch(/id="resume"[^>]*><div id="hand-in"/);
     expect(complete).toContain("Awaiting confirmation");
-    expect(complete).toContain(">Undo<");
-    expect(complete).not.toContain("I turned it in");
+    expect(complete).not.toContain(">Undo<");
+    expect(complete).not.toContain("<form");
     expect(complete).toContain("1 task in your document");
   });
 
@@ -73,7 +70,10 @@ describe("the worksheet page", () => {
     expect(html.match(/>Copy<\/button>/g)).toHaveLength(2); // one per question that can be answered here
     expect(html).toContain('href="https://docs.google.com/document/d/DOC1/edit"');
     expect(html).toContain("Open it in Classroom");
-    expect(html).toContain("I turned it in");
+    // Handing in happens in Classroom: the student cannot mark it done here.
+    expect(html).toContain("after it next checks Classroom");
+    expect(html).not.toContain("I turned it in");
+    expect(html).not.toContain("<form");
     expect(html).toContain("It never gives you the answer or the words");
   });
 });

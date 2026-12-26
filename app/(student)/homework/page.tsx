@@ -10,11 +10,9 @@ import { startingPoint } from "@/lib/student/guidance";
 import { studentWorkload, type StudentTask } from "@/lib/student/workload";
 import { db, must } from "@/lib/supabase/admin";
 import type { ClassworkRow } from "@/lib/types";
-import { tickHomework } from "./actions";
 
 const link = "text-sm font-medium text-indigo-700 underline";
 const primary = "rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700";
-const secondary = "rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium text-stone-700";
 
 export default async function StudentHomework() {
   const profile = await requirePage("student");
@@ -37,7 +35,6 @@ export default async function StudentHomework() {
   function row(t: StudentTask, check = false) {
     const a = t.assignment;
     const fb = t.classworkId ? feedback.get(t.classworkId) : undefined;
-    const mark = check ? "Undo" : t.classroom ? "I turned it in" : "Finished on paper";
     return (
       <li key={t.id} id={`task-${t.id}`} className="scroll-mt-4 py-3 first:pt-0 last:pb-0">
         <p className="wrap-anywhere font-semibold">{t.title}</p>
@@ -76,13 +73,6 @@ export default async function StudentHomework() {
             <a href={t.sourceUrl} target="_blank" rel="noreferrer" className={t.sheets.length && !check ? link : primary}>
               {t.classroom ? check ? "Check in Classroom" : "Open in Classroom" : "Open assignment"}
             </a>
-          )}
-          {a && !a.parent_mark && !(a.schoolwork?.mode==="in_class" && a.schoolwork.kind==="assessment") && (
-            <form action={tickHomework}>
-              <input type="hidden" name="id" value={a.id} />
-              <input type="hidden" name="done" value={check ? "0" : "1"} />
-              <button aria-label={`${mark} · ${t.title}`} className={secondary}>{mark}</button>
-            </form>
           )}
         </div>
         {fb && <WorkFeedback fb={fb} timezone={profile.timezone} />}

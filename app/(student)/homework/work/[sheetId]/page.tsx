@@ -43,8 +43,8 @@ export default async function HomeworkWorkPage({ params }: { params: Promise<{ s
         className: cls?.name ?? "", due: due && due + time, classroomUrl: item.source_url, grade: profile.grade_level ?? null,
         classId: item.class_id, practiceId: practice[0]?.id,
         closed: state === "not_needed" ? "Excused" : closed ? homework?.parent_mark === "done" ? "Confirmed at home" : "Submitted" : undefined,
+        awaiting: state === "says_done",
       }}
-      tick={homework && !closed ? { id: homework.id, ticked: state === "says_done" } : null}
     />
   );
 }

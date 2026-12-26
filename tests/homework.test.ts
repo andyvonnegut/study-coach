@@ -254,12 +254,11 @@ describe("done or not", () => {
     expect(planned.map((p) => p.assignment_id)).toEqual(["open"]);
   });
 
-  it("records who marked what", async () => {
-    await fake.from("assignments").insert({ id: "h1", class_id: "c1", title: "W", due_date: null, status: "assigned" });
-    expect((await markHomework("h1", "student_done", today)).student_done_at).toBeTruthy();
-    expect((await markHomework("h1", "not_needed", today)).parent_mark).toBe("not_needed");
+  it("records what a parent marked, and lets a parent clear a checkmark the student left earlier", async () => {
+    await fake.from("assignments").insert({ id: "h1", class_id: "c1", title: "W", due_date: null, status: "assigned", student_done_at: "2027-01-04T20:00:00Z" });
+    expect(await markHomework("h1", "not_needed", today)).toMatchObject({ parent_mark: "not_needed", student_done_at: "2027-01-04T20:00:00Z" });
     expect(await markHomework("h1", "parent_clear", today)).toMatchObject({ parent_mark: null, student_done_at: null });
-    expect(fake.rows<{ kind: string; to_value: string }>("homework_changes").map((c) => `${c.kind}:${c.to_value}`)).toEqual(["marked:student_done", "marked:not_needed", "marked:parent_clear"]);
+    expect(fake.rows<{ kind: string; to_value: string }>("homework_changes").map((c) => `${c.kind}:${c.to_value}`)).toEqual(["marked:not_needed", "marked:parent_clear"]);
   });
 });
 

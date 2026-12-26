@@ -14,6 +14,7 @@ import { describeFiles, FILES_PER_REVIEW, pickForReview } from "@/lib/classroom/
 import { courseKey, itemKey, Snapshot, type SnapshotItem } from "@/lib/classroom/snapshot";
 import { itemsOnRecord, syncHomework } from "@/lib/classroom/sync";
 import { buildDailyUpdate } from "@/lib/daily";
+import { homeworkState } from "@/lib/homework";
 import { sha256 } from "@/lib/ingest/hash";
 import { classworkFromScrape, upsertClasswork, withWork, type ClassworkInput } from "@/lib/ingest/classwork";
 import type { AssignmentRow, ClassRow, ClassworkChangeRow, ClassworkFileRow, ClassworkRow, ContextDoc, ImportRow } from "@/lib/types";
@@ -276,6 +277,16 @@ describe("the homework list follows classwork", () => {
     const cls = fake.rows<ClassRow>("classes")[0];
     expect(await syncHomework(cls.id, DAY)).toMatchObject({ created: 0, updated: 0, unchanged: 1 });
     expect(homework()).toHaveLength(1);
+  });
+
+  it("hears that undated missing work was handed in", async () => {
+    const lab = item({ id: "700000000004", title: "Lab write-up", status: "Missing" });
+    await applySnapshot(snap([lab]), { day: DAY });
+    expect(homework().map((a) => a.status)).toEqual(["missing"]);
+    // Handed in with no due date, the item is no longer homework by rule, but the row on the list still follows it.
+    await applySnapshot(snap([{ ...lab, status: "Turned in" }]), { day: DAY });
+    expect(homework().map((a) => [a.status, a.classroom_status])).toEqual([["submitted", "Turned in"]]);
+    expect(homeworkState(homework()[0], DAY)).toBe("done");
   });
 });
 

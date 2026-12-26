@@ -99,7 +99,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
           <h2 className="font-semibold">Awaiting confirmation</h2>
           <p className="mt-1 text-sm text-stone-600">Check that your work reached your teacher.</p>
           <TaskRows tasks={pending.slice(0, 2)} />
-          <Link href={`/homework#task-${pending[0].id}`} className={link}>Check status or undo</Link>
+          <Link href={`/homework#task-${pending[0].id}`} className={link}>Check status</Link>
         </Card>
       )}
 

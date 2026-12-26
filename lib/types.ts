@@ -85,7 +85,7 @@ export type AssignmentRow = {
   fingerprint?: string | null;
   first_seen?: string;
   last_seen?: string;
-  /** Set when the student ticks "I did this". */
+  /** A checkmark from when the student could mark work done in the app. No longer set; a parent can confirm or clear it. */
   student_done_at?: string | null;
   parent_mark?: "done" | "not_needed" | null;
   parent_mark_at?: string | null;

@@ -236,7 +236,7 @@ Apply the `20261229000001_student_deadlines.sql` migration before updating the c
 Every assignment the app learns about is a row in `assignments` (title, class, due date, Classroom's own status). Student **Homework** separates due work, catch-up, submissions awaiting confirmation, and completed or excused items. One rule (`lib/homework.ts`) decides the state:
 
 - **Done**: Classroom shows it turned in or graded, or a parent marked it done.
-- **Says done**: the student selected **I turned it in** or **Finished on paper**. This moves the assignment to **Awaiting confirmation** until Classroom or a parent confirms it. **Undo** restores the item.
+- **Says done**: a checkmark the student left when the app still let them mark work done. It stays under **Awaiting confirmation** until Classroom or a parent confirms or clears it. The student can no longer mark work done: Classroom decides, and a parent can mark paper work done.
 - **Not needed**: a parent dismissed it (old, optional, excused). It leaves the lists and the daily email.
 - **Missing**: Classroom calls it missing, or the due date has passed. Otherwise **To do**.
 
