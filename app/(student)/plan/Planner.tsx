@@ -51,14 +51,15 @@ export function Planner({ work, items, practice }: {
   const done = items.filter((i) => i.completed);
   const first = open[0];
   const dueNow = first?.due_date && first.due_date <= today;
-  const visible = open.filter((i) => i.due_date && i.due_date <= today).slice(0, 2);
+  const forToday = open.filter((i) => i.due_date && i.due_date <= today);
+  const visible = forToday.slice(0, 2);
   if (!visible.length && first && !first.assignment_id) visible.push(first);
   const later = open.slice(visible.length);
   const school = [...work.due.filter((t) => t.date === today), ...work.catchUp, ...work.due.filter((t) => t.date !== today), ...work.undated];
   const targets = school.slice(0, 2).map(({ title, href }) => ({ title, href }));
   if (first && (dueNow || !targets.length)) {
     const task = work.due.find((t) => t.id === first.assignment_id);
-    const target = { title: task ? `${task.title} · ${first.title}` : first.title, href: "#my-plan" };
+    const target = { title: task ? `${task.title} · ${first.title}` : first.title, href: task?.href ?? "#my-plan" };
     targets.splice(work.next && (work.next.date === today || work.catchUp.length) ? 1 : 0, 0, target);
   }
 
@@ -112,7 +113,7 @@ export function Planner({ work, items, practice }: {
     <Card>
       <div id="my-plan" className="scroll-mt-5">
         <div className="flex flex-wrap items-baseline justify-between gap-1">
-          <h2 className="font-semibold">My plan</h2>
+          <h2 className="font-semibold">My plan{forToday.length > 0 && <span className="text-sm font-normal text-stone-600"> · {forToday.length} for today</span>}</h2>
           <details className="open:w-full">
             <summary className={toggle}>Add task</summary>
             <TaskForm classes={classes} />

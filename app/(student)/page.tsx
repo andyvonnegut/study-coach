@@ -53,7 +53,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
   const { today, due, pending, catchUp, undated } = work;
   const items = [...plan.tasks, ...plan.steps].sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"));
   const open = items.filter((item) => !item.completed);
-  const planned = open.filter((item) => item.due_date && item.due_date <= today).length;
+  const planned = open.some((item) => item.due_date && item.due_date <= today);
   const next = planned && work.next?.date !== today && !catchUp.length ? null : work.next;
   const tomorrow = addDays(today, 1);
   const monday = addDays(today, 8 - (weekday(today) || 7));
@@ -68,8 +68,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
   const busy = [...days].find(([day, tasks]) => day > today && tasks.length >= 3);
   const later = [...days].map(([date, tasks]) => ({ date, tasks: tasks.filter((t) => t !== next) })).filter((g) => g.tasks.length);
   const behind = catchUp.filter((t) => t !== next);
-  const reason = next === catchUp[0] ? "Catch up" : next?.date === today ? "Start here" : next?.date ? "Get ahead" : "Open worksheet";
-
+  const reason = next && next === catchUp[0] ? "Catch up" : next?.date === today ? "Start here" : next?.date ? "Get ahead" : "Open worksheet";
 
   return (
     <div className="space-y-4">
@@ -79,7 +78,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
           <time dateTime={today} className="text-sm text-stone-600">{prettyDate(today)}</time>
         </div>
         <p className="mt-1 text-sm font-medium text-stone-700">
-          {[todayCount ? `${todayCount} due today` : work.stale ? "No deadlines listed for today" : "Nothing due today", catchUp.length && `${catchUp.length} to catch up`, pending.length && `${pending.length} to confirm`, planned && `${planned} in my plan today`].filter(Boolean).join(" · ")}
+          {[todayCount ? `${todayCount} due today` : work.stale ? "No deadlines listed for today" : "Nothing due today", catchUp.length && `${catchUp.length} to catch up`, pending.length && `${pending.length} to confirm`].filter(Boolean).join(" · ")}
         </p>
         <p className={`mt-1 text-xs ${work.stale ? "text-amber-800" : "text-stone-500"}`}>{work.sync}</p>
       </div>

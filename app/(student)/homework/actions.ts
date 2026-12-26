@@ -6,7 +6,7 @@ import { requirePage } from "@/lib/auth";
 import { localDate } from "@/lib/dates";
 import { markHomework } from "@/lib/homework-marks";
 
-/** The student ticks (or unticks) "I did this". Classroom and parents still have the last word. */
+/** Student marks are reversible until Classroom or a parent confirms submission. */
 export async function tickHomework(form: FormData) {
   const profile = await requirePage("student");
   const id = z.string().uuid().parse(String(form.get("id")));

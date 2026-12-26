@@ -237,6 +237,7 @@ export function WorkClient({ sheet, questions, whole, meta, tick }: Props) {
       <Card>
         <div className="scroll-mt-20" id={started && !resumeAt ? "resume" : undefined}>
           <div id="hand-in" className="scroll-mt-20"><H2>Hand-in checklist</H2></div>
+          <p className="mb-3 text-sm text-stone-600">Your answers are saved separately. Checklist boxes reset when you leave.</p>
           {next && <p className="mb-3 text-sm"><a className={link} href={`#prompt-${next.id}`}>{name(next)} is still blank</a></p>}
           {Object.values(saved).includes("failed") && <p role="alert" className="mb-3 text-sm text-red-700">Some answers haven’t saved. Copy them before leaving.</p>}
         </div>
