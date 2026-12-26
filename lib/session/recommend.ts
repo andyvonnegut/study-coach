@@ -1,3 +1,4 @@
+import { currentVersions } from "@/lib/practice/replacement";
 import { db, must } from "@/lib/supabase/admin";
 import type { QuestionSetRow, SessionRow } from "@/lib/types";
 
@@ -10,7 +11,7 @@ export async function recommendedSets(studentId: string | null): Promise<{ set: 
     : [];
   // Sets for dated work first, soonest first; then sets made from lessons, newest first.
   sets.sort((a, b) => (a.target_date && b.target_date ? a.target_date.localeCompare(b.target_date) : a.target_date ? -1 : b.target_date ? 1 : b.created_at.localeCompare(a.created_at)));
-  return sets
+  return currentVersions(sets, sessions, false)
     .filter((s) => !sessions.some((x) => x.set_id === s.id && x.state === "finished"))
     .map((set) => ({ set, active: sessions.find((x) => x.set_id === set.id && x.state === "active") ?? null }));
 }

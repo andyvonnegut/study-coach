@@ -8,7 +8,7 @@ import { sendDailyUpdate } from "@/lib/daily";
 import { localDate } from "@/lib/dates";
 import { emailProvider } from "@/lib/email";
 import { markHomework } from "@/lib/homework-marks";
-import { lessonIdsOf } from "@/lib/practice/lessons";
+import { queueReplacement, replaces } from "@/lib/practice/replacement";
 import { dedupeKey } from "@/lib/ingest/dedupe";
 import { mergeClasses } from "@/lib/ingest/merge";
 import { latestContext } from "@/lib/pipeline/steps/refine";
@@ -132,8 +132,9 @@ async function loadSet(id: string): Promise<QuestionSetRow> {
 export async function approveSet(form: FormData) {
   await requirePage("parent");
   const set = await loadSet(z.string().uuid().parse(str(form, "id")));
+  if (set.status !== "verified") return;
   const verified = must(await db().from("questions").select("id").eq("set_id", set.id).eq("verification_status", "verified").eq("flagged", false).eq("is_spare", false), "count") as unknown[];
-  if (verified.length) await db().from("question_sets").update({ status: "ready", needs_parent_review: false }).eq("id", set.id);
+  if (verified.length) await db().from("question_sets").update({ status: "ready", needs_parent_review: false }).eq("id", set.id).eq("status", "verified");
   revalidatePath("/parent", "layout");
 }
 
@@ -145,26 +146,16 @@ export async function retireSet(form: FormData) {
   revalidatePath("/parent", "layout");
 }
 
-/** Retire this set and queue a fresh one with the parent's note; the next run writes and verifies it. */
-export async function regenerateSet(form: FormData) {
+export async function regenerateSet(_prev: ActionState, form: FormData): Promise<ActionState> {
   await requirePage("parent");
+  if (form.get("confirmed") !== "on") return fail("Confirm that you want a new version.");
   const set = await loadSet(z.string().uuid().parse(str(form, "id")));
-  const note = str(form, "note").slice(0, 1000);
-  const planKey = set.plan_key.split("#")[0];
-  must(await db().from("question_sets").update({ status: "retired", needs_parent_review: false, plan_key: `${planKey}#retired-${Date.now()}` }).eq("id", set.id).select("id"), "retire");
-  await db().from("sessions").update({ state: "abandoned" }).eq("set_id", set.id).eq("state", "active");
-  const fresh = must(
-    await db().from("question_sets").insert({
-      class_id: set.class_id, assignment_id: set.assignment_id, review_topic: set.review_topic, kind: set.kind, title: set.title,
-      status: "draft", target_date: set.target_date, plan_key: planKey, regenerate_note: note || null,
-      // a set made from lessons is written again from the same lessons
-      ...(set.build ? { build: { size: set.build.size, parts: set.build.parts, est_usd: set.build.est_usd } } : {}),
-    }).select("id").single(),
-    "new set",
-  ) as { id: string };
-  if (set.build) {
-    const lessons = await lessonIdsOf(set.id);
-    if (lessons.length) must(await db().from("question_set_lessons").insert(lessons.map((classwork_id) => ({ set_id: fresh.id, classwork_id }))).select("set_id"), "set lessons");
+  if (set.status === "verified" && replaces(set)) return fail("Retire this draft, then try again from the previous version.");
+  let fresh: QuestionSetRow;
+  try {
+    fresh = await queueReplacement(set, str(form, "note").slice(0, 1000));
+  } catch {
+    return fail("Could not queue a new version. Current practice is unchanged. Refresh this page and try again.");
   }
   revalidatePath("/parent", "layout");
   redirect(`/parent/sets/${fresh.id}?queued=1`);

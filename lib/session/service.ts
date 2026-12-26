@@ -1,3 +1,4 @@
+import { replacementFor } from "@/lib/practice/replacement";
 import { HttpError } from "@/lib/auth";
 import { db, must } from "@/lib/supabase/admin";
 import { toStudentQuestion } from "@/lib/student/project";
@@ -18,6 +19,9 @@ export async function startSession(studentId: string, setId: string): Promise<Se
   if (!set || set.status !== "ready") throw new HttpError(404, "That practice set isn't available.");
   const existing = must(await db().from("sessions").select("*").eq("student_id", studentId).eq("set_id", setId).eq("state", "active").limit(1), "sessions") as SessionRow[];
   if (existing[0]) return existing[0];
+  // An old bookmark can resume existing work, but starts only the new version.
+  const replacement = await replacementFor(setId);
+  if (replacement?.status === "ready") return startSession(studentId, replacement.id);
   const queue = initialQueue(await setQuestions(setId));
   if (!queue.length) throw new HttpError(404, "That practice set has no questions yet.");
   return must(

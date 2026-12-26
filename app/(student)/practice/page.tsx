@@ -2,6 +2,7 @@ import Link from "next/link";
 import { KIND_LABEL, SetAction } from "@/components/practice/SetAction";
 import { Card, Empty, H2 } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
+import { replaces } from "@/lib/practice/replacement";
 import { library, type LibraryEntry } from "@/lib/practice/library";
 import { db, must } from "@/lib/supabase/admin";
 import type { ClassRow } from "@/lib/types";
@@ -32,7 +33,7 @@ export default async function PracticeLibrary() {
                 <div className="min-w-0 flex-1 basis-56">
                   <p className="font-medium"><Link href={`/practice/sets/${e.set.id}`} className="underline decoration-stone-300">{e.set.title}</Link></p>
                   <p className="text-sm text-stone-500">
-                    {[KIND_LABEL[e.set.kind], e.lessons.length > 1 ? `${e.lessons.length} lessons` : "", e.finished.length ? `finished ${e.finished.length === 1 ? "once" : `${e.finished.length} times`}` : ""].filter(Boolean).join(" · ")}
+                    {[KIND_LABEL[e.set.kind], e.active ? "In progress" : replaces(e.set) ? "New version" : "", e.lessons.length > 1 ? `${e.lessons.length} lessons` : "", e.finished.length ? `finished ${e.finished.length === 1 ? "once" : `${e.finished.length} times`}` : ""].filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 <SetAction entry={e} />

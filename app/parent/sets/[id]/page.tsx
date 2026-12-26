@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { Figure } from "@/components/figures/Figure";
 import { ActionForm, ConfirmSubmit, Submit } from "@/components/Forms";
 import { Markdown } from "@/components/Markdown";
-import { Badge, Card, H2, Notice, btnPrimary, btnSecondary, input, label } from "@/components/ui";
+import { Badge, Card, H2, Notice, btnPrimary, input, label } from "@/components/ui";
+import { replacementFor, replaces } from "@/lib/practice/replacement";
 import { requirePage } from "@/lib/auth";
 import { db, must } from "@/lib/supabase/admin";
 import type { AnswerKey } from "@/lib/grading/compare";
@@ -34,11 +35,15 @@ export default async function SetPage({ params, searchParams }: { params: Promis
   const { queued } = await searchParams;
   const set = (await db().from("question_sets").select("*").eq("id", id).maybeSingle()).data as QuestionSetRow | null;
   if (!set) notFound();
+  const replacement = await replacementFor(set.id);
+  const previous = replaces(set);
+  const active = (await db().from("sessions").select("id").eq("set_id", set.id).eq("state", "active").limit(1)).data?.length;
+  const retry = replacement?.status === "retired";
   const cls = must(await db().from("classes").select("*").eq("id", set.class_id).single(), "class") as ClassRow;
   const questions = must(await db().from("questions").select("*").eq("set_id", id).order("position"), "questions") as QuestionRow[];
   const secrets = questions.length ? (must(await db().from("question_secrets").select("*").in("question_id", questions.map((q) => q.id)), "secrets") as QuestionSecretsRow[]) : [];
   const skills = must(await db().from("skills").select("*").eq("class_id", set.class_id), "skills") as SkillRow[];
-  const verified = questions.filter((q) => q.verification_status === "verified" && !q.is_spare).length;
+  const verified = questions.filter((q) => q.verification_status === "verified" && !q.is_spare && !q.flagged).length;
   const statusLabel = set.needs_parent_review && set.status !== "ready" ? "needs review" : set.status === "draft" ? (questions.length ? "being verified" : "waiting to be written") : set.status;
 
   return (
@@ -52,30 +57,44 @@ export default async function SetPage({ params, searchParams }: { params: Promis
         <span>· {verified} verified question{verified === 1 ? "" : "s"}</span>
         {set.context_version && <span>· class context v{set.context_version}</span>}
       </p>
-      {queued && <Notice tone="green">A fresh set is queued. Press Run now under <Link className="underline" href="/parent/settings">Settings</Link> to write it straight away, or wait for the daily run.</Notice>}
+      {previous && <p className="text-sm"><Link className="text-indigo-700 underline" href={`/parent/sets/${previous}`}>Previous version</Link>{set.status === "retired" && " · Return there to request another version."}</p>}
+      {replacement && <Notice tone={retry ? "amber" : "green"}>
+        {retry ? "The replacement stopped. You can try again." : replacement.status === "ready" ? "A new version is ready. Existing work is saved." : "A replacement has already been requested."}{" "}
+        <Link className="underline" href={`/parent/sets/${replacement.id}`}>View replacement</Link>
+      </Notice>}
+      {queued && set.status === "draft" && <Notice tone="green">A fresh set is queued. Press Run now under <Link className="underline" href="/parent/settings">Settings</Link> to write it straight away, or wait for the daily run.</Notice>}
       {set.review_note && set.status !== "ready" && <Notice>{set.review_note}</Notice>}
       {set.regenerate_note && <p className="text-sm text-stone-600">Your note for this version: “{set.regenerate_note}”</p>}
 
-      {set.status !== "retired" && (
+      {(set.status !== "retired" || retry) && (
         <Card>
           <H2>Actions</H2>
           <div className="space-y-4">
-            {set.status !== "ready" && verified > 0 && (
+            {set.status === "verified" && verified > 0 && (
               <form action={approveSet}>
                 <input type="hidden" name="id" value={set.id} />
-                <button className={btnPrimary}>Approve and show it to him ({verified} question{verified === 1 ? "" : "s"})</button>
+                <button className={btnPrimary}>Approve for practice ({verified} question{verified === 1 ? "" : "s"})</button>
               </form>
             )}
-            <form action={regenerateSet} className="space-y-2">
-              <input type="hidden" name="id" value={set.id} />
-              <label className={label} htmlFor="note">Regenerate with a note</label>
-              <textarea id="note" name="note" rows={2} className={input} placeholder="e.g. More word problems, fewer graphing questions. He already knows one-step inequalities." />
-              <button className={btnSecondary}>Regenerate this set</button>
-            </form>
-            <form action={retireSet}>
-              <input type="hidden" name="id" value={set.id} />
-              <ConfirmSubmit confirmLabel="Yes, retire it">Retire this set</ConfirmSubmit>
-            </form>
+            {active ? <Notice>Practice is in progress. A new version keeps the current session available. Retiring this set ends the session immediately.</Notice> : null}
+            {set.status === "verified" && previous ? (
+              <p className="text-sm text-stone-600">To request different questions, retire this version first and return to the previous version.</p>
+            ) : (retry || (!replacement && (set.status === "ready" || set.status === "verified"))) && (
+              <ActionForm action={regenerateSet} className="space-y-3">
+                <input type="hidden" name="id" value={set.id} />
+                <label className={label} htmlFor="note">What should change? (optional)</label>
+                <textarea id="note" name="note" rows={2} maxLength={1000} className={input} placeholder="More word problems, fewer graphing questions." />
+                <p className="text-sm text-stone-600">Writing and checking new questions uses the monthly budget. Students can continue existing practice while they wait and choose when to switch.</p>
+                <label className="flex items-center gap-2 text-sm"><input name="confirmed" type="checkbox" required className="h-4 w-4 accent-indigo-600" /> I want a new version of this set.</label>
+                <Submit secondary>{retry ? "Try again" : "Regenerate this set"}</Submit>
+              </ActionForm>
+            )}
+            {set.status !== "retired" && (
+              <form action={retireSet}>
+                <input type="hidden" name="id" value={set.id} />
+                <ConfirmSubmit confirmLabel="Yes, retire it">Retire this set</ConfirmSubmit>
+              </form>
+            )}
           </div>
         </Card>
       )}

@@ -1,3 +1,4 @@
+import { currentVersions, replaces } from "./replacement";
 import { db, must } from "@/lib/supabase/admin";
 import type { ClassworkRow, QuestionSetRow, SessionRow } from "@/lib/types";
 
@@ -72,7 +73,10 @@ export async function library(studentId: string, now: Date = new Date()): Promis
   const all = must(await db().from("question_sets").select("*").order("created_at", { ascending: false }), "sets") as QuestionSetRow[];
   const cutoff = new Date(now.getTime() - FAILED_DAYS * 86_400_000).toISOString();
   const shown = all.filter((s) => s.status === "ready" || (Boolean(s.build) && (s.status !== "retired" || (Boolean(s.requested_by) && s.created_at >= cutoff))));
-  return entries(shown, studentId);
+  const list = await entries(shown, studentId);
+  const sessions = list.flatMap((e) => e.active ? [e.active, ...e.finished] : e.finished);
+  const visible = new Set(currentVersions(shown, sessions, true).map((s) => s.id));
+  return list.filter(({ set }) => visible.has(set.id));
 }
 
 export async function entryFor(setId: string, studentId: string): Promise<LibraryEntry | null> {
@@ -99,9 +103,12 @@ export async function lessonSetStates(lessonIds: string[]): Promise<Map<string, 
 /** For the Lessons page: the set made from each single lesson, by lesson id. */
 export function byLesson(list: LibraryEntry[]): Map<string, LibraryEntry> {
   const out = new Map<string, LibraryEntry>();
-  // newest first, and one that is not put aside wins over one that is
+  // Keep a playable version on Lessons while a parent replacement is pending.
+  const playable = new Set(list.filter((e) => e.state === "ready").map((e) => e.set.id));
   for (const e of [...list].sort((a, b) => Number(a.state === "failed") - Number(b.state === "failed") || b.set.created_at.localeCompare(a.set.created_at))) {
     if (e.lessons.length !== 1) continue;
+    const previous = replaces(e.set);
+    if (previous && playable.has(previous) && e.state !== "ready") continue;
     if (!out.has(e.lessons[0].id)) out.set(e.lessons[0].id, e);
   }
   return out;
