@@ -33,7 +33,7 @@ export function weekStart(date: string): string {
 }
 
 type MessageRow = { session_id: string; question_id: string | null; role: "student" | "tutor"; content: string; photo_path: string | null; channel?: string | null; created_at: string };
-type AttemptRow = { session_id: string; question_id: string; response_text: string | null; photo_path: string | null; verdict: string; scratch: string | null; created_at: string };
+type AttemptRow = { hints_used?: number; session_id: string; question_id: string; response_text: string | null; photo_path: string | null; verdict: string; scratch: string | null; created_at: string };
 type WorkRow = { session_id: string; question_id: string; taught: boolean; teach_example: TeachRecord | null; created_at: string; taught_at: string | null };
 
 /**
@@ -71,7 +71,10 @@ export async function buildWeeklyReport(input: { classId: string; studentId: str
   };
   for (const a of attempts) touch(a.session_id, a.question_id, a.created_at);
   for (const m of messages) touch(m.session_id, m.question_id!, m.created_at);
-  for (const w of work) if (inWeek(w.taught_at ?? w.created_at)) touch(w.session_id, w.question_id, w.taught_at ?? w.created_at);
+  for (const w of work) {
+    if (inWeek(w.created_at)) touch(w.session_id, w.question_id, w.created_at);
+    if (w.taught_at && inWeek(w.taught_at)) touch(w.session_id, w.question_id, w.taught_at);
+  }
   if (firstTouch.size === 0) return empty;
 
   const questionIds = [...new Set([...firstTouch.keys()].map((k) => k.split("|")[1]))];
@@ -88,10 +91,13 @@ export async function buildWeeklyReport(input: { classId: string; studentId: str
     const mine = attempts.filter((a) => a.session_id === sessionId && a.question_id === questionId);
     const chat = messages.filter((m) => m.session_id === sessionId && m.question_id === questionId);
     const w = work.find((x) => x.session_id === sessionId && x.question_id === questionId);
+    const taught = Boolean(w?.taught && inWeek(w.taught_at ?? w.created_at));
     const progress: Partial<QuestionProgress> = session.progress?.[questionId] ?? {};
     const graded = mine.filter((a) => a.verdict !== "unclear");
     const rightAt = graded.findIndex((a) => a.verdict === "correct");
-    const result: ReportItem["result"] = rightAt >= 0 || progress.outcome === "correct" ? "solved" : progress.outcome === "skipped" ? "skipped" : progress.outcome === "flagged" ? "flagged" : "not_solved";
+    // Session progress can change the following week. Only a correct attempt
+    // recorded in this week belongs in this week's solved count.
+    const result: ReportItem["result"] = rightAt >= 0 ? "solved" : progress.outcome === "skipped" ? "skipped" : progress.outcome === "flagged" ? "flagged" : "not_solved";
     const line = (m: MessageRow): ReportLine => ({ role: m.role, content: m.content, at: m.created_at, has_photo: Boolean(m.photo_path) });
     const number = items.length + 1;
     items.push({
@@ -102,12 +108,13 @@ export async function buildWeeklyReport(input: { classId: string; studentId: str
       skill: skills.find((s) => s.id === q.skill_id)?.name ?? null,
       question: { id: q.id, type: q.type, prompt: q.prompt, options: q.options, figure: q.figure, draw_base: q.draw_base, difficulty: q.difficulty },
       result,
-      tries: rightAt >= 0 ? rightAt + 1 : graded.length,
-      hint_level: progress.hint_level ?? 0,
-      taught: Boolean(w?.taught),
+      // A resumed problem can also have tries from an earlier week.
+      tries: rightAt >= 0 ? Math.max(rightAt + 1, progress.tries ?? 0) : graded.length,
+      hint_level: mine.at(-1)?.hints_used ?? progress.hint_level ?? 0,
+      taught,
       attempts: mine.map((a) => ({ at: a.created_at, answer: a.response_text ?? "", verdict: a.verdict, scratch: a.scratch, has_photo: Boolean(a.photo_path) })),
       tutor_chat: chat.filter((m) => m.channel !== "teach").map(line),
-      teach_example: w?.taught ? w.teach_example : null,
+      teach_example: taught && w ? w.teach_example : null,
       teach_chat: chat.filter((m) => m.channel === "teach").map(line),
     });
   }

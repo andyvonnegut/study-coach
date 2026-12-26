@@ -19,7 +19,7 @@ function Transcript({ lines, tz, who }: { lines: ReportLine[]; tz: string; who: 
     <ol className="space-y-2">
       {lines.map((m, i) => (
         <li key={i} className={`break-inside-avoid rounded-lg border px-3 py-2 text-sm ${m.role === "student" ? "border-indigo-200 bg-indigo-50" : "border-stone-200 bg-stone-50"}`}>
-          <p className="text-xs font-semibold text-stone-600">{m.role === "student" ? who : "Tutor"} <span className="font-normal text-stone-500">· {time(m.at, tz)}{m.has_photo ? " · sent a photo of his work" : ""}</span></p>
+          <p className="text-xs font-semibold text-stone-600">{m.role === "student" ? who : "Tutor"} <span className="font-normal text-stone-500">· {time(m.at, tz)}{m.has_photo ? " · sent a photo" : ""}</span></p>
           {m.role === "tutor" ? <Markdown>{m.content}</Markdown> : <p className="whitespace-pre-wrap break-words">{m.content}</p>}
         </li>
       ))}
@@ -27,78 +27,87 @@ function Transcript({ lines, tz, who }: { lines: ReportLine[]; tz: string; who: 
   );
 }
 
-/** The teacher-facing report: header, summary table, and an appendix the summary links into. */
-export function ReportView({ who, className, from, tz, report }: { who: string; className: string; from: string; tz: string; report: WeeklyReport | null }) {
-  const sub = "mt-5 mb-2 break-after-avoid text-sm font-bold uppercase tracking-wide text-stone-600";
-  const th = "border-b border-stone-300 px-2 py-2 text-left font-semibold";
-  const td = "border-b border-stone-200 px-2 py-2 align-top";
+export type ReportProps = { who: string; className: string; from: string; tz: string; report: WeeklyReport | null };
+export type Details = { scratch?: boolean; tutor?: boolean; lesson?: boolean; lessonChat?: boolean };
+
+function Summary({ report }: { report: WeeklyReport }) {
+  const { worked, solved, first_try, taught } = report.totals;
+  const groups = new Map<string, ReportItem[]>();
+  for (const item of report.items) {
+    const name = item.skill || "Other practice";
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name)!.push(item);
+  }
+  const topics = [...groups].sort((a, b) => b[1].length - a[1].length).slice(0, 4);
+  const retry = report.items.filter((item) => item.result === "solved" && item.tries > 1).length;
+  const skipped = report.items.filter((item) => item.result === "skipped").length;
+  const flagged = report.items.filter((item) => item.result === "flagged").length;
+  const open = worked - solved - skipped - flagged;
+  const focus = topics.find(([, items]) => items.some((item) => item.result !== "flagged" && (item.result !== "solved" || item.tries > 1 || item.hint_level || item.taught)));
   return (
-    <>
+    <section id="summary" aria-label="Summary" className="space-y-5 print:space-y-4">
+      <dl className="grid grid-cols-2 gap-3 rounded-xl bg-stone-100 p-4 sm:grid-cols-4 print:grid-cols-4">
+        {[[worked, "Problems worked on"], [solved, "Solved"], [first_try, "Solved on the first try without hints or a lesson"], [taught, "Worked examples used"]].map(([value, label]) => (
+          <div key={label} className="flex flex-col-reverse justify-end gap-1">
+            <dt className="text-sm text-stone-700">{label}</dt>
+            <dd className="text-2xl font-bold text-indigo-900">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div>
+        <h2 className="text-lg font-bold">Skills practiced</h2>
+        {groups.size > topics.length && <p className="text-sm text-stone-600">Showing the four most practiced of {groups.size} topics. Totals cover all topics.</p>}
+        <ul className="divide-y divide-stone-200">
+          {topics.map(([name, items]) => {
+            const successes = items.filter((item) => item.result === "solved");
+            const helped = items.filter((item) => item.hint_level || item.taught);
+            return (
+              <li key={name} className="grid gap-1 py-3 text-sm sm:grid-cols-2 print:grid-cols-2">
+                <p className="line-clamp-2 font-semibold">{name}</p>
+                <p>{successes.length} of {items.length} solved{helped.length > 0 && ` · Hints or lessons on ${helped.length}`}</p>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      {!!(retry || skipped || flagged || open) && (
+        <p className="text-sm text-stone-700">{[retry && `${retry} solved after another try`, skipped && `${skipped} skipped`, open && `${open} unfinished`, flagged && `${flagged} set aside for review`].filter(Boolean).join(" · ")}</p>
+      )}
+      <div className="border-l-4 border-indigo-600 pl-4">
+        <h2 className="font-semibold">A question for class</h2>
+        <p className="mt-1 text-sm">{focus ? "What first step would you try on a similar problem, and why?" : "How would you explain your approach to a classmate?"}</p>
+      </div>
+      <p className="border-t border-stone-200 pt-3 text-xs text-stone-600">Home practice with Study Coach, an AI tutor. Each problem counts once per session. Hints and lessons reflect help recorded in the app.</p>
+    </section>
+  );
+}
+
+/** The preview and the printout share one document. Unselected examples and details never render here. */
+export function ReportView({ who, className, from, tz, report, selected = {} }: ReportProps & { selected?: Record<string, Details> }) {
+  const sub = "mt-5 mb-2 break-after-avoid text-sm font-bold uppercase tracking-wide text-stone-600";
+  const included = report?.items.filter((item) => selected[item.anchor]) ?? [];
+  const to = addDays(from, 6);
+  return (
+    <div id="report-preview" className="scroll-mt-4 space-y-5 [overflow-wrap:anywhere] [&_.katex]:whitespace-normal [&_.prose-math_pre]:whitespace-pre-wrap rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-200 sm:p-6 print:space-y-4 print:p-0 print:shadow-none print:ring-0">
       <header className="border-b-2 border-stone-800 pb-3">
         <p className="text-sm font-semibold uppercase tracking-wide text-stone-600">Weekly practice report</p>
-        <h1 className="text-2xl font-bold tracking-tight">{who} · {className}</h1>
-        <p className="text-stone-700">Week of {prettyDate(from)} to {prettyDate(addDays(from, 6))}</p>
-        <p className="mt-2 text-sm text-stone-600">
-          This is practice done at home with Study Coach, an AI tutor that asks guiding questions and does not give answers. Every problem below links to an appendix with his scratch work, the full tutor conversation and, where he asked to be taught, the worked example he was shown.
-        </p>
+        <h1 className="my-1 line-clamp-2 text-2xl font-bold tracking-tight">{who} · {className}</h1>
+        <p className="text-stone-700">{prettyDate(from)}{from.slice(0, 4) !== to.slice(0, 4) && `, ${from.slice(0, 4)}`} – {prettyDate(to)}, {to.slice(0, 4)}</p>
       </header>
-
-      {!report || report.items.length === 0 ? (
+      {report?.items.length ? <Summary report={report} /> : (
         <p className="rounded-xl border border-stone-300 bg-white p-4">No practice was recorded for this class in this week.</p>
-      ) : (
-        <>
-          <section aria-labelledby="summary">
-            <h2 id="summary" className="mb-2 text-xl font-bold">Summary</h2>
-            <p className="mb-3">
-              <strong>{report.totals.worked}</strong> problem{report.totals.worked === 1 ? "" : "s"} worked on · <strong>{report.totals.solved}</strong> solved · <strong>{report.totals.first_try}</strong> solved on the first try with no help · <strong>{report.totals.taught}</strong> where he asked for a worked example
-            </p>
-            <table className="w-full border-collapse bg-white text-sm">
-              <caption className="sr-only">Problems worked on this week</caption>
-              <thead>
-                <tr>
-                  <th scope="col" className={th}>#</th>
-                  <th scope="col" className={th}>Day</th>
-                  <th scope="col" className={`${th} w-[34%]`}>Problem</th>
-                  <th scope="col" className={th}>Result</th>
-                  <th scope="col" className={th}>Tries</th>
-                  <th scope="col" className={th}>Help used</th>
-                  <th scope="col" className={th}>Appendix</th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.items.map((i) => (
-                  <tr key={i.anchor} className="break-inside-avoid">
-                    <td className={td}>{i.number}</td>
-                    <td className={`${td} whitespace-nowrap`}>{prettyDate(i.day)}</td>
-                    <td className={td}>
-                      <a href={`#${i.anchor}`} className="block text-stone-900 no-underline"><Markdown className="line-clamp-3">{i.question.prompt}</Markdown></a>
-                      {i.skill && <p className="mt-0.5 text-xs text-stone-500">{i.skill}</p>}
-                    </td>
-                    <td className={`${td} whitespace-nowrap font-medium ${i.result === "solved" ? "text-emerald-800" : "text-stone-700"}`}>{RESULT[i.result]}</td>
-                    <td className={`${td} whitespace-nowrap`}>{i.result === "solved" ? `Right on try ${Math.max(1, i.tries)}` : `${i.tries} so far`}</td>
-                    <td className={td}>{help(i)}</td>
-                    <td className={`${td} whitespace-nowrap`}>
-                      <a href={`#${i.anchor}`} className="text-indigo-700 underline">Problem {i.number}</a>
-                      {i.attempts.some((a) => a.scratch) && <> · <a href={`#${i.anchor}-scratch`} className="text-indigo-700 underline">scratch</a></>}
-                      {i.tutor_chat.length > 0 && <> · <a href={`#${i.anchor}-tutor`} className="text-indigo-700 underline">tutor</a></>}
-                      {i.taught && <> · <a href={`#${i.anchor}-teaching`} className="text-indigo-700 underline">teaching</a></>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-
-          <section aria-labelledby="appendix" className="break-before-page">
-            <h2 id="appendix" className="mb-1 text-xl font-bold">Appendix: the work on each problem</h2>
-            {report.items.map((i) => (
-              <article key={i.anchor} id={i.anchor} className="mt-6 scroll-mt-4 rounded-xl border border-stone-300 bg-white p-4 print:border-0 print:border-t-2 print:border-stone-800 print:p-0 print:pt-3">
-                <div className="break-inside-avoid">
+      )}
+      {included.length > 0 && (
+        <section aria-labelledby="appendix" className="break-before-page">
+          <h2 id="appendix" className="mb-1 text-xl font-bold">Selected examples</h2>
+          {included.map((i) => (
+            <article key={i.anchor} id={i.anchor} className="mt-6 scroll-mt-4 rounded-xl border border-stone-300 bg-white p-4 print:border-0 print:border-t-2 print:border-stone-800 print:p-0 print:pt-3">
+              <div className="break-inside-avoid">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h3 className="text-lg font-bold">Problem {i.number}</h3>
-                  <a href="#summary" className="text-sm text-indigo-700 underline">↑ Back to summary</a>
+                  <a href="#summary" className="text-sm text-indigo-700 underline print:hidden">↑ Back to summary</a>
                 </div>
-                <p className="text-sm text-stone-600">{prettyDate(i.day)} · {i.set_title}{i.skill ? ` · ${i.skill}` : ""} · {RESULT[i.result]}{i.result === "solved" ? ` on try ${Math.max(1, i.tries)}` : ""} · help used: {help(i)}</p>
+                <p className="text-sm text-stone-600">{prettyDate(i.day)} · {i.set_title}{i.skill ? ` · ${i.skill}` : ""} · {RESULT[i.result]}{i.result === "solved" ? ` on try ${Math.max(1, i.tries)}` : ""} · Help used — {help(i)}</p>
 
                 <div className="mt-3 break-inside-avoid rounded-lg bg-stone-50 p-3">
                   <Markdown className="text-base leading-relaxed">{i.question.prompt}</Markdown>
@@ -106,70 +115,71 @@ export function ReportView({ who, className, from, tz, report }: { who: string; 
                   {i.question.options && (
                     <ul className="mt-2 space-y-1 text-sm">
                       {i.question.options.map((o) => (
-                        <li key={o.id} className="flex gap-2"><span className="font-semibold">{o.id}.</span><span className="min-w-0 flex-1">{o.text && <Markdown>{o.text}</Markdown>}{o.figure && <div className="max-w-xs"><Figure spec={o.figure} /></div>}</span></li>
+                        <li key={o.id} className="flex gap-2"><span className="font-semibold">{o.id}.</span><div className="min-w-0 flex-1">{o.text && <Markdown>{o.text}</Markdown>}{o.figure && <div className="max-w-xs"><Figure spec={o.figure} /></div>}</div></li>
                       ))}
                     </ul>
                   )}
                 </div>
-                </div>
+              </div>
 
-                <h4 className={sub}>His answers</h4>
-                {i.attempts.length === 0 ? <p className="text-sm text-stone-600">No answer was checked.</p> : (
-                  <ol className="space-y-1 text-sm">
-                    {i.attempts.map((a, n) => (
-                      <li key={n} className="break-inside-avoid"><span className="font-semibold">Try {n + 1}</span> <span className="text-stone-500">({time(a.at, tz)})</span>: <span className="whitespace-pre-wrap break-words">{a.answer || "(no typed answer)"}</span>{a.has_photo ? " [photo of written work]" : ""} — <span className={a.verdict === "correct" ? "font-semibold text-emerald-800" : "font-semibold text-stone-800"}>{VERDICT[a.verdict] ?? a.verdict}</span></li>
-                    ))}
-                  </ol>
-                )}
+              <h4 className={sub}>Answers</h4>
+              {i.attempts.length === 0 ? <p className="text-sm text-stone-600">No answer was checked.</p> : (
+                <ol className="space-y-1 text-sm">
+                  {i.attempts.map((a, n) => (
+                    <li key={n} className="break-inside-avoid"><span className="font-semibold">Answer {n + 1}</span> <span className="text-stone-500">({time(a.at, tz)})</span>: <span className="whitespace-pre-wrap break-words">{a.answer || "(no typed answer)"}</span>{a.has_photo ? " [photo of written work]" : ""} — <span className={a.verdict === "correct" ? "font-semibold text-emerald-800" : "font-semibold text-stone-800"}>{VERDICT[a.verdict] ?? a.verdict}</span></li>
+                  ))}
+                </ol>
+              )}
 
-                <h4 id={`${i.anchor}-scratch`} className={`${sub} scroll-mt-4`}>Scratch work</h4>
-                {i.attempts.some((a) => a.scratch) ? (
+              {selected[i.anchor].scratch && i.attempts.some((a) => a.scratch) && (
+                <>
+                  <h4 className={sub}>Scratch work</h4>
                   <div className="space-y-2">
                     {i.attempts.map((a, n) => a.scratch && (
                       <div key={n} className="break-inside-avoid">
-                        <p className="text-xs text-stone-500">Saved with try {n + 1}</p>
+                        <p className="text-xs text-stone-500">Saved with answer {n + 1}</p>
                         <pre className="whitespace-pre-wrap break-words rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 font-mono text-xs">{a.scratch}</pre>
                       </div>
                     ))}
                   </div>
-                ) : <p className="text-sm text-stone-600">Nothing was typed in the scratch pad.</p>}
-
-                <h4 id={`${i.anchor}-tutor`} className={`${sub} scroll-mt-4`}>Tutor session</h4>
-                {i.tutor_chat.length ? <Transcript lines={i.tutor_chat} tz={tz} who={who} /> : <p className="text-sm text-stone-600">No conversation with the tutor.</p>}
-
-                {i.taught && (
-                  <>
-                    <h4 id={`${i.anchor}-teaching`} className={`${sub} scroll-mt-4`}>Teaching: the worked example he was shown</h4>
-                    {i.teach_example ? (
-                      <div className="space-y-2 text-sm">
-                        <p className="text-stone-600">He pressed “Teach me”. The tutor wrote a different problem of the same kind and solved it step by step; his own problem was not solved for him.</p>
-                        <div className="break-inside-avoid rounded-lg border border-indigo-200 bg-indigo-50 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-indigo-800">Example problem</p><Markdown>{i.teach_example.problem}</Markdown></div>
-                        <ol className="space-y-2">
-                          {i.teach_example.steps.map((s, n) => (
-                            <li key={n} className="break-inside-avoid rounded-lg border border-stone-200 p-3">
-                              <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">Step {n + 1}</p>
-                              {s.ask.trim() && <Markdown className="italic text-stone-600">{s.ask}</Markdown>}
-                              <Markdown className="mt-1">{s.work}</Markdown>
-                              {s.why.trim() && <Markdown className="mt-1 text-stone-700">{`**Why:** ${s.why}`}</Markdown>}
-                            </li>
-                          ))}
-                        </ol>
-                        <div className="break-inside-avoid rounded-lg border border-emerald-200 bg-emerald-50 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Takeaway</p><Markdown>{i.teach_example.takeaway}</Markdown></div>
-                      </div>
-                    ) : <p className="text-sm text-stone-600">The example was not kept.</p>}
-                    {i.teach_chat.length > 0 && (
-                      <>
-                        <p className="mt-3 mb-1 text-sm font-semibold">His questions about the example</p>
-                        <Transcript lines={i.teach_chat} tz={tz} who={who} />
-                      </>
-                    )}
-                  </>
-                )}
-              </article>
-            ))}
-          </section>
-        </>
+                </>
+              )}
+              {selected[i.anchor].tutor && i.tutor_chat.length > 0 && (
+                <>
+                  <h4 className={sub}>Tutor conversation</h4>
+                  <Transcript lines={i.tutor_chat} tz={tz} who={who} />
+                </>
+              )}
+              {selected[i.anchor].lesson && i.teach_example && (
+                <>
+                  <h4 className={sub}>Worked lesson</h4>
+                  <div className="space-y-2 text-sm">
+                    <p className="text-stone-600">The tutor demonstrated the method with a different problem.</p>
+                    <div className="break-inside-avoid rounded-lg border border-indigo-200 bg-indigo-50 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-indigo-800">Example problem</p><Markdown>{i.teach_example.problem}</Markdown></div>
+                    <ol className="space-y-2">
+                      {i.teach_example.steps.map((s, n) => (
+                        <li key={n} className="break-inside-avoid rounded-lg border border-stone-200 p-3">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">Step {n + 1}</p>
+                          {s.ask.trim() && <Markdown className="italic text-stone-600">{s.ask}</Markdown>}
+                          <Markdown className="mt-1">{s.work}</Markdown>
+                          {s.why.trim() && <Markdown className="mt-1 text-stone-700">{s.why}</Markdown>}
+                        </li>
+                      ))}
+                    </ol>
+                    <div className="break-inside-avoid rounded-lg border border-emerald-200 bg-emerald-50 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Takeaway</p><Markdown>{i.teach_example.takeaway}</Markdown></div>
+                  </div>
+                </>
+              )}
+              {selected[i.anchor].lessonChat && i.teach_chat.length > 0 && (
+                <>
+                  <h4 className={sub}>Lesson conversation</h4>
+                  <Transcript lines={i.teach_chat} tz={tz} who={who} />
+                </>
+              )}
+            </article>
+          ))}
+        </section>
       )}
-    </>
+    </div>
   );
 }

@@ -71,3 +71,18 @@ describe("weekly teacher report", () => {
     expect(r.totals.worked).toBe(0);
   });
 });
+
+it("keeps a later solution and lesson out of the earlier week's evidence", async () => {
+  await fake.from("attempts").insert({ ...base, question_id: "q3", response_text: "x > 1", verdict: "incorrect", hints_used: 0, created_at: at("2027-01-09") });
+  await fake.from("question_work").insert({ ...base, question_id: "q3", taught: true, teach_example: { problem: "Next week" }, taught_at: at("2027-01-12"), created_at: at("2027-01-09") });
+  const r = await buildWeeklyReport({ classId: "c1", studentId: "stu", from: "2027-01-04", tz: "America/New_York" });
+  expect(r.items[2]).toMatchObject({ result: "not_solved", taught: false, teach_example: null });
+  expect(r.totals.solved).toBe(1);
+});
+
+it("does not call a resumed problem a first-try success", async () => {
+  await fake.from("sessions").update({ progress: { q3: { tries: 2, hint_level: 0, outcome: "correct" } } }).eq("id", "s1");
+  const r = await buildWeeklyReport({ classId: "c1", studentId: "stu", from: "2027-01-12", tz: "America/New_York" });
+  expect(r.items[0].tries).toBe(2);
+  expect(r.totals).toMatchObject({ solved: 1, first_try: 0 });
+});
