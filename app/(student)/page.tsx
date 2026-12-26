@@ -4,6 +4,8 @@ import { requirePage } from "@/lib/auth";
 import { addDays, prettyDate, prettyTime, weekday } from "@/lib/dates";
 import { getLlmStatus } from "@/lib/llm";
 import { friendlyLlmMessage } from "@/lib/llm-errors";
+import { readPlan } from "@/lib/student/plan";
+import { Planner } from "./plan/Planner";
 import { studentPractice } from "@/lib/student/recommend";
 import { studentWorkload, type StudentTask } from "@/lib/student/workload";
 import { db, must } from "@/lib/supabase/admin";
@@ -47,12 +49,16 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
   const profile = await requirePage("student");
   const { notice } = await searchParams;
   const [work, status, done] = await Promise.all([studentWorkload(profile), getLlmStatus(), recentPractice(profile.id)]);
-  const [practice] = await studentPractice(profile.id, work);
-  const { today, due, pending, catchUp, undated, next } = work;
+  const [[practice], plan] = await Promise.all([studentPractice(profile.id, work), readPlan(profile.id, work)]);
+  const { today, due, pending, catchUp, undated } = work;
+  const items = [...plan.tasks, ...plan.steps].sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"));
+  const open = items.filter((item) => !item.completed);
+  const planned = open.filter((item) => item.due_date && item.due_date <= today).length;
+  const next = planned && work.next?.date !== today && !catchUp.length ? null : work.next;
   const tomorrow = addDays(today, 1);
   const monday = addDays(today, 8 - (weekday(today) || 7));
   const through = addDays(monday, 6);
-  const todayCount = due.filter((t) => t.date === today).length;
+  const todayCount = due.filter((t) => t.date === today).length + plan.tasks.filter((t) => !t.completed && t.due_date === today).length;
   const days = new Map<string, StudentTask[]>();
   for (const t of due) {
     if (!t.date || t.date > through) continue;
@@ -73,7 +79,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
           <time dateTime={today} className="text-sm text-stone-600">{prettyDate(today)}</time>
         </div>
         <p className="mt-1 text-sm font-medium text-stone-700">
-          {[todayCount ? `${todayCount} due today` : work.stale ? "No deadlines listed for today" : "Nothing due today", catchUp.length && `${catchUp.length} to catch up`, pending.length && `${pending.length} to confirm`].filter(Boolean).join(" · ")}
+          {[todayCount ? `${todayCount} due today` : work.stale ? "No deadlines listed for today" : "Nothing due today", catchUp.length && `${catchUp.length} to catch up`, pending.length && `${pending.length} to confirm`, planned && `${planned} in my plan today`].filter(Boolean).join(" · ")}
         </p>
         <p className={`mt-1 text-xs ${work.stale ? "text-amber-800" : "text-stone-500"}`}>{work.sync}</p>
       </div>
@@ -85,9 +91,11 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
           <p className="mt-1 text-sm text-stone-600">{[next.className, next.progress].filter(Boolean).join(" · ")}</p>
           <a href={next.href} className="mt-4 block rounded-xl bg-indigo-600 px-4 py-3 text-center font-semibold text-white hover:bg-indigo-700">{next.action} →</a>
         </Card>
-      ) : !pending.length && (
+      ) : !pending.length && !open.length && (
         <Card><p className="font-medium">{work.stale ? "No open homework in the last update." : "You’re caught up on tracked homework."}</p></Card>
       )}
+
+      <Planner work={work} items={items} practice={practice} />
 
       {behind.length > 0 && (
         <Card>
@@ -119,7 +127,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
             <TaskRows tasks={tasks} />
           </div>
         ))}
-        {!later.length && <p className="mt-2 text-sm text-stone-600">No other deadlines through {prettyDate(through)}.</p>}
+        {!later.length && <p className="mt-2 text-sm text-stone-600">No other school deadlines through {prettyDate(through)}.</p>}
         {undated.length > 0 && <Link href={`/homework#task-${undated[0].id}`} className={link}>Worksheets without a deadline ({undated.length})</Link>}
       </Card>
 

@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDb } from "./helpers/fakeDb";
 import { mustImpl } from "./helpers/mocks";
+import { timeBlocks } from "@/app/(student)/plan/TimePlan";
 import StudentHome from "@/app/(student)/page";
 import { StudentNav } from "@/app/(student)/StudentNav";
 import { studentWorkload } from "@/lib/student/workload";
@@ -76,6 +77,41 @@ describe("Today", () => {
     expect(choices[0].reason).toBe("Due tomorrow");
     expect(choices[2].reason).toBe("Skills review");
     expect(fake.rows("question_sets")).toHaveLength(9);
+  });
+
+  it("puts a personal deadline before future schoolwork and exposes controls for the student's own plan", async () => {
+    fake.seed("student_tasks", [
+      { student_id: profile.id, title: "Bring notebook", due_date: "2027-01-05", class_id: "eng" },
+      { student_id: profile.id, title: "Pack calculator", completed: true },
+      { student_id: "someone", title: "Private task" },
+    ]);
+    fake.seed("assignments", [task("English project", "2027-01-10", { type: "project" })]);
+    const page = await html();
+    expect(page).toContain("1 due today");
+    expect(page).not.toContain("Nothing due today");
+    expect(page).not.toContain("caught up");
+    expect(page).not.toContain("Private task");
+    expect(page.indexOf("Bring notebook")).toBeLessThan(page.indexOf("English project"));
+    for (const action of ["Add task", "Save task", "Edit task", "Remove this task", "Move study step", "Finished in my plan", "Undo"]) {
+      expect(page).toContain(action);
+    }
+    expect(page).toContain('max="2027-01-10"');
+    expect(page).toContain('id="my-plan"');
+  });
+
+  it("budgets short blocks and links to existing practice, schoolwork and hand-ins", () => {
+    const tasks = [{ title: "Story", href: "/homework#task-1" }, { title: "Test", href: "/homework#task-2" }];
+    const practice = { title: "Reading", href: "/practice/start?set=1" };
+    const quick = timeBlocks("5 min", tasks, practice);
+    expect(quick[0].target.href).toBe(practice.href);
+    expect(quick[0].tip).toContain("pause");
+    for (const duration of ["5 min", "15 min", "30 min"] as const) {
+      const blocks = timeBlocks(duration, tasks);
+      expect(blocks.reduce((n, b) => n + b.minutes, 0)).toBe(parseInt(duration));
+      expect(blocks[0].target).toBe(tasks[0]);
+    }
+    expect(timeBlocks("Evening", tasks).map((b) => b.target.href)).toEqual([tasks[0].href, tasks[1].href, "/homework"]);
+    expect(timeBlocks("5 min", [])[0].target.href).toBe("/lessons");
   });
 
   it("keeps the three destinations visible, highlights nested paths and exposes both Study views", () => {
