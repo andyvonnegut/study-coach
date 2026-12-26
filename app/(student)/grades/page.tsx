@@ -6,16 +6,23 @@ import { studentGrades } from "@/lib/student/grades";
 const day = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const pageSize = 40;
 
-export default async function Grades({ searchParams }: { searchParams: Promise<{ class?: string; page?: string }> }) {
+export default async function Grades({ searchParams }: { searchParams: Promise<{ class?: string; page?: string; source?: string }> }) {
   const profile = await requirePage("student");
   const { history, lastSync, failure, stale } = await studentGrades(profile);
   const params = await searchParams;
   const classes = new Map(history.map((e) => [e.classId, e.course]));
   const active = params.class && classes.has(params.class) ? params.class : "";
-  const rows = active ? history.filter((e) => e.classId === active) : history;
+  const aspenOnly = Boolean(lastSync && params.source === "aspen");
+  const rows = history.filter((e) => (!active || e.classId === active) && (!aspenOnly || e.inAspen));
   const pages = Math.ceil(rows.length / pageSize);
   const page = Math.max(1, Math.min(Number.parseInt(params.page ?? "", 10) || 1, pages));
-  const href = (n: number) => `/grades?page=${n}${active ? `&class=${encodeURIComponent(active)}` : ""}`;
+  function href(n = 1, course = active, only = aspenOnly) {
+    const query = new URLSearchParams();
+    if (course) query.set("class", course);
+    if (only) query.set("source", "aspen");
+    if (n > 1) query.set("page", String(n));
+    return query.size ? `/grades?${query}` : "/grades";
+  }
   const chip = (on: boolean) => `rounded-full border px-3 py-1.5 ${on ? "border-indigo-600 bg-indigo-50 font-medium text-indigo-800" : "border-stone-300"}`;
 
   return (
@@ -30,10 +37,16 @@ export default async function Grades({ searchParams }: { searchParams: Promise<{
       {(stale || failure) && <Notice>{failure === "signed_out" ? "Aspen needs a new sign-in." : "Aspen hasn’t updated recently."} Check Aspen for the latest grades.</Notice>}
       {classes.size > 1 && (
         <nav aria-label="Filter by class" className="flex flex-wrap gap-2 text-sm">
-          <Link className={chip(!active)} aria-current={!active ? "page" : undefined} href="/grades">All classes</Link>
+          <Link className={chip(!active)} aria-current={!active ? "page" : undefined} href={href(1, "")}>All classes</Link>
           {[...classes].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => (
-            <Link className={chip(active === id)} key={id} aria-current={active === id ? "page" : undefined} href={`/grades?class=${encodeURIComponent(id)}`}>{name}</Link>
+            <Link className={chip(active === id)} key={id} aria-current={active === id ? "page" : undefined} href={href(1, id)}>{name}</Link>
           ))}
+        </nav>
+      )}
+      {lastSync && (
+        <nav aria-label="Work source" className="flex gap-4 text-sm">
+          <Link className={aspenOnly ? "text-indigo-700 underline" : "font-semibold"} aria-current={!aspenOnly ? "page" : undefined} href={href(1, active, false)}>All work</Link>
+          <Link className={aspenOnly ? "font-semibold" : "text-indigo-700 underline"} aria-current={aspenOnly ? "page" : undefined} href={href(1, active, true)}>Aspen only</Link>
         </nav>
       )}
       <Card>

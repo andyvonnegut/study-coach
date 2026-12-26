@@ -194,14 +194,14 @@ The student Grades tab shows past assignments even before Aspen is connected. On
 Apply the Aspen migration and set a dedicated random `ASPEN_INGEST_TOKEN` of at least 24 characters on Vercel and in the collector Mac’s `.env.local`. Set `ASPEN_APP_URL` to the production app origin and `ASPEN_PORTAL_URL` to the HTTPS student portal home on the Mac. Keep school details and credentials out of the repository. The app must have exactly one student profile. For a family account, set `ASPEN_STUDENT` locally to the exact Student menu label in Academics. The reader verifies this selection on every course list. Set `ASPEN_LOGIN_URL` if the sign-in address differs from the signed-in portal home.
 
 ```bash
-npm run aspen -- login             # sign in, open Academics, close the separate window
-npm run aspen -- --dry-run --show  # watch the read and check counts without uploading
-npm run aspen -- --force           # send the first complete snapshot
+npm run aspen -- login --dry-run   # sign in and let the collector read without uploading
+npm run aspen -- login             # sign in and sync in the same window
+npm run aspen -- --force           # refresh now if the session is still active
 npm run aspen -- install           # check hourly from 7 AM to 9 PM on this Mac
 npm run aspen -- uninstall         # stop the scheduled job
 ```
 
-The reader expects the desktop student portal's Academics course list, Assignments tab and assignment score table. Compare the first read to the portal across courses and terms before scheduling. If course descriptions differ, set `ASPEN_CLASS_MAP` in the Mac's `.env.local` to a JSON object such as `'{"Algebra I":"Math"}'` and rerun with `--force`. The reader uses its own local Chrome profile. A new sign-in may be needed after a session expires.
+The reader expects the desktop student portal's Academics course list, Assignments tab and assignment score table. Compare the first read to the portal across courses and terms before scheduling. If course descriptions differ, set `ASPEN_CLASS_MAP` in the Mac's `.env.local` to a JSON object such as `'{"Algebra I":"Math"}'` and rerun with `--force`. The reader uses its own local Chrome profile. Leave the login window open after signing in. It closes automatically after the read. Scheduled checks rely on Aspen keeping the session active. If Aspen signs out when Chrome closes or the session expires, run `npm run aspen -- login` to refresh grades.
 
 The collector skips checks for three hours after a successful read. It sends only course names, titles, dates and displayed score text to `POST /api/ingest/aspen`. A failed or empty read leaves the latest complete snapshot in place. The page warns after a failure or 20 hours without a fresh reading. A new successful read replaces the previous snapshot, including any corrected or withdrawn marks. The app keeps sync times and failure codes separately.
 

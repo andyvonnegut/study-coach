@@ -20,16 +20,34 @@ async function settle(page: Page) {
       await page.locator('input[type="password"]').first().isVisible()) throw new SignedOut();
 }
 
+/** Keep the first read in the login window. Some portals end the session on browser exit. */
+export async function signIn(page: Page, loginUrl: string, portal: string) {
+  await page.goto(loginUrl, { waitUntil: "domcontentloaded" });
+  await page.getByRole("link", { name: "Academics", exact: true }).waitFor({ timeout: 15 * 60_000 });
+  if (new URL(page.url()).origin !== new URL(portal).origin) throw new SignedOut();
+}
+
+// Some Aspen controls submit a form after the click returns. Only then does
+// the old document go away. Inline filters can update without navigating.
+async function changeView(frame: Frame, action: () => Promise<unknown>) {
+  const navigated = frame.page().waitForEvent("framenavigated", {
+    predicate: (changed) => changed === frame, timeout: 2000,
+  }).catch(() => null);
+  await action();
+  await navigated;
+  await settle(frame.page());
+}
+
 async function tab(page: Page, title: string) {
   for (const frame of page.frames()) {
     const link = frame.locator("a,button,[role=tab]").filter({ hasText: new RegExp(`^\\s*${title}\\s*$`, "i") }).filter({ visible: true }).first();
     if (await link.count()) {
-      await link.click();
-      await settle(page);
+      await changeView(frame, () => link.click());
       return;
     }
   }
-  throw new PortalError("Missing portal tab.");
+  if (await page.getByText(/sign in|log in|log on|session (?:has )?expired|login id|login to aspen/i).count()) throw new SignedOut();
+  throw new PortalError(`Missing Aspen ${title} tab.`);
 }
 
 async function grid(page: Page, column: RegExp) {
@@ -58,8 +76,7 @@ async function selectStudent(page: Page, student?: string, verify = false): Prom
     if (index < 0 || index !== choices.lastIndexOf(student)) throw new PortalError("Could not uniquely identify the configured student.");
     if (await picker.evaluate((el: HTMLSelectElement) => el.selectedIndex) !== index) {
       if (verify) throw new PortalError("The selected student changed.");
-      await picker.selectOption({ index });
-      await settle(page);
+      await changeView(frame, () => picker.selectOption({ index }));
       return selectStudent(page, student, true);
     }
     return;
@@ -79,8 +96,8 @@ async function showAll(page: Page, pattern: RegExp) {
       const option = list.locator("option").filter({ hasText: /^\s*All(?: Categories| Terms| Grade Terms)?\s*$/i }).first();
       if (!await option.count()) throw new PortalError("All terms or categories unavailable.");
       if (!await option.evaluate((el: HTMLOptionElement) => el.selected)) {
-        await list.selectOption({ index: await option.evaluate((el: HTMLOptionElement) => el.index) });
-        await settle(page);
+        const index = await option.evaluate((el: HTMLOptionElement) => el.index);
+        await changeView(frame, () => list.selectOption({ index }));
       }
       return;
     }
@@ -91,8 +108,7 @@ async function nextPage(frame: Frame) {
   const next = frame.locator('a[title^="Next" i], button[title^="Next" i], a:has(img[alt^="Next" i]), a:has(img[title^="Next" i]), [aria-label="Next page" i]')
     .or(frame.getByRole("link", { name: /^next( page)?$/i })).filter({ visible: true }).first();
   if (!await next.count() || !await next.isEnabled() || await next.getAttribute("aria-disabled") === "true") return false;
-  await next.click();
-  await settle(frame.page());
+  await changeView(frame, () => next.click());
   return true;
 }
 
@@ -111,10 +127,11 @@ async function assignments(page: Page, course: string) {
     const batch: AspenItem[] = [];
     let empty = false;
     for (const row of await rows.all()) {
+      if (await row.locator(":scope > th").count()) continue;
       const cells = row.locator(":scope > td");
       const values = (await cells.allInnerTexts()).map((s) => s.trim().replace(/\s+/g, " "));
       if (!values.length || values[score]?.toLowerCase() === "score") continue;
-      if (values.length === 1 && /no (records|assignments|results)/i.test(values[0])) { empty = true; continue; }
+      if (values.length === 1 && /no (?:matching )?(records|assignments|results)/i.test(values[0])) { empty = true; continue; }
       if (!values[name] || values[score] === undefined) throw new PortalError("Partial assignment row.");
       const codes = await cells.nth(score).locator("[title],img[alt]").evaluateAll((els) =>
         els.map((el) => el.getAttribute("title") || el.getAttribute("alt") || ""));
@@ -146,7 +163,13 @@ export async function readAspen(page: Page, url: string, aliases: Record<string,
   const items: AspenItem[] = [];
   const seen = new Set<string>();
   for (;;) {
-    await tab(page, "Academics");
+    // Academics can return to the last assignment list instead of the course picker.
+    const classes = page.getByRole("link", { name: "Classes", exact: true });
+    const fromList = seen.size > 0 && await classes.isVisible();
+    await tab(page, fromList ? "Classes" : "Academics");
+    if (!fromList && await classes.isVisible() && !await page.getByRole("combobox", { name: /^student$/i }).count()) {
+      await tab(page, "Classes");
+    }
     await selectStudent(page, student);
     await showAll(page, /term/i);
     let selected: string | undefined;

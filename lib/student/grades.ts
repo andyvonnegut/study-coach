@@ -39,12 +39,13 @@ export function gradeHistory(today: string, classes: Course[], tasks: Task[], wo
 
   const incoming: Entry[] = [];
   for (const [i, g] of grades.entries()) {
-    if (!g.score && (g.due ?? g.assigned ?? "") >= today) continue;
+    const score = g.score && !/^ungraded$/i.test(g.score) ? g.score : null;
+    if (!score && (g.due ?? g.assigned ?? "") >= today) continue;
     const candidates = classes.filter((c) => [c.name, ...c.aliases ?? []].some((n) => normalize(n) === normalize(g.course)));
     const cls = candidates.length === 1 ? candidates[0] : undefined;
     incoming.push({
       key: `aspen-${i}`, classId: cls?.id ?? `aspen-${normalize(g.course)}`, course: cls?.name ?? g.course,
-      title: g.title, url: null, due: g.due, posted: g.assigned, score: g.score, inAspen: true,
+      title: g.title, url: null, due: g.due, posted: g.assigned, score, inAspen: true,
     });
   }
 

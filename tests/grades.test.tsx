@@ -48,6 +48,17 @@ describe("Grades", () => {
     expect(await page({ class: "s" })).not.toContain("Quiz");
   });
 
+  it("filters to Aspen, preserving class selection and excluding future ungraded items", async () => {
+    book([{ ...quiz, title: "Report", score: "Ungraded" }, { ...quiz, title: "Next", score: "Ungraded", due: "2099-01-01" },
+      { ...quiz, course: "Science", title: "Lab" }]);
+    const html = await page({ source: "aspen", class: "m" });
+    expect(html).toContain("Report");
+    expect(html).toContain("Not graded");
+    expect(html).not.toMatch(/Next|Lab|Quiz|No Aspen match/);
+    expect(html).toContain("/grades?class=s&amp;source=aspen");
+    expect(html).toContain('href="/grades?class=m">All work');
+  });
+
   it("keeps ambiguous, misdated and unmatched records separate", async () => {
     book([quiz, { ...quiz, score: "A" }, { ...quiz, due: "2025-10-01" }, { ...quiz, course: "Science" }]);
     const { history } = await studentGrades(profile);
