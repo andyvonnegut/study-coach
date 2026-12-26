@@ -47,6 +47,7 @@ class Query implements PromiseLike<{ data: unknown; error: { message: string } |
   private filters: ((r: Row) => boolean)[] = [];
   private sort: { col: string; asc: boolean }[] = [];
   private max: number | null = null;
+  private start = 0;
   private payload: Row | Row[] | null = null;
   private columns = "*";
   private mode: "many" | "single" | "maybe" = "many";
@@ -72,6 +73,7 @@ class Query implements PromiseLike<{ data: unknown; error: { message: string } |
   }
   order(col: string, o: { ascending?: boolean } = {}) { this.sort.push({ col, asc: o.ascending !== false }); return this; }
   limit(n: number) { this.max = n; return this; }
+  range(from: number, to: number) { this.start = from; this.max = to - from + 1; return this; }
   single() { this.mode = "single"; return this; }
   maybeSingle() { this.mode = "maybe"; return this; }
 
@@ -128,7 +130,7 @@ class Query implements PromiseLike<{ data: unknown; error: { message: string } |
           return (x === y ? 0 : x == null ? 1 : y == null ? -1 : x < y ? -1 : 1) * (s.asc ? 1 : -1);
         });
       }
-      if (this.max !== null) out = out.slice(0, this.max);
+      if (this.max !== null) out = out.slice(this.start, this.start + this.max);
     }
 
     const data = this.project(out);

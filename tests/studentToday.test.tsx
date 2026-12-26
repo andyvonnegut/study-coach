@@ -88,15 +88,17 @@ describe("Today", () => {
     expect(page).not.toContain("caught up");
   });
 
-  it("keeps the three destinations visible, highlights nested paths and exposes both Study views", () => {
-    path = "/homework/work/123";
+  it.each([
+    ["/", "Today"], ["/homework", "Homework"], ["/homework/work/123", "Homework"],
+    ["/practice", "Practice"], ["/practice/sets/123", "Practice"], ["/practice/123", "Practice"],
+    ["/lessons", "Lessons"], ["/lessons/review", "Lessons"], ["/grades", "Grades"],
+  ])("keeps all student tabs in order on %s", (url, active) => {
+    path = url;
     const nav = renderToStaticMarkup(<StudentNav />);
-    expect(nav).toMatch(/aria-current="page"[^>]*>Homework/);
+    const links = nav.split("<nav")[1].split("</nav>")[0];
+    expect([...links.matchAll(/>([^<>]+)<\/a>/g)].map((m) => m[1])).toEqual(["Today", "Homework", "Practice", "Lessons", "Grades"]);
+    expect(nav.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(nav).toMatch(new RegExp(`aria-current="page"[^>]*>${active}<`));
     expect(nav).toContain("Account");
-    path = "/lessons";
-    const study = renderToStaticMarkup(<StudentNav />);
-    expect(study).toMatch(/aria-current="page"[^>]*>Study/);
-    expect(study).toMatch(/aria-current="page"[^>]*>Lessons/);
-    expect(study).toContain(">Practice<");
   });
 });

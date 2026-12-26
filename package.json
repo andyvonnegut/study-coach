@@ -12,6 +12,7 @@
     "test:live": "sh scripts/live.sh",
     "seed": "tsx --env-file=.env.local scripts/seed.ts",
     "classwork": "tsx --env-file=.env.local scripts/classwork.ts",
+    "aspen": "tsx --env-file=.env.local collectors/aspen/run.ts",
     "classroom": "tsx --env-file=.env.local collectors/browser/run.ts",
     "cleanup": "tsx --env-file=.env.local scripts/cleanup.ts"
   },

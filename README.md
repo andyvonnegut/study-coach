@@ -4,7 +4,7 @@ A private homework tutor for one student and their parent.
 
 A collector reads Google Classroom on a schedule, and the parent can drop in anything else (pasted text, screenshots, PDFs, JSON). The app keeps a running picture of each class, writes practice questions matched to what is being taught, checks every question before it is shown, tutors the student through them one at a time without giving answers away, and emails reminders.
 
-- **Student**: Today recommends the next step. Homework tracks drafts and submissions. Study groups practice and lessons, with tutor chat beside each practice question. Answers can be typed, tapped, drawn on a graph, or photographed.
+- **Student**: Today recommends the next step. Homework tracks drafts and submissions. Practice and Lessons have their own tabs, with tutor chat beside each practice question. Grades shows past work and the latest Aspen marks. Answers can be typed, tapped, drawn on a graph, or photographed.
 - The **parent** can check deadlines, confirm hand-ins, add schoolwork, preview practice and review learning together with their child.
 
 Stack: Next.js (App Router, TypeScript, Tailwind) on Vercel · Supabase (Postgres, Auth, private Storage) · Claude through the Anthropic SDK · Gmail or Resend for email · Vercel Schedules.
@@ -186,6 +186,24 @@ It needs no database keys. A run that finds Classroom was read in the last three
 **History by hand.** `scripts/classwork-scrape.js` is the page reader on its own: paste it into the console of a Classroom page with `npm run classwork -- receive` running, call `__classwork.send()` when `__classwork.phase` is `done`, then `npm run classwork -- load`. A load by hand is history: nothing in it is reported as news. `npm run classwork -- wanted` and `-- files <folder>` do the same for attachment copies downloaded by hand.
 
 **One-time cleanup.** `npm run cleanup` prints what it would do and changes nothing; `-- --apply` does it: removes the sample data from `npm run seed` (its imports are set aside, not deleted: imports are a permanent record), sets every category, connects homework rows to their classwork item, takes undated lesson notes out of the homework list, and marks open work from before a date (`--before=2026-11-01`) done without calling it news.
+
+### Aspen grades
+
+The student Grades tab shows past assignments even before Aspen is connected. Only Aspen supplies the displayed scores. An unmatched assignment stays separate unless the class name or alias, title and due date identify one record on each side. Grade imports leave Homework, reminders, Classroom records and practice unchanged.
+
+Apply the Aspen migration and set a dedicated random `ASPEN_INGEST_TOKEN` of at least 24 characters on Vercel and in the collector Mac’s `.env.local`. Set `ASPEN_APP_URL` to the production app origin and `ASPEN_PORTAL_URL` to the HTTPS student portal home on the Mac. Keep school details and credentials out of the repository. The app must have exactly one student profile. For a family account, set `ASPEN_STUDENT` locally to the exact Student menu label in Academics. The reader verifies this selection on every course list. Set `ASPEN_LOGIN_URL` if the sign-in address differs from the signed-in portal home.
+
+```bash
+npm run aspen -- login             # sign in, open Academics, close the separate window
+npm run aspen -- --dry-run --show  # watch the read and check counts without uploading
+npm run aspen -- --force           # send the first complete snapshot
+npm run aspen -- install           # check hourly from 7 AM to 9 PM on this Mac
+npm run aspen -- uninstall         # stop the scheduled job
+```
+
+The reader expects the desktop student portal's Academics course list, Assignments tab and assignment score table. Compare the first read to the portal across courses and terms before scheduling. If course descriptions differ, set `ASPEN_CLASS_MAP` in the Mac's `.env.local` to a JSON object such as `'{"Algebra I":"Math"}'` and rerun with `--force`. The reader uses its own local Chrome profile. A new sign-in may be needed after a session expires.
+
+The collector skips checks for three hours after a successful read. It sends only course names, titles, dates and displayed score text to `POST /api/ingest/aspen`. A failed or empty read leaves the latest complete snapshot in place. The page warns after a failure or 20 hours without a fresh reading. A new successful read replaces the previous snapshot, including any corrected or withdrawn marks. The app keeps sync times and failure codes separately.
 
 ### Adding another source
 
