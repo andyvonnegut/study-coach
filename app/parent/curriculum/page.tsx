@@ -114,7 +114,7 @@ export default async function ParentCurriculum({ searchParams }: { searchParams:
       </div>
 
       {everything.length > 0 && (
-        <aside className="lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:rounded-2xl">
+        <aside className="lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <AssignPanel key={cls?.id ?? "all"} classes={pickable} classId={cls?.id ?? null} today={today} tomorrow={addDays(today, 1)} assigned={assigned} />
         </aside>
       )}

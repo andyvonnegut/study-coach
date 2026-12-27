@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { MAX_LESSONS, sizeFor } from "@/lib/practice/size";
 import { createPractice, pickForMe, unassignPractice } from "./actions";
 
@@ -36,6 +36,23 @@ export function AssignPanel({ classes, classId, today, tomorrow, assigned }: {
   const [picking, startPick] = useTransition();
   const [creating, startCreate] = useTransition();
   const dialog = useRef<HTMLDialogElement>(null);
+  const panel = useRef<HTMLElement>(null);
+
+  // On a wide screen the panel is as tall as the window below wherever it sits
+  // and scrolls inside itself, so Create Practice is in view before and after
+  // the page is scrolled.
+  useEffect(() => {
+    const el = panel.current;
+    if (!el) return;
+    const fit = () => el.style.setProperty("--panel-top", `${Math.max(16, Math.round(el.getBoundingClientRect().top))}px`);
+    fit();
+    window.addEventListener("scroll", fit, { passive: true });
+    window.addEventListener("resize", fit);
+    return () => {
+      window.removeEventListener("scroll", fit);
+      window.removeEventListener("resize", fit);
+    };
+  }, []);
 
   const toggle = (ids: string[], on: boolean) =>
     setPicked((before) => {
@@ -81,7 +98,7 @@ export function AssignPanel({ classes, classId, today, tomorrow, assigned }: {
   }
 
   return (
-    <section aria-labelledby="assign-title" className="rounded-2xl bg-white shadow-sm ring-1 ring-stone-200">
+    <section ref={panel} aria-labelledby="assign-title" className="rounded-2xl bg-white shadow-sm ring-1 ring-stone-200 lg:max-h-[calc(100dvh-var(--panel-top,11.5rem)-1rem)] lg:overflow-y-auto">
       <div className="flex items-center justify-between gap-2 px-4 pt-4">
         <h2 id="assign-title" className="text-base font-semibold text-stone-900">Assign practice</h2>
         <button type="button" onClick={() => setShown(!shown)} aria-expanded={shown} className="text-sm font-medium text-indigo-700 underline lg:hidden">{shown ? "Hide" : "Choose lessons"}</button>
