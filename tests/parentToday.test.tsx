@@ -45,12 +45,14 @@ it("shows the same actionable groups across Today, Homework and email, including
   const html = renderToStaticMarkup(await Today());
   const list = renderToStaticMarkup(await Homework({ searchParams: Promise.resolve({}) }));
   for (const page of [html, list]) {
-    expect(page).toMatch(/Missing or overdue <span[^>]*>3</);
-    expect(page).toContain("Sam says done");
+    // "Check it" carries a tick the student left in the app: it counts for nothing, so it is missing like the rest
+    expect(page).toMatch(/Missing or overdue <span[^>]*>4</);
+    expect(page).not.toContain("says done");
+    expect(page).not.toContain("To confirm");
     expect(page).toContain("Due today");
-    expect(page.indexOf("Late")).toBeLessThan(page.indexOf("Check it"));
-    expect(page.indexOf("Check it")).toBeLessThan(page.indexOf("First map"));
   }
+  expect(list.indexOf("Late")).toBeLessThan(list.indexOf("Check it"));
+  expect(list.indexOf("Check it")).toBeLessThan(list.indexOf("First map"));
   for (const page of [html, list]) {
     expect(page).toContain("/parent/homework/First map");
     expect(page).toContain("/parent/homework/Last map");
@@ -59,9 +61,9 @@ it("shows the same actionable groups across Today, Homework and email, including
   expect(html).not.toContain("Later quiz");
   expect(html).toContain("may be out of date");
   const daily = await buildDailyUpdate();
-  expect(daily.missing).toHaveLength(2);
+  expect(daily.missing.map((a) => a.title)).toContain("Check it");
+  expect(daily.missing).toHaveLength(3);
   expect(daily.olderMissing).toEqual([{ className: "Geography", count: 1 }]);
-  expect(daily.confirm.map((a) => a.title)).toEqual(["Check it"]);
   expect(daily.due.map((a) => a.title)).toEqual(["First map", "Second map", "Last map"]);
 });
 

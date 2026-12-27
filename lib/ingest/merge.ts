@@ -43,6 +43,7 @@ export async function mergeClasses(fromId: string, intoId: string): Promise<{ mo
             fingerprint: newer.fingerprint ?? null,
             last_seen: newer.last_seen,
             student_done_at: match.student_done_at ?? a.student_done_at ?? null,
+            gradebook: match.gradebook ?? a.gradebook ?? null,
             parent_mark: match.parent_mark ?? a.parent_mark ?? null,
             parent_mark_at: match.parent_mark_at ?? a.parent_mark_at ?? null,
             source_import_ids: [...new Set([...match.source_import_ids, ...a.source_import_ids])],

@@ -40,7 +40,7 @@ beforeEach(() => {
 it("uses the same parent message for previews, scheduled delivery and test copies with student-local deadlines", async () => {
   fake.seed("assignments", [
     { id: "old", due_date: "2026-11-20" }, { id: "late", due_date: "2027-01-04" },
-    { id: "check", due_date: "2027-01-04", student_done_at: today },
+    { id: "check", due_date: "2027-01-08", student_done_at: today },
     { id: "quiz", due_date: today, classwork_id: "cw" }, { id: "map", due_date: "2027-01-06" },
     { id: "done", due_date: today, status: "submitted" },
   ].map((a) => ({ ...a, title: a.id, class_id: "c", dedupe_key: a.id })));
@@ -62,9 +62,10 @@ it("uses the same parent message for previews, scheduled delivery and test copie
     expect(m.subject).toBe(preview.subject);
     expect(renderToStaticMarkup(m.body)).toBe(html);
   }
-  expect(preview.subject).toContain("2 missing or overdue, 1 to confirm, 1 due today, 1 due tomorrow");
+  expect(preview.subject).toContain("2 missing or overdue, 1 due today, 1 due tomorrow");
   expect(html).toContain("may be out of date");
-  expect(html).toContain("Sam says done");
+  expect(html).not.toContain("says done");
+  expect(html).not.toContain("To confirm");
   expect(html).toContain("today at 4:30 PM");
   expect(html).toContain("Explained the moon’s orbit.");
   for (const path of ["homework/old", "homework/late", "homework/check", "homework/quiz#feedback", "homework/map", "sets/next", "progress"]) {

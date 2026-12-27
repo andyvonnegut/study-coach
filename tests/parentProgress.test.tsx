@@ -94,7 +94,7 @@ it("distinguishes an unfinished session from completed practice", async () => {
   expect(renderToStaticMarkup(await Progress())).toContain("In progress");
 });
 
-it("includes upcoming homework from practice-off classes and omits work awaiting confirmation", async () => {
+it("includes upcoming homework from practice-off classes, and a tick left in the app hides nothing", async () => {
   fake.seed("profiles", [{ email: "parent@example.org", role: "parent", reminder_prefs: { digest_day: 2, alerts: false } }]);
   fake.seed("classes", [{ id: "off", name: "Art", active: false }]);
   fake.seed("assignments", [
@@ -106,5 +106,5 @@ it("includes upcoming homework from practice-off classes and omits work awaiting
   expect(messages).toHaveLength(1);
   const html = renderToStaticMarkup(messages[0]);
   expect(html).toContain("Draw (Art");
-  expect(html).not.toContain("Color");
+  expect(html).toContain("Color");
 });

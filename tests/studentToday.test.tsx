@@ -30,13 +30,14 @@ describe("Today", () => {
   it("opens the most urgent assignment directly before optional practice, with a calendar and no duplication", async () => {
     fake.seed("assignments", [
       task("Story", "2027-01-05", { source_url: "https://example.com/worksheet" }),
+      // a tick left in the app from before counts for nothing: Classroom has not seen this handed in
       task("Returned", "2027-01-04", { student_done_at: "2027-01-04T10:00:00Z" }),
       task("Poem", "2027-01-06"), task("Exam", "2027-01-11"),
       task("Essay", "2027-01-06"), task("Quiz", "2027-01-06"),
     ]);
     fake.seed("question_sets", [set("Practice a story", "assignment", { assignment_id: "Story" })]);
     const page = await html();
-    expect(page).toContain("1 due today · 1 to confirm");
+    expect(page).toContain("1 due today · 1 to catch up");
     expect(page).toContain('href="https://example.com/worksheet"');
     expect(page.indexOf(">Story<")).toBeLessThan(page.indexOf("Optional practice"));
     expect(page.match(/>Story</g)).toHaveLength(1);
@@ -45,21 +46,22 @@ describe("Today", () => {
     expect(page).toContain("Next week · Mon, Jan 11");
   });
 
-  it("keeps stale, missing-only and pending-only lists clear of all-clear language", async () => {
+  it("keeps stale and missing-only lists clear of all-clear language, whatever the student ticked earlier", async () => {
     expect(await html()).toContain("No open homework in the last update");
     fake.seed("classroom_runs", [{ ok: true, received_at: new Date().toISOString() }]);
     fake.seed("assignments", [task("Old", "2026-12-01")]);
     expect(await html()).toContain("Catch up · Was due");
     fake.rows("assignments")[0].student_done_at = new Date().toISOString();
     const page = await html();
-    expect(page).toContain("Awaiting confirmation");
+    expect(page).toContain("Catch up · Was due");
+    expect(page).not.toContain("Awaiting confirmation");
     expect(page).not.toContain("caught up");
   });
 
   it("uses real deadlines, active work and skills, filtering obsolete recommendations without changing the library", async () => {
     fake.seed("assignments", [
       task("test", "2027-01-06", { type: "test" }), task("done", "2027-01-05", { status: "submitted" }),
-      task("late", "2027-01-02"), task("claim", "2027-01-06", { student_done_at: "2027-01-05" }),
+      task("late", "2027-01-02"), task("claim", "2027-01-06", { parent_mark: "done" }),
     ]);
     fake.seed("question_sets", [
       set("review", "test_review", { assignment_id: "test", target_date: "2026-12-01" }),

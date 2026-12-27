@@ -43,8 +43,8 @@ export type CleanupPlan = {
   after: Record<string, number>;
 };
 
-const tally = (rows: Pick<AssignmentRow, "status" | "due_date" | "student_done_at" | "parent_mark">[], today: string) => {
-  const out: Record<string, number> = { todo: 0, says_done: 0, missing: 0, done: 0, not_needed: 0 };
+const tally = (rows: Pick<AssignmentRow, "status" | "due_date" | "parent_mark">[], today: string) => {
+  const out: Record<string, number> = { todo: 0, missing: 0, done: 0, not_needed: 0 };
   for (const r of rows) out[homeworkState(r, today)]++;
   return out;
 };
@@ -70,7 +70,7 @@ export function planCleanup(input: CleanupInput): CleanupPlan {
     const w = workOf(a);
     return w !== undefined && !isHomework(w);
   });
-  const remove = notHomework.filter((a) => !hasSet(a) && !a.student_done_at && !a.parent_mark);
+  const remove = notHomework.filter((a) => !hasSet(a) && !a.parent_mark);
   const dismiss = notHomework.filter((a) => !remove.includes(a));
   const unmatched = undatedOpen.filter((a) => !workOf(a));
   const gone = new Set(remove.map((a) => a.id));
@@ -82,7 +82,7 @@ export function planCleanup(input: CleanupInput): CleanupPlan {
   const isOld = (due: string | null, posted: string | null | undefined) => (due ? due < cutoff : Boolean(posted) && posted! < cutoff);
   const dismissed = new Set(dismiss.map((a) => a.id));
   const oldAssignments = kept.filter((a) => !dismissed.has(a.id) && isOpen(a, today) && isOld(a.due_date, a.posted_date ?? workOf(a)?.posted_date));
-  const asHomework = (w: ClassworkRow) => ({ status: /missing/i.test(w.classroom_status ?? "") ? ("missing" as const) : /graded|returned/i.test(w.classroom_status ?? "") ? ("graded" as const) : /turned in/i.test(w.classroom_status ?? "") ? ("submitted" as const) : ("assigned" as const), due_date: w.due_date, student_done_at: null, parent_mark: null });
+  const asHomework = (w: ClassworkRow) => ({ status: /missing/i.test(w.classroom_status ?? "") ? ("missing" as const) : /graded|returned/i.test(w.classroom_status ?? "") ? ("graded" as const) : /turned in/i.test(w.classroom_status ?? "") ? ("submitted" as const) : ("assigned" as const), due_date: w.due_date, parent_mark: null });
   const oldAdopted = adopt.filter((w) => isOpen(asHomework(w), today) && isOld(w.due_date, w.posted_date));
 
   const closed = new Set(oldAssignments.map((a) => a.id));

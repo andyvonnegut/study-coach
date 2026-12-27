@@ -290,6 +290,66 @@ describe("the homework list follows classwork", () => {
   });
 });
 
+describe("one rule for status: the gradebook first, then Classroom", () => {
+  const taken_at = "2027-01-13T12:00:00Z";
+  const entry = { course: "Algebra 1", title: "5.3 WS", due: "2027-01-15", taken_at };
+
+  it("puts a status changed by hand back at the next reading, even when Classroom has not changed", async () => {
+    const done = { ...worksheet, status: "Turned in" };
+    await applySnapshot(snap([done]), { day: DAY });
+    homework()[0].status = "missing";
+    await applySnapshot(snap([done]), { day: DAY });
+    expect(homework()[0]).toMatchObject({ status: "submitted", classroom_status: "Turned in" });
+  });
+
+  it("lets a gradebook mark close work Classroom still calls missing", async () => {
+    const late = { ...worksheet, due_date: "2027-01-08", status: "Missing" };
+    await applySnapshot(snap([late]), { day: DAY });
+    expect(homeworkState(homework()[0], DAY)).toBe("missing");
+    homework()[0].gradebook = { ...entry, due: "2027-01-08", score: "14/14 · 100%" };
+    await applySnapshot(snap([late]), { day: DAY });
+    expect(homework()[0]).toMatchObject({ status: "graded", classroom_status: "Missing" });
+    expect(homeworkState(homework()[0], DAY)).toBe("done");
+  });
+
+  it("keeps work Classroom shows handed in done while the gradebook counts it as missing", async () => {
+    const done = { ...worksheet, due_date: "2027-01-08", status: "Turned in" };
+    await applySnapshot(snap([done]), { day: DAY });
+    homework()[0].gradebook = { ...entry, due: "2027-01-08", score: "M (Calculates as 0 Missing) 0.0 / 20.0 (0.0)" };
+    homework()[0].status = "missing"; // as it was once set by hand from the gradebook
+    await applySnapshot(snap([done]), { day: DAY });
+    expect(homework()[0].status).toBe("submitted");
+    expect(homeworkState(homework()[0], DAY)).toBe("done");
+  });
+});
+
+describe("the hand-in itself", () => {
+  const asked = item({ id: "700000000005", title: "Exit question", kind: "question", due_date: "2027-01-12", status: "Turned in", turned_in_at: "2027-01-12T20:15:00Z", answer: "  Seven  " });
+
+  it("records when work was handed in and what was answered", async () => {
+    await applySnapshot(snap([asked]), { day: DAY });
+    expect(rows()[0]).toMatchObject({ turned_in_at: "2027-01-12T20:15:00.000Z", answer: "Seven" });
+  });
+
+  it("does not take the same moment, written the database's way, for a change", async () => {
+    await applySnapshot(snap([asked]), { day: DAY });
+    rows()[0].turned_in_at = "2027-01-12T20:15:00+00:00";
+    const stamp = rows()[0].updated_at;
+    await applySnapshot(snap([asked]), { day: DAY });
+    expect(rows()[0].turned_in_at).toBe("2027-01-12T20:15:00+00:00"); // left as it was: nothing was written
+    expect(rows()[0].updated_at).toBe(stamp);
+  });
+
+  it("keeps them when a collector that cannot see them reads the item", async () => {
+    await applySnapshot(snap([asked]), { day: DAY });
+    const old = { ...asked };
+    delete old.turned_in_at;
+    delete old.answer;
+    await applySnapshot(snap([old]), { day: DAY });
+    expect(rows()[0]).toMatchObject({ turned_in_at: "2027-01-12T20:15:00.000Z", answer: "Seven" });
+  });
+});
+
 describe("a missed reading", () => {
   const now = new Date("2027-01-13T19:30:00Z");
   beforeEach(() => {

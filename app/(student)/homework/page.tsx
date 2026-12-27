@@ -40,12 +40,7 @@ export default async function StudentHomework() {
         <p className="wrap-anywhere font-semibold">{t.title}</p>
         <p className="text-sm text-stone-600">{t.className} · {t.dueLabel}</p>
         {check ? (
-          <p className="mt-1 text-sm text-indigo-800">
-            {a?.parent_mark === "done" ? "Marked done at home. Check whether Classroom still needs it." :
-              !t.classroom ? "You marked this finished on paper. A parent can confirm it." :
-              a?.status === "missing" ? "You marked this turned in. Classroom last showed it as missing." :
-              "You marked this turned in. Waiting for Classroom to confirm."}
-          </p>
+          <p className="mt-1 text-sm text-indigo-800">Marked done at home. Check whether Classroom still needs it.</p>
         ) : t.progress && <p className="mt-1 text-sm font-medium text-indigo-800">{t.progress}</p>}
         {a?.schoolwork && <>
           <p className="mt-1 text-xs font-semibold text-indigo-700">{a.schoolwork.kind==="assessment"?"Assessment":a.schoolwork.mode==="paper"?"On paper":"From your teacher"}</p>

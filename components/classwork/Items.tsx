@@ -81,6 +81,7 @@ export function ClassworkItem({ row, files, fileBase, fresh, lead, control, plai
     row.posted_date ? `posted ${short(row.posted_date)}` : row.edited_date ? `edited ${short(row.edited_date)}` : "",
     row.due_date ? `due ${short(row.due_date)}` : "",
     row.points ? `${row.points} points` : "",
+    !plain && row.turned_in_at && /turned in|graded|returned/i.test(row.classroom_status ?? "") ? `turned in ${short(row.turned_in_at.slice(0, 10))}` : "",
   ].filter(Boolean).join(" · ");
   return (
     <li className="py-2.5">

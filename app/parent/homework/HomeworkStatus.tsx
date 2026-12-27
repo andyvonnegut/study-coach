@@ -4,17 +4,16 @@ import type { Mark } from "@/lib/homework-marks";
 import type { AssignmentRow } from "@/lib/types";
 import { setHomeworkMark } from "../actions";
 
-const TONE = { done: "green", says_done: "indigo", not_needed: "gray", missing: "red", todo: "amber" } as const;
+const TONE = { done: "green", not_needed: "gray", missing: "red", todo: "amber" } as const;
 
 type Props = {
   a: AssignmentRow;
   today: string;
-  name?: string;
   list?: boolean;
   only?: string;
 };
 
-export function HomeworkStatus({ a, today, name, list, only }: Props) {
+export function HomeworkStatus({ a, today, list, only }: Props) {
   const s = homeworkState(a, today);
   const button = (mark: Mark, label: string) => (
     <form action={setHomeworkMark}>
@@ -27,11 +26,10 @@ export function HomeworkStatus({ a, today, name, list, only }: Props) {
   );
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <Badge tone={TONE[s]}>{parentStateLabel(a, today, name)}</Badge>
-      {s === "todo" || s === "missing" || s === "says_done" ? (
+      <Badge tone={TONE[s]}>{parentStateLabel(a, today)}</Badge>
+      {s === "todo" || s === "missing" ? (
         <>{button("parent_done", "Mark done")}{button("not_needed", "Not needed")}</>
       ) : a.parent_mark ? button("parent_undo", "Undo") : null}
-      {s === "says_done" && button("parent_clear", "Not done")}
     </div>
   );
 }

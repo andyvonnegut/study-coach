@@ -233,8 +233,9 @@ describe("done or not", () => {
     expect(homeworkState(a({}), today)).toBe("todo");
     expect(homeworkState(a({ due_date: "2027-01-04" }), today)).toBe("missing");
     expect(homeworkState(a({ status: "missing", due_date: null }), today)).toBe("missing");
-    expect(homeworkState(a({ student_done_at: "2027-01-05T20:00:00Z" }), today)).toBe("says_done");
-    expect(homeworkState(a({ status: "missing", student_done_at: "2027-01-05T20:00:00Z" }), today)).toBe("says_done");
+    // a tick the student left in the app before it was retired changes nothing
+    expect(homeworkState(a({ student_done_at: "2027-01-05T20:00:00Z" }), today)).toBe("todo");
+    expect(homeworkState(a({ status: "missing", student_done_at: "2027-01-05T20:00:00Z" }), today)).toBe("missing");
     expect(homeworkState(a({ status: "submitted" }), today)).toBe("done");
     expect(homeworkState(a({ status: "graded", due_date: "2026-09-01" }), today)).toBe("done");
     expect(homeworkState(a({ status: "missing", parent_mark: "done" }), today)).toBe("done");
@@ -254,11 +255,12 @@ describe("done or not", () => {
     expect(planned.map((p) => p.assignment_id)).toEqual(["open"]);
   });
 
-  it("records what a parent marked, and lets a parent clear a checkmark the student left earlier", async () => {
-    await fake.from("assignments").insert({ id: "h1", class_id: "c1", title: "W", due_date: null, status: "assigned", student_done_at: "2027-01-04T20:00:00Z" });
-    expect(await markHomework("h1", "not_needed", today)).toMatchObject({ parent_mark: "not_needed", student_done_at: "2027-01-04T20:00:00Z" });
-    expect(await markHomework("h1", "parent_clear", today)).toMatchObject({ parent_mark: null, student_done_at: null });
-    expect(fake.rows<{ kind: string; to_value: string }>("homework_changes").map((c) => `${c.kind}:${c.to_value}`)).toEqual(["marked:not_needed", "marked:parent_clear"]);
+  it("records what a parent marked and lets it be undone", async () => {
+    await fake.from("assignments").insert({ id: "h1", class_id: "c1", title: "W", due_date: null, status: "assigned" });
+    expect(await markHomework("h1", "not_needed", today)).toMatchObject({ parent_mark: "not_needed" });
+    expect(await markHomework("h1", "parent_done", today)).toMatchObject({ parent_mark: "done" });
+    expect(await markHomework("h1", "parent_undo", today)).toMatchObject({ parent_mark: null });
+    expect(fake.rows<{ kind: string; to_value: string }>("homework_changes").map((c) => `${c.kind}:${c.to_value}`)).toEqual(["marked:not_needed", "marked:parent_done", "marked:parent_undo"]);
   });
 });
 
@@ -290,8 +292,8 @@ describe("daily email", () => {
   it("says what is due, missing, changed and practised", async () => {
     const d = await buildDailyUpdate({ now });
     expect(d.studentName).toBe("Sam");
-    expect(d.due.map((i) => [i.title, i.due, i.tag])).toEqual([["Due tomorrow", "tomorrow", null]]);
-    expect(d.confirm.map((i) => [i.title, i.due, i.tag])).toEqual([["Ticked", "Thu, Jan 7", "Sam says done"]]);
+    // "Ticked" carries a tick from the app: it is due like any other work
+    expect(d.due.map((i) => [i.title, i.due, i.tag])).toEqual([["Due tomorrow", "tomorrow", null], ["Ticked", "Thu, Jan 7", null]]);
     expect(d.due.map((i) => i.title)).not.toContain("No date"); // undated work is not homework
     expect(d.missing.map((i) => i.title)).toEqual(["Missing last week"]);
     expect(d.olderMissing).toEqual([{ className: "Algebra 1", count: 1 }]); // the dismissed one is gone

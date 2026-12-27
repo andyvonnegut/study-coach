@@ -7,7 +7,7 @@ import type { StepContext, StepResult } from "../types";
 
 export async function planStep(ctx: StepContext): Promise<StepResult> {
   const classes = must(await db().from("classes").select("*").eq("active", true), "classes") as ClassRow[];
-  const assignments = must(await db().from("assignments").select("id, class_id, title, due_date, type, status, parent_mark, student_done_at, schoolwork").gte("due_date", ctx.today), "assignments") as AssignmentRow[];
+  const assignments = must(await db().from("assignments").select("id, class_id, title, due_date, type, status, parent_mark, schoolwork").gte("due_date", ctx.today), "assignments") as AssignmentRow[];
   const existing = must(await db().from("question_sets").select("plan_key,assignment_id"), "sets") as { plan_key: string; assignment_id:string|null }[];
   const skills = must(await db().from("skills").select("*"), "skills") as SkillRow[];
   const mastery = ctx.studentId

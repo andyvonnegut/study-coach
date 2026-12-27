@@ -85,8 +85,10 @@ export type AssignmentRow = {
   fingerprint?: string | null;
   first_seen?: string;
   last_seen?: string;
-  /** A checkmark from when the student could mark work done in the app. No longer set; a parent can confirm or clear it. */
+  /** A checkmark from when the student could mark work done in the app. Kept on record, read by nothing. */
   student_done_at?: string | null;
+  /** The gradebook entry this row is linked to, with its latest score. It comes before Classroom when deciding the status. */
+  gradebook?: import("@/lib/aspen/score").Gradebook | null;
   parent_mark?: "done" | "not_needed" | null;
   parent_mark_at?: string | null;
   /** The classwork item this homework came from. */
@@ -127,6 +129,10 @@ export type ClassworkRow = {
   points: string | null;
   /** Set when the teacher took the item off the page. */
   removed_at: string | null;
+  /** When the student last handed the work in, as Classroom records it. */
+  turned_in_at?: string | null;
+  /** The student's answer to a question asked on the Classwork page. */
+  answer?: string | null;
   source_updated_at: string | null;
   first_seen: string;
   last_seen: string;

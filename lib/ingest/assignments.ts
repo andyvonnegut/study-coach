@@ -1,3 +1,4 @@
+import { resolveStatus } from "@/lib/aspen/score";
 import { db, must } from "@/lib/supabase/admin";
 import type { AssignmentRow } from "@/lib/types";
 import { dedupeKey, identifiesAssignment, matchExisting } from "./dedupe";
@@ -61,8 +62,14 @@ export async function upsertAssignments(
     const match = known || (judged ? candidates.find(e=>e.id===judged) : null) || matchExisting(candidates, incoming);
     if (match) {
       const prev = match as AssignmentRow;
+      // The gradebook first, then what this source says: one rule for every writer.
+      const status = resolveStatus(item.status, prev.gradebook?.score);
+      // Classroom's own reading is the record: a status that has drifted from it (edited by hand,
+      // or left by another source) is put right even when nothing in Classroom changed.
+      const said = item.extra?.classroom_status ?? null;
+      const drifted = Boolean(post) && status !== "unknown" && (prev.status !== status || (said !== null && (prev.classroom_status ?? null) !== said));
       // A loose mention judged to be an item that Classroom itself describes adds nothing: Classroom's record stands.
-      if (prev.fingerprint === fingerprint || (judged && identifiesAssignment(prev.source_url))) {
+      if ((prev.fingerprint === fingerprint && !drifted) || (judged && identifiesAssignment(prev.source_url))) {
         // seen again, nothing new: no rewrite, no change record
         if (!prev.last_seen || prev.last_seen < day) {
           await db().from("assignments").update({ last_seen: day }).eq("id", prev.id);
@@ -75,7 +82,7 @@ export async function upsertAssignments(
       const sources = !importId || prev.source_import_ids.includes(importId) ? prev.source_import_ids : [...prev.source_import_ids, importId];
       const patch: Partial<AssignmentRow> = { source_import_ids: sources, updated_at: new Date().toISOString(), fingerprint };
       if (!prev.last_seen || prev.last_seen < day) patch.last_seen = day;
-      if (item.status !== "unknown") patch.status = item.status;
+      if (status !== "unknown") patch.status = status;
       if (item.extra) {
         if (item.extra.classroom_status) patch.classroom_status = item.extra.classroom_status;
         if (item.extra.posted_date) patch.posted_date = item.extra.posted_date;

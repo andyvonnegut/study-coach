@@ -25,15 +25,18 @@ describe("Student workload", () => {
       assignment("later", "2027-01-05", { classwork_id: "moved" }),
       assignment("sooner", "2027-01-05", { classwork_id: "current" }),
       assignment("missing", null, { status: "missing" }),
-      assignment("pending", "2026-12-12", { status: "missing", student_done_at: now.toISOString() }),
+      // old work marked done at home while Classroom still calls it missing: shown once more to be checked
+      assignment("pending", "2026-12-01", { status: "missing", parent_mark: "done", classwork_id: "old" }),
+      // a tick left in the app from before: Classroom decides, so this is still missing
+      assignment("ticked", "2026-12-12", { status: "missing", student_done_at: now.toISOString() }),
       assignment("done", "2027-01-04", { status: "submitted", student_done_at: now.toISOString() }),
       assignment("dismissed", "2027-01-04", { parent_mark: "not_needed" }),
     ]);
-    fake.seed("classwork", [item("current", "2027-01-05", { due_time: "22:30" }), item("moved", "2027-01-06", { due_time: "08:00" })]);
+    fake.seed("classwork", [item("current", "2027-01-05", { due_time: "22:30" }), item("moved", "2027-01-06", { due_time: "08:00" }), item("old", "2026-12-01", { classroom_status: "Missing" })]);
     const plan = await studentWorkload(profile, now);
     expect(plan.next?.id).toBe("sooner");
     expect(plan.due.map((t) => t.dueLabel)).toEqual(["Due today at 10:30 PM", "Due today"]);
-    expect(plan.catchUp.map((t) => t.id)).toEqual(["missing"]);
+    expect(plan.catchUp.map((t) => t.id)).toEqual(["missing", "ticked"]);
     expect(plan.pending.map((t) => t.id)).toEqual(["pending"]);
     expect(plan.closed).toHaveLength(2);
     expect(plan.win).toContain("1 assignment");
@@ -56,7 +59,7 @@ describe("Student workload", () => {
     expect(plan.next?.ready).toBe(false);
   });
 
-  it("keeps missing-only and pending work visible without an all-clear, and gives the student no way to mark it done", async () => {
+  it("keeps missing-only work visible without an all-clear, and gives the student no way to mark it done", async () => {
     fake.seed("assignments", [assignment("outstanding", null, { status: "missing" }), assignment("paper", null, { student_done_at: now.toISOString() })]);
     fake.seed("question_sets", [{ id: "p", assignment_id: "outstanding", status: "ready" }]);
     const html = renderToStaticMarkup(await StudentHomework());
@@ -65,7 +68,7 @@ describe("Student workload", () => {
     expect(html).toContain("/lessons?class=eng");
     expect(html).toContain("Catch up");
     expect(html).not.toContain('type="checkbox"');
-    expect(html).toContain("Awaiting confirmation");
+    expect(html).not.toContain("Awaiting confirmation");
     expect(html).not.toContain(">Undo<");
     expect(html).not.toContain("I turned it in");
     expect(html).not.toContain("<form");

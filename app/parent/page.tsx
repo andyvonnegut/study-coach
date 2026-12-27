@@ -59,7 +59,6 @@ export default async function ParentHome() {
   const {review:workReview}=await notices(today);
   const deadlines = [
     { label: "Missing or overdue", items: [...g.missing, ...g.olderMissing], tone: "red" },
-    { label: "To confirm", items: g.confirm, tone: "indigo" },
     { label: "Due today", items: g.dueToday, tone: "amber" },
     { label: "Due tomorrow", items: g.dueTomorrow, tone: "gray" },
   ] as const;
@@ -100,7 +99,7 @@ export default async function ParentHome() {
                         <Link href={`/parent/homework/${a.id}`} className={link}>{a.title}</Link>
                         <p className="text-sm text-stone-600">
                           {className(a.class_id)} · {a.due_date ? `${a.due_date < today ? "was due" : "due"} ${dueLabel(a)}` : "no due date"}
-                          {(tone === "red" || tone === "indigo") && ` · ${parentStateLabel(a, today, name)}`}
+                          {tone === "red" && ` · ${parentStateLabel(a, today)}`}
                         </p>
                       </li>
                     ))}

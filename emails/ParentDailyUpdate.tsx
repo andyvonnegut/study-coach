@@ -6,7 +6,6 @@ export function parentDailySubject(d: DailyData) {
   const counts = [
     d.classroom.stale && "Classroom update missing",
     d.parent.missing.length && `${d.parent.missing.length} missing or overdue`,
-    d.confirm.length && `${d.confirm.length} to confirm`,
     d.parent.today.length && `${d.parent.today.length} due today`,
     d.parent.tomorrow.length && `${d.parent.tomorrow.length} due tomorrow`,
   ].filter(Boolean);
@@ -48,12 +47,10 @@ export function ParentDailyUpdate(d: DailyData) {
       {!!d.notices?.review&&<Text style={styles.li}><Link href={base+"/classwork/review"}>Needs review ({d.notices.review})</Link></Text>}
       {d.notices?.reminders.map((r,i)=><Text style={styles.li} key={i}>Remember · {r.title} {r.date}</Text>)}
       <Deadlines title="Missing or overdue" items={missing} base={base} />
-      <Deadlines title="To confirm" items={d.confirm} base={base} />
-      {d.confirm.length > 0 && <Text style={styles.li}>Check whether the work was handed in.</Text>}
       <Deadlines title="Due today" items={today} base={base} />
       <Deadlines title="Due tomorrow" items={tomorrow} base={base} />
       <Deadlines title="Coming up" items={week} base={base} />
-      {!missing.length && !d.confirm.length && !d.due.length && <Text style={styles.p}>No missing work or deadlines in the next week on record.</Text>}
+      {!missing.length && !d.due.length && <Text style={styles.p}>No missing work or deadlines in the next week on record.</Text>}
       <Section style={{ marginTop: 18 }}>
         <Button href={base} style={styles.button}>Open Today</Button>
       </Section>

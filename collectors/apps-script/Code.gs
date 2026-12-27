@@ -12,6 +12,7 @@
  *      If it says the school does not allow this, use the browser collector instead.
  *   4. Project Settings > Script properties: APP_URL (https://your-app…), INGEST_TOKEN.
  *   5. Run `install`: from then on `run` fires three times a day (see TIMES).
+ *      Run `install` again whenever TIMES changes.
  */
 
 const PAGE = 100;
@@ -90,20 +91,43 @@ function status_(sub) {
   return sub.late ? 'Missing' : 'Assigned';
 }
 
+/** Work that is graded or returned is still watched for this long after its last change, in case it is handed in again. */
+const WATCH_MS = 60 * 24 * 60 * 60 * 1000;
+
 /**
  * When each of the student's own Drive files was last changed, by Drive file id.
- * Only for work that is not graded or returned yet: the app takes a fresh copy
- * of a document that has changed and writes feedback from it.
+ * The app takes a fresh copy of a document that has changed, so the copy a
+ * parent opens is the work as it stands. Work that was graded or returned long
+ * ago is left out: asking Drive about every old file would outlast the run.
  */
 function modified_(sub, mine) {
   const out = {};
-  if (!sub || sub.assignedGrade != null || sub.state === 'RETURNED') return out;
+  if (!sub) return out;
+  const settled = sub.assignedGrade != null || sub.state === 'RETURNED';
+  if (settled && !(sub.updateTime && Date.now() - new Date(sub.updateTime).getTime() < WATCH_MS)) return out;
   mine.forEach(function (f) {
     const id = (f.url.match(/\/d\/([^/]+)/) || [])[1];
     if (!id) return;
     try { out[id] = DriveApp.getFileById(id).getLastUpdated().toISOString(); } catch (e) { /* not a file this account can open */ }
   });
   return out;
+}
+
+/** When the work was last handed in, from the submission's own history. Null while it is not handed in. */
+function turnedIn_(sub) {
+  if (!sub || (sub.state !== 'TURNED_IN' && sub.state !== 'RETURNED' && sub.assignedGrade == null)) return null;
+  let at = null;
+  (sub.submissionHistory || []).forEach(function (h) {
+    const s = h.stateHistory;
+    if (s && s.state === 'TURNED_IN' && s.stateTimestamp && (!at || s.stateTimestamp > at)) at = s.stateTimestamp;
+  });
+  return at;
+}
+
+/** What the student answered, when the teacher asked a question on the Classwork page. */
+function answer_(sub) {
+  const given = sub && ((sub.shortAnswerSubmission && sub.shortAnswerSubmission.answer) || (sub.multipleChoiceSubmission && sub.multipleChoiceSubmission.answer));
+  return given ? String(given).slice(0, 5000) : null;
 }
 
 function course_(course) {
@@ -146,6 +170,8 @@ function course_(course) {
       materials: files_(w.materials),
       submitted: mine,
       submitted_modified: modified_(sub, mine),
+      turned_in_at: turnedIn_(sub),
+      answer: answer_(sub),
       updated_at: w.updateTime || null,
       _at: w.creationTime,
     });
@@ -316,7 +342,7 @@ function digest_(text) {
 }
 
 /** When `run` fires each day, as [hour, minute] in the script's time zone (appsscript.json). Google starts it within 15 minutes of the time. */
-const TIMES = [[6, 0], [14, 30], [18, 0]];
+const TIMES = [[6, 0], [14, 30], [20, 0]];
 
 /** Set the daily timers. Safe to run again: it replaces its own timers. */
 function install() {

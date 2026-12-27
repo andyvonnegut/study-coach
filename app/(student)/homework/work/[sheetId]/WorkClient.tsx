@@ -24,7 +24,7 @@ type Props = {
   sheet: { id: string; title: string; instructions: string; passage: string; docUrl: string };
   questions: WorkQuestion[];
   whole: { feedback: WorkFeedbackRow | null; checksLeft: number };
-  meta: { className: string; due: string | null; classroomUrl: string | null; grade: number | null; classId?: string; practiceId?: string; closed?: string; awaiting?: boolean };
+  meta: { className: string; due: string | null; classroomUrl: string | null; grade: number | null; classId?: string; practiceId?: string; closed?: string };
 };
 
 /** Keep the teacher’s labels, including gaps for tasks done in the document. */
@@ -150,7 +150,7 @@ export function WorkClient({ sheet, questions, whole, meta }: Props) {
 
       <nav aria-label="Worksheet" className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-stone-200 bg-stone-50 py-2 text-sm">
         <a href="#directions" className={link}>Directions</a>
-        <a href="#hand-in" className={btnPrimary}>{meta.awaiting || meta.closed ? "Check submission" : "Finish and hand in"}</a>
+        <a href="#hand-in" className={btnPrimary}>{meta.closed ? "Check submission" : "Finish and hand in"}</a>
       </nav>
       <Card>
         <div id="directions" className="scroll-mt-20 text-sm text-stone-700">
@@ -278,7 +278,7 @@ export function WorkClient({ sheet, questions, whole, meta }: Props) {
             </li>
           )}
           <li>
-            {meta.closed ? <p>{meta.closed}</p> : meta.awaiting ? <p>Awaiting confirmation. {meta.classroomUrl && <a href={meta.classroomUrl} target="_blank" rel="noreferrer" className={link}>Check in Classroom</a>}</p> : <p>{meta.classroomUrl ? <a href={meta.classroomUrl} target="_blank" rel="noreferrer" className="font-medium text-indigo-700 underline">Open it in Classroom</a> : "Open it in Classroom"} and press <strong>Turn in</strong>. Study Coach shows it as done after it next checks Classroom.</p>}
+            {meta.closed ? <p>{meta.closed}</p> : <p>{meta.classroomUrl ? <a href={meta.classroomUrl} target="_blank" rel="noreferrer" className="font-medium text-indigo-700 underline">Open it in Classroom</a> : "Open it in Classroom"} and press <strong>Turn in</strong>. Study Coach shows it as done after it next checks Classroom.</p>}
           </li>
         </ol>
       </Card>

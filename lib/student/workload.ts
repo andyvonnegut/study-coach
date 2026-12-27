@@ -87,7 +87,8 @@ export function selectWorkload({ today, timezone, classes, assignments, items, s
       ready ? "Ready to submit" : answered ? "In progress" : "",
     ].filter(Boolean).join(" · ");
     const sheet = mine.find((s) => s.answered < s.total) ?? mine.find((s) => s.documents) ?? mine[0];
-    const check = state === "says_done" || (legacy && a?.parent_mark === "done");
+    // Old work marked done at home before Classroom was read: shown once more so it can be checked.
+    const check = Boolean(legacy && a?.parent_mark === "done" && a.status !== "submitted" && a.status !== "graded");
     const sheetLink = Boolean(sheet && !check);
     const deadlineChanged = moved.get(id) === date;
     const task: StudentTask = {
@@ -100,9 +101,8 @@ export function selectWorkload({ today, timezone, classes, assignments, items, s
     };
     // Older work was bulk marked done before Classroom was available. Keep
     // conflicting records visible once, without treating them as submissions.
-    if (legacy && a?.parent_mark === "done" && a.status !== "submitted" && a.status !== "graded") pending.push(task);
+    if (check) pending.push(task);
     else if (state === "done" || state === "not_needed") closed.push(task);
-    else if (check) pending.push(task);
     else if (state === "missing") catchUp.push(task);
     else if (date) due.push(task);
     else if (mine.length || a?.schoolwork) undated.push(task);

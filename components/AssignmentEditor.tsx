@@ -41,10 +41,19 @@ export function AssignmentEditor({ a, classes, open, detail }: { a: AssignmentRo
             <label className={label} htmlFor={`y-${a.id}`}>Type</label>
             <select id={`y-${a.id}`} name="type" defaultValue={a.type} className={input}>{TYPES.map((t) => <option key={t}>{t}</option>)}</select>
           </div>
-          <div>
-            <label className={label} htmlFor={`s-${a.id}`}>Status</label>
-            <select id={`s-${a.id}`} name="status" defaultValue={a.status} className={input}>{STATUSES.map((t) => <option key={t}>{t}</option>)}</select>
-          </div>
+          {a.classwork_id || a.gradebook ? (
+            // The gradebook and Classroom decide this one: a status typed here would be put back at the next reading.
+            <div>
+              <input type="hidden" name="status" value={a.status} />
+              <p className={label}>Status</p>
+              <p className="text-sm text-stone-600">{a.status} · from {a.gradebook ? "the gradebook and Classroom" : "Classroom"}. Use Mark done or Not needed to overrule it.</p>
+            </div>
+          ) : (
+            <div>
+              <label className={label} htmlFor={`s-${a.id}`}>Status</label>
+              <select id={`s-${a.id}`} name="status" defaultValue={a.status} className={input}>{STATUSES.map((t) => <option key={t}>{t}</option>)}</select>
+            </div>
+          )}
           <div className="sm:col-span-2">
             <label className={label} htmlFor={`x-${a.id}`}>Details</label>
             <textarea id={`x-${a.id}`} name="description" defaultValue={a.description} rows={3} className={input} />

@@ -24,23 +24,23 @@ beforeEach(() => {
 });
 
 describe("Student daily email", () => {
-  it("starts with the local deadline, and includes catch-up, confirmation and one verified win", async () => {
+  it("starts with the local deadline, includes catch-up and one verified win, and ignores a tick left in the app", async () => {
     fake.seed("classroom_runs", [{ ok: true, received_at: now.toISOString() }]);
     fake.seed("assignments", [
       homework("Lab", today, { classwork_id: "lab", due_time: "22:30" }),
-      homework("Paper", today, { student_done_at: now.toISOString() }),
+      homework("Paper", "2027-01-07", { student_done_at: now.toISOString() }),
       homework("Notes", today, { status: "submitted" }),
       homework("Quiz", "2027-01-06"),
     ]);
     fake.seed("classwork", [homework("Earlier", "2026-12-05", { source_url: "https://untrusted.example.com/" })]);
     fake.seed("homework_sheets", [{ id: "sheet", classwork_id: "lab", status: "ready" }]);
     const html = await render((await studentReminder(profile, now)).body);
-    expect(html).toContain("1 due today · 1 to catch up · 1 to confirm");
+    expect(html).toContain("1 due today · 1 to catch up");
+    expect(html).not.toContain("to confirm");
     expect(html).toContain("Due today at 10:30 PM");
     expect(html).toContain("https://coach.example.com/homework/work/sheet#resume");
     expect(html).toContain("Catch up · Earlier · Was due");
     expect(html).toContain("/homework#task-classwork-Earlier");
-    expect(html).toContain("/homework#task-Paper");
     expect(html).toContain("Quiz · Due tomorrow");
     expect(html).toContain("You handed in 1 assignment");
     expect(html).not.toMatch(/untrusted|\/parent|Notes/);

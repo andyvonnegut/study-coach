@@ -78,7 +78,7 @@ async function main() {
   show("   Undated, open, and not on any Classwork page (left alone)", plan.undated.unmatched.map(line));
   show("5. Classwork to add to the homework list", plan.adopt.map((w) => `${name(w.class_id)}: ${w.title}${w.due_date ? ` (due ${w.due_date})` : ""} · ${w.classroom_status ?? "-"}`));
   show(`6. Open work from before ${CUTOFF} to mark done`, [...plan.old.assignments.map(line), ...plan.old.adopted.map(line)]);
-  const counts = (t: Record<string, number>) => `To do ${t.todo + t.says_done}, Missing ${t.missing}, Done ${t.done}, Not needed ${t.not_needed}`;
+  const counts = (t: Record<string, number>) => `To do ${t.todo}, Missing ${t.missing}, Done ${t.done}, Not needed ${t.not_needed}`;
   console.log(`\nHomework now:   ${counts(plan.before)}\nHomework after: ${counts(plan.after)}`);
   if (!APPLY) return;
 
@@ -115,7 +115,7 @@ async function main() {
   const open = (must(await db().from("assignments").select("*"), "assignments") as AssignmentRow[]).filter((a) => {
     const posted = a.posted_date ?? classwork.find((w) => w.external_id === linkedItem(a.source_url) && w.class_id === a.class_id)?.posted_date ?? null;
     const old = a.due_date ? a.due_date < CUTOFF : Boolean(posted) && posted! < CUTOFF;
-    return old && !a.parent_mark && !a.student_done_at && a.status !== "submitted" && a.status !== "graded";
+    return old && !a.parent_mark && a.status !== "submitted" && a.status !== "graded";
   });
   for (const a of open) {
     must(await db().from("assignments").update({ parent_mark: "done", parent_mark_at: now }).eq("id", a.id).select("id"), "mark done");

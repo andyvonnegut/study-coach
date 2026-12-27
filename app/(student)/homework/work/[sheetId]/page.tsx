@@ -27,7 +27,7 @@ export default async function HomeworkWorkPage({ params }: { params: Promise<{ s
   const today = localDate(profile.timezone);
   const state = homework && homeworkState(homework, today);
   const closed = state === "done" || state === "not_needed";
-  const practice = homework && !closed && state !== "says_done"
+  const practice = homework && !closed
     ? must(await db().from("question_sets").select("id").eq("assignment_id", homework.id).eq("status", "ready").order("created_at", { ascending: false }).limit(1), "related practice") as { id: string }[]
     : [];
   const date = homework ? homework.due_date : item.due_date;
@@ -43,7 +43,6 @@ export default async function HomeworkWorkPage({ params }: { params: Promise<{ s
         className: cls?.name ?? "", due: due && due + time, classroomUrl: item.source_url, grade: profile.grade_level ?? null,
         classId: item.class_id, practiceId: practice[0]?.id,
         closed: state === "not_needed" ? "Excused" : closed ? homework?.parent_mark === "done" ? "Confirmed at home" : "Submitted" : undefined,
-        awaiting: state === "says_done",
       }}
     />
   );

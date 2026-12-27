@@ -47,15 +47,15 @@ describe("the worksheet page", () => {
     expect(numberedAnswers(questions, { q1: " First ", q2: "Ignored", q3: " ", q4: "Last" })).toBe("1. First\n\n4. Last");
   });
 
-  it("resumes at the hand-in checklist when writing is complete and shows an earlier pending mark", () => {
+  it("resumes at the hand-in checklist when writing is complete", () => {
     const complete = renderToStaticMarkup(createElement(WorkClient, {
       sheet: { id: "s", title: "Weather", instructions: "", passage: "", docUrl: "https://example.org" },
       questions: [q({ answer: "Draft" }), q({ id: "q2", label: "2", prompt: "Draw the sky.", inDocOnly: true })],
       whole: { feedback: null, checksLeft: 5 },
-      meta: { className: "English", due: null, classroomUrl: null, grade: null, awaiting: true },
+      meta: { className: "English", due: null, classroomUrl: null, grade: null },
     }));
     expect(complete).toMatch(/id="resume"[^>]*><div id="hand-in"/);
-    expect(complete).toContain("Awaiting confirmation");
+    expect(complete).not.toContain("Awaiting confirmation");
     expect(complete).not.toContain(">Undo<");
     expect(complete).not.toContain("<form");
     expect(complete).toContain("1 task in your document");

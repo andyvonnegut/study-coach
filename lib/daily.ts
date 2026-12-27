@@ -25,7 +25,6 @@ export type DailyData = {
   studentName: string;
   parent: { missing: DailyItem[]; today: DailyItem[]; tomorrow: DailyItem[]; week: DailyItem[]; latest: string | null };
   due: DailyItem[];
-  confirm: DailyItem[];
   missing: DailyItem[];
   olderMissing: { className: string; count: number }[];
   changes: { what: string; title: string; className: string }[];
@@ -80,7 +79,6 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
   const tomorrow = groups.dueTomorrow.map((a) => item(a));
   const week = groups.week.map((a) => item(a));
   const due = [...dueToday, ...tomorrow, ...week];
-  const confirm = groups.confirm.map((a) => item(a, `${firstName} says done`));
   const missing = groups.missing.map((a) => item(a));
   const older = new Map<string, number>();
   for (const a of groups.olderMissing) older.set(className(a.class_id), (older.get(className(a.class_id)) ?? 0) + 1);
@@ -97,7 +95,7 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
     if (!a) continue;
     if ((c.kind === "status" || c.kind === "marked") && isDone(c.to_value)) {
       if (c.to_value === "student_done" || homeworkState(a, today) !== "done") continue;
-      const by = c.kind === "status" ? `Classroom: ${c.to_value}` : "Marked done by a parent";
+      const by = c.kind !== "status" ? "Marked done by a parent" : /gradebook/i.test(c.to_value ?? "") ? c.to_value : `Classroom: ${c.to_value}`;
       if (!done.some((d) => d.title === a.title && d.className === className(a.class_id))) done.push(item(a, by));
       continue;
     }
@@ -178,7 +176,6 @@ export async function buildDailyUpdate(opts: { now?: Date } = {}): Promise<Daily
     studentName: firstName,
     parent: { missing: [...missing, ...groups.olderMissing.map((a) => item(a))], today: dueToday, tomorrow, week, latest },
     due,
-    confirm,
     missing,
     olderMissing: byCount(older),
     changes: changes.slice(0, MAX_CHANGES),
@@ -195,7 +192,6 @@ export function dailySubject(d: DailyData): string {
   const parts = [
     d.due.length ? `${d.due.length} due this week` : "nothing due this week",
     d.missing.length + d.olderMissing.reduce((n, o) => n + o.count, 0) ? `${d.missing.length + d.olderMissing.reduce((n, o) => n + o.count, 0)} missing` : "",
-    d.confirm.length ? `${d.confirm.length} to confirm` : "",
     d.feedback.items.length ? `feedback on ${d.feedback.items.length + d.feedback.more}` : "",
   ].filter(Boolean);
   return `${d.studentName}'s homework, ${d.prettyDate}: ${parts.join(", ")}`;

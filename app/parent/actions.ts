@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { setGradebookLink } from "@/lib/aspen/link";
 import { DEFAULT_PREFS, requirePage } from "@/lib/auth";
 import { sendDailyUpdate } from "@/lib/daily";
 import { localDate } from "@/lib/dates";
@@ -296,10 +297,22 @@ export async function saveProfile(_prev: ActionState, form: FormData): Promise<A
 
 // ---------- homework marks, class merge, daily email ----------
 
+/** Link a homework row to its gradebook entry, or take the link away. The entry's mark then decides the status first. */
+export async function linkGradebook(form: FormData) {
+  const profile = await requirePage("parent");
+  const id = z.string().uuid().parse(str(form, "id"));
+  const entry = z.string().max(2000).parse(str(form, "entry"));
+  const students = must(await db().from("profiles").select("id").eq("role", "student").limit(2), "student") as Pick<Profile, "id">[];
+  if (students.length !== 1) throw new Error("Exactly one student profile is required.");
+  await setGradebookLink(students[0].id, id, entry || null, localDate(profile.timezone));
+  revalidatePath("/parent", "layout");
+  revalidatePath("/", "layout");
+}
+
 export async function setHomeworkMark(form: FormData) {
   const profile = await requirePage("parent");
   const id = z.string().uuid().parse(str(form, "id"));
-  const mark = z.enum(["parent_done", "not_needed", "parent_clear", "parent_undo"]).parse(str(form, "mark"));
+  const mark = z.enum(["parent_done", "not_needed", "parent_undo"]).parse(str(form, "mark"));
   await markHomework(id, mark, localDate(profile.timezone));
   revalidatePath("/parent", "layout");
   if (form.get("list") === "homework") {

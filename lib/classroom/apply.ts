@@ -34,6 +34,8 @@ function inputFrom(item: SnapshotItem): ClassworkInput {
     submitted: files(item.submitted),
     source_url: item.url ? cleanUrl(item.url) : null,
     source_updated_at: item.updated_at ?? null,
+    turned_in_at: item.turned_in_at && !Number.isNaN(Date.parse(item.turned_in_at)) ? new Date(item.turned_in_at).toISOString() : null,
+    answer: item.answer?.trim() || null,
   };
   return { ...row, ...categorize(row), partial: Boolean(item.partial) };
 }

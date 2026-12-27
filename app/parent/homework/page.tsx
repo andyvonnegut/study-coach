@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { Badge, Card, Empty, H2 } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
-import { localDate } from "@/lib/dates";
+import { localDate, prettyDate } from "@/lib/dates";
 import { homeworkState, parentHomework } from "@/lib/homework";
-import { dueLabel, parentAssignments } from "@/lib/parent-assignments";
+import { scoreLabel } from "@/lib/aspen/score";
+import { handedIn } from "@/lib/classroom/submission";
+import { dueLabel, parentAssignments, type ParentAssignment } from "@/lib/parent-assignments";
 import { db, must } from "@/lib/supabase/admin";
-import type { AssignmentRow, ClassDayRow, ClassRow, Profile } from "@/lib/types";
+import type { ClassDayRow, ClassRow, Profile } from "@/lib/types";
 import { HomeworkStatus } from "./HomeworkStatus";
 
 export default async function ParentHomework({ searchParams }: { searchParams: Promise<{ class?: string; marked?: string }> }) {
@@ -22,31 +24,38 @@ export default async function ParentHomework({ searchParams }: { searchParams: P
   const days = must(await db().from("class_days").select("*").eq("day", today), "class days") as ClassDayRow[];
   const withWork = classes.filter((c) => everything.some((a) => a.class_id === c.id));
 
-  const row = (a: AssignmentRow) => {
+  const tz = students[0]?.timezone ?? "America/New_York";
+  const row = (a: ParentAssignment) => {
     const s = homeworkState(a, today);
+    const score = scoreLabel(a.gradebook?.score);
     return (
       <li key={a.id} id={a.id} className="flex scroll-mt-4 flex-wrap items-start justify-between gap-x-3 gap-y-2 py-3 target:bg-indigo-50">
         <div className="min-w-0 flex-1 basis-64 break-words">
           <Link href={`/parent/homework/${a.id}${only ? `?class=${a.class_id}` : ""}`} className="font-medium text-indigo-700 underline decoration-indigo-200 underline-offset-2">{a.title}</Link>
           <p className="text-sm text-stone-600">
             {className(a.class_id)} · {a.due_date ? `${a.due_date < today ? "was due" : "due"} ${dueLabel(a)}` : "no due date"}
-            {a.classroom_status ? ` · Classroom: ${a.classroom_status}` : ""}{a.grade ? ` · grade ${a.grade}` : ""}
+            {a.classroom_status ? ` · Classroom: ${a.classroom_status}` : ""}{score ? ` · Gradebook: ${score}` : a.grade ? ` · grade ${a.grade}` : ""}
           </p>
+          {a.classwork_id && handedIn(a.classroom_status) && (
+            <p className="text-sm text-stone-600">
+              {a.turned_in_at && `Turned in ${prettyDate(localDate(tz, new Date(a.turned_in_at)))} · `}
+              <Link href={`/parent/homework/${a.id}#submitted`} className="text-indigo-700 underline">Submitted work</Link>
+            </p>
+          )}
           {a.note && s !== "done" && s !== "not_needed" && <p className="mt-0.5 text-sm text-stone-600">{a.note}</p>}
         </div>
-        <HomeworkStatus a={a} today={today} name={students[0]?.display_name} list only={only} />
+        <HomeworkStatus a={a} today={today} list only={only} />
       </li>
     );
   };
-  const list = (items: AssignmentRow[]) => <ul className="divide-y divide-stone-100">{items.map(row)}</ul>;
-  const group = (heading: string, items: AssignmentRow[], tone: "red" | "indigo" | "gray" = "gray") => items.length > 0 && (
+  const list = (items: ParentAssignment[]) => <ul className="divide-y divide-stone-100">{items.map(row)}</ul>;
+  const group = (heading: string, items: ParentAssignment[], tone: "red" | "gray" = "gray") => items.length > 0 && (
     <Card>
       <H2>{heading} <Badge tone={tone}>{items.length}</Badge></H2>
-      {items === g.confirm && <p className="text-sm text-stone-600">Check whether these were handed in. Marking done here won’t submit work to Classroom.</p>}
       {list(items)}
     </Card>
   );
-  const archive = (heading: string, items: AssignmentRow[]) => items.length > 0 && (
+  const archive = (heading: string, items: ParentAssignment[]) => items.length > 0 && (
     <Card>
       <details>
         <summary className="cursor-pointer font-semibold">{heading} ({items.length})</summary>
@@ -73,7 +82,6 @@ export default async function ParentHomework({ searchParams }: { searchParams: P
       </nav>
 
       {group("Missing or overdue", [...g.missing, ...g.olderMissing], "red")}
-      {group("To confirm", g.confirm, "indigo")}
       {group("Due today", g.dueToday)}
       {group("Due tomorrow", g.dueTomorrow)}
       {group("Coming up", g.week)}

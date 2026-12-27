@@ -31,6 +31,15 @@ beforeEach(() => {
 });
 
 describe("Grades", () => {
+  it("joins homework to its linked gradebook entry even when the two word the title differently", async () => {
+    fake.rows("assignments")[0].gradebook = { course: "Mathematics", title: "Unit 1 Check A", due, score: "7/10", taken_at: "2025-10-04T01:30:00Z" };
+    book([{ ...quiz, title: "Unit 1 Check A", course: "Mathematics", score: "7/10" }]);
+    const html = await page();
+    expect(html).toContain("Past work (1)");
+    expect(html).toContain("7/10");
+    expect(html).not.toContain("Unit 1 Check A");
+  });
+
   it("joins linked homework once, preserves Aspen scores and orders by date", async () => {
     book([{ ...quiz, title: "QUIZ", course: "Mathematics" }, { ...quiz, title: "Paper", due: "2025-10-03", score: null },
       { ...quiz, title: "Lab", course: "Science", score: "Exempt" }, { ...quiz, title: "Draft", score: "Missing" }]);

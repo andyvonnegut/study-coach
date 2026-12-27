@@ -235,9 +235,11 @@ const canon = (v: unknown) =>
 const differs = (a: unknown, b: unknown) => canon(a) !== canon(b);
 
 const ROW_FIELDS = ["kind", "topic", "position", "title", "due_date", "due_time"] as const;
-const DETAIL_FIELDS = ["description", "posted_date", "edited_date", "classroom_status", "grade", "points", "materials", "submitted", "source_url", "source_updated_at"] as const;
+const DETAIL_FIELDS = ["description", "posted_date", "edited_date", "classroom_status", "grade", "points", "materials", "submitted", "source_url", "source_updated_at", "turned_in_at", "answer"] as const;
 /** A collector that cannot see one of these says nothing about it: what is on record stays. */
-const KEEP_WHEN_UNKNOWN = new Set<string>(["posted_date", "edited_date", "points", "source_url", "source_updated_at"]);
+const KEEP_WHEN_UNKNOWN = new Set<string>(["posted_date", "edited_date", "points", "source_url", "source_updated_at", "turned_in_at", "answer"]);
+/** The database writes a time its own way ("+00:00" for "Z"): the same moment is not a change. */
+const sameMoment = (a: unknown, b: unknown) => typeof a === "string" && typeof b === "string" && Date.parse(a) === Date.parse(b);
 
 export type ClassworkChange = { classwork_id: string; kind: ClassworkChangeKind; from_value: string | null; to_value: string | null };
 export type ClassworkResult = { created: number; updated: number; unchanged: number; removed: number; changes: ClassworkChange[] };
@@ -283,6 +285,7 @@ export async function upsertClasswork(classId: string, items: ClassworkInput[], 
       // Legacy snapshots omit the clock entirely. Keep it only on the same date.
       if (key === "due_time" && next[key] === undefined && prev.due_date === item.due_date) continue;
       if (next[key] == null && KEEP_WHEN_UNKNOWN.has(key)) continue;
+      if (key === "turned_in_at" && sameMoment(prev[key], next[key])) continue;
       if (differs(prev[key], next[key])) patch[key] = next[key] ?? null;
     }
     if (prev.removed_at) patch.removed_at = null; // back on the page
@@ -310,7 +313,7 @@ export async function upsertClasswork(classId: string, items: ClassworkInput[], 
     if (prev.last_seen < day) patch.last_seen = day;
     must(await db().from("classwork").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", prev.id).select("id"), "update classwork");
     // sorting, dates filled in and the category are bookkeeping, not an update anyone would notice
-    const quietKeys = new Set(["position", "posted_date", "edited_date", "source_url", "source_updated_at", "points", "category", "optional", "kind", "last_seen"]);
+    const quietKeys = new Set(["position", "posted_date", "edited_date", "source_url", "source_updated_at", "turned_in_at", "answer", "points", "category", "optional", "kind", "last_seen"]);
     if (Object.keys(patch).every((k) => quietKeys.has(k))) out.unchanged++;
     else out.updated++;
   }

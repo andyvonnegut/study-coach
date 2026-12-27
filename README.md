@@ -164,7 +164,7 @@ Classroom is read by a script, not a model: the same steps every time, and every
 
 The response lists attachments that have no stored copy yet, each with a one-time upload address; the collector uploads the file straight to the private bucket and confirms with `POST /api/ingest/classroom/files`. `GET /api/ingest/classroom` says when Classroom was last read.
 
-**Collector A: Apps Script, in the student's Google account** (`collectors/apps-script`). Free, runs on Google's servers three times a day (6:00 AM, 2:30 PM and 6:00 PM in the script's time zone; `TIMES` in `Code.gs`), needs the school to allow it. The 2:30 PM reading lands before the 3:00 PM email.
+**Collector A: Apps Script, in the student's Google account** (`collectors/apps-script`). Free, runs on Google's servers three times a day (6:00 AM, 2:30 PM and 8:00 PM in the script's time zone; `TIMES` in `Code.gs`, and `install` again after changing them), needs the school to allow it. The 2:30 PM reading lands before the 3:00 PM email.
 
 1. Signed in as the student, create a project at https://script.google.com and paste in `Code.gs`; under Project Settings tick "Show appsscript.json" and paste in `appsscript.json`.
 2. Run `probe`. Google asks for permission once (read-only Classroom and Drive). If it lists the courses, the school allows it.
@@ -189,7 +189,7 @@ It needs no database keys. A run that finds Classroom was read in the last three
 
 ### Aspen grades
 
-The student Grades tab shows past assignments even before Aspen is connected. Only Aspen supplies the displayed scores. An unmatched assignment stays separate unless the class name or alias, title and due date identify one record on each side. Grade imports leave Homework, reminders, Classroom records and practice unchanged.
+The student Grades tab shows past assignments even before Aspen is connected. Only Aspen supplies the displayed scores. An assignment linked to a gradebook entry shows that entry's score; an unlinked one stays separate unless the class name or alias, title and due date identify one record on each side. Each gradebook reading also settles the status of linked homework, the gradebook first (see Homework tracking). Classroom records and practice are unchanged.
 
 Apply the Aspen migration and set a dedicated random `ASPEN_INGEST_TOKEN` of at least 24 characters on Vercel and in the collector Mac’s `.env.local`. Set `ASPEN_APP_URL` to the production app origin and `ASPEN_PORTAL_URL` to the HTTPS student portal home on the Mac. Keep school details and credentials out of the repository. The app must have exactly one student profile. For a family account, set `ASPEN_STUDENT` locally to the exact Student menu label in Academics. The reader verifies this selection on every course list. Set `ASPEN_LOGIN_URL` if the sign-in address differs from the signed-in portal home.
 
@@ -226,19 +226,30 @@ Apply the `20261229000001_student_deadlines.sql` migration before updating the c
 
 ### Parent view
 
-- **Today** shows the last Classroom check, missing or overdue work, hand-ins to confirm, and deadlines in the student’s time zone. Practice previews follow the student’s priorities.
-- **Schoolwork** opens Homework. Select an assignment to see its status, materials, student files, worksheet progress, feedback and linked practice when available. Marking work done changes reminders here and leaves Classroom untouched. Undo restores the previous status, including any student checkmark. Classwork, Classes and Add are also under Schoolwork.
+- **Today** shows the last Classroom check, missing or overdue work, and deadlines in the student’s time zone. Practice previews follow the student’s priorities.
+- **Schoolwork** opens Homework. Select an assignment to see its status, materials, the submitted work, worksheet progress, feedback and linked practice when available. Marking work done changes reminders here and leaves Classroom untouched. Undo restores the previous status. Classwork, Classes and Add are also under Schoolwork.
 - **Progress** shows first tries without hints or a lesson, solutions with help or retries, and skips in finished sessions. A skill gets a comparison when each of two consecutive seven-day periods has at least three questions. The weekly digest uses the same evidence and includes a question to ask at home.
 - **More** opens Settings and links to the parent email preview. To get started, use **Schoolwork → Add** or check the Classroom connection in Settings. A manual run processes available data. The separate collector reads Classroom.
 
 ### Homework tracking
 
-Every assignment the app learns about is a row in `assignments` (title, class, due date, Classroom's own status). Student **Homework** separates due work, catch-up, submissions awaiting confirmation, and completed or excused items. One rule (`lib/homework.ts`) decides the state:
+Every assignment the app learns about is a row in `assignments` (title, class, due date, Classroom's own status). Student **Homework** separates due work, catch-up, and completed or excused items.
 
-- **Done**: Classroom shows it turned in or graded, or a parent marked it done.
-- **Says done**: a checkmark the student left when the app still let them mark work done. It stays under **Awaiting confirmation** until Classroom or a parent confirms or clears it. The student can no longer mark work done: Classroom decides, and a parent can mark paper work done.
+**Who decides whether work is done.** The gradebook first, then Classroom (`resolveStatus` in `lib/aspen/score.ts`); the student cannot mark anything in the app.
+
+1. A mark or an exemption in the Aspen gradebook closes the work, even while Classroom still calls it missing.
+2. Otherwise Classroom decides. Work the student turned in (or marked done) there is done here. The gradebook counting it as missing does not reopen it: the parent sees the gradebook's score beside it.
+3. A parent can overrule either with **Mark done** or **Not needed**.
+
+Every writer goes through that rule, and each Classroom reading puts back a status that has drifted from it. A homework row and its gradebook entry are joined by a stored link (`assignments.gradebook`), because the two rarely word a title the same way: the link is made by itself when exactly one entry and one row share class, title and due date, and by a parent on the assignment's page otherwise (**Gradebook entry**).
+
+`lib/homework.ts` then gives the state:
+
+- **Done**: the status above says graded or handed in, or a parent marked it done.
 - **Not needed**: a parent dismissed it (old, optional, excused). It leaves the lists and the daily email.
 - **Missing**: Classroom calls it missing, or the due date has passed. Otherwise **To do**.
+
+**Submitted work.** The collector records when work was handed in and, for a question asked on the Classwork page, the answer. It keeps a copy of every file the student attached and takes a new one when the document changes, including work handed in again after it was returned. A parent opens these under **Homework → the assignment → Submitted work**. Answers given in a Google Form stay inside the form: Google does not let the student's account export them, so that card links to the form instead.
 
 Homework is the classwork that has to be handed in by a date: an item with a due date, or one Classroom calls missing. Everything else a teacher posts is under **Classwork** (parent) and **Lessons** (student), split into Assignments, Lessons and Class days, with what is new since you last looked.
 
@@ -257,7 +268,7 @@ The result is stored per class per day in `class_days` and shown under **Homewor
 
 ### Daily email
 
-At 3 PM Eastern, students with daily email enabled get one short reminder with links to their work, including catch-up items. Parents receive a separate check-in covering missing work, hand-ins to confirm, deadlines, feedback and practice. It warns when Classroom updates are incomplete. **More → Daily email** lets a parent preview the message, send a test copy when delivery is configured and open the full activity list.
+At 3 PM Eastern, students with daily email enabled get one short reminder with links to their work, including catch-up items. Parents receive a separate check-in covering missing work, deadlines, feedback and practice. It warns when Classroom updates are incomplete. **More → Daily email** lets a parent preview the message, send a test copy when delivery is configured and open the full activity list.
 
 Parents can control daily email, the weekly digest and alerts separately in Settings. The digest runs with the daily job on the selected day, normally around 2:30 PM Eastern. The schedules in `vercel.json` follow daylight saving time. On the Hobby plan a schedule can start up to 15 minutes late.
 
