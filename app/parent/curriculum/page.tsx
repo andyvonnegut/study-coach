@@ -7,10 +7,12 @@ import { isLesson, newSince } from "@/lib/classroom/view";
 import { latestFeedback } from "@/lib/coach/feedback";
 import { curriculum, latest } from "@/lib/curriculum/view";
 import { addDays, localDate, prettyDate } from "@/lib/dates";
+import { assignable, assignedPractice } from "@/lib/practice/assign";
 import { lessonSetStates } from "@/lib/practice/library";
 import { db, must } from "@/lib/supabase/admin";
 import type { ClassRow, ClassworkCategory, ClassworkChangeRow, ClassworkFileRow, ClassworkRow, CurriculumNoteRow, Profile } from "@/lib/types";
 import { markClassworkSeen, setClassworkCategory } from "./actions";
+import { AssignPanel, type PanelAssigned } from "./AssignPanel";
 import { SummarizeNow } from "./SummarizeNow";
 
 const chip = (on: boolean) => `rounded-full border px-3 py-1 ${on ? "border-indigo-600 bg-indigo-50 font-medium text-indigo-800" : "border-stone-300"}`;
@@ -24,6 +26,7 @@ const SET_LABEL = { writing: "being written", checking: "being checked", ready: 
  * What each class has been studying: chapter, section, what the class did and
  * what the teacher provided, newest first, from everything posted in Classroom.
  * Whether work was handed in and how it was marked is on Homework, not here.
+ * Beside it, a parent picks lessons and assigns practice on them.
  */
 export default async function ParentCurriculum({ searchParams }: { searchParams: Promise<{ class?: string }> }) {
   const profile = await requirePage("parent");
@@ -78,11 +81,24 @@ export default async function ParentCurriculum({ searchParams }: { searchParams:
       </Card>
     );
   };
+  // Assigning practice: what can be ticked follows the class filter; what is assigned is always all of it.
+  const student = students[0] ?? null;
+  const tz = student?.timezone ?? profile.timezone;
+  const pickable = assignable(cls ? [cls] : classes, rows, files, notes, today).map((c) => ({ ...c, chapters: c.chapters.map((ch) => ({ title: ch.title, lessons: ch.lessons.map(({ id, title, when }) => ({ id, title, when })) })) }));
+  const given = student ? await assignedPractice(student.id, today) : { pending: [], done: [] };
+  const finishedOn = (at: string) => localDate(tz, new Date(at));
+  const assigned: PanelAssigned[] = [
+    ...given.pending.map((a) => ({ id: a.assignment.id, title: a.entry.set.title, href: `/parent/sets/${a.entry.set.id}`, line: `${a.dueLabel} · ${a.entry.active ? "started" : SET_LABEL[a.entry.state]}`, done: false })),
+    ...given.done.filter((a) => finishedOn(a.done!.finished_at!) >= addDays(today, -7))
+      .map((a) => ({ id: a.assignment.id, title: a.entry.set.title, href: `/parent/sets/${a.entry.set.id}`, line: `Finished ${prettyDate(finishedOn(a.done!.finished_at!))}`, done: true })),
+  ];
   const on = withWork.filter((c) => c.active);
   const off = withWork.filter((c) => !c.active);
 
   return (
-    <div className="space-y-5 [overflow-wrap:anywhere]">
+    // data-wide: the parent layout gives this page room for the panel on the right.
+    <div data-wide className="space-y-5 [overflow-wrap:anywhere] lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-6 lg:gap-y-5 lg:space-y-0">
+      <div className="space-y-5 lg:col-start-1">
       <h1 className="text-2xl font-bold tracking-tight">Curriculum</h1>
       <p className="text-sm text-stone-600">
         What each class has been studying, newest first: the chapter, the lesson, what the class did and what the teacher provided, from everything posted in Google Classroom{lastRead && <>, as of {prettyDate(lastRead.slice(0, 10))}</>}. Whether work was handed in and how it was marked is in <Link href="/parent/homework" className="underline">Homework</Link>.
@@ -95,6 +111,15 @@ export default async function ParentCurriculum({ searchParams }: { searchParams:
           return <Link key={c.id} href={href(c.id)} className={chip(cls?.id === c.id)}>{c.name}{n > 0 && <span className="ml-1 text-indigo-700">· {n} new</span>}</Link>;
         })}
       </nav>
+      </div>
+
+      {everything.length > 0 && (
+        <aside className="lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:rounded-2xl">
+          <AssignPanel key={cls?.id ?? "all"} classes={pickable} classId={cls?.id ?? null} today={today} tomorrow={addDays(today, 1)} assigned={assigned} />
+        </aside>
+      )}
+
+      <div className="space-y-5 lg:col-start-1">
 
       {fresh.size > 0 && (
         <form action={markClassworkSeen} className="flex items-center gap-2 text-sm text-stone-600">
@@ -118,6 +143,7 @@ export default async function ParentCurriculum({ searchParams }: { searchParams:
           {off.map(overview)}
         </>
       )}
+      </div>
     </div>
   );
 }

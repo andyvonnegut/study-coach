@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Card, Notice } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
-import { addDays, prettyDate, prettyTime, weekday } from "@/lib/dates";
+import { addDays, localDate, prettyDate, prettyTime, weekday } from "@/lib/dates";
 import { getLlmStatus } from "@/lib/llm";
+import { assignedPractice } from "@/lib/practice/assign";
 import { friendlyLlmMessage } from "@/lib/llm-errors";
 import { studentPractice } from "@/lib/student/recommend";
 import { studentWorkload, type StudentTask } from "@/lib/student/workload";
@@ -14,6 +15,17 @@ const NOTICES: Record<string, string> = {
   error: "Couldn't start that practice set. Try again.",
 };
 const link = "text-sm font-medium text-indigo-700 underline underline-offset-2";
+
+/** One of the two buttons at the top of Today: lit, with a count, while there is something of that kind to do. */
+function Shortcut({ href, label, count, unit }: { href: string; label: string; count: number; unit: string }) {
+  const lit = count > 0;
+  return (
+    <Link href={href} data-lit={lit} className={`flex min-h-14 flex-col items-center justify-center rounded-xl px-3 py-2 text-center font-semibold ${lit ? "bg-indigo-600 text-white shadow-sm hover:bg-indigo-700" : "border border-stone-300 bg-white text-stone-500 hover:bg-stone-50"}`}>
+      <span>{label}</span>
+      {lit && <span className="text-xs font-medium text-indigo-100">{count} {unit}</span>}
+    </Link>
+  );
+}
 
 async function recentPractice(studentId: string) {
   const done = must(await db().from("sessions").select("id, set_id, summary").eq("student_id", studentId)
@@ -46,8 +58,13 @@ function TaskRows({ tasks, showDate = false }: { tasks: StudentTask[]; showDate?
 export default async function StudentHome({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
   const profile = await requirePage("student");
   const { notice } = await searchParams;
-  const [work, status, done] = await Promise.all([studentWorkload(profile), getLlmStatus(), recentPractice(profile.id)]);
-  const [practice] = await studentPractice(profile.id, work);
+  const [work, status, done, assigned] = await Promise.all([
+    studentWorkload(profile), getLlmStatus(), recentPractice(profile.id), assignedPractice(profile.id, localDate(profile.timezone)),
+  ]);
+  // Practice a parent assigned has its own button and page: it is not offered again as optional.
+  const given = new Set(assigned.pending.map((a) => a.entry.set.id));
+  const [practice] = (await studentPractice(profile.id, work)).filter((p) => !given.has(p.id));
+  const startable = assigned.pending.filter((a) => a.startable).length;
   const { today, due, pending, catchUp, undated, next, summary, reason } = work;
   const tomorrow = addDays(today, 1);
   const monday = addDays(today, 8 - (weekday(today) || 7));
@@ -74,6 +91,11 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
         </p>
         <p className={`mt-1 text-xs ${work.stale ? "text-amber-800" : "text-stone-500"}`}>{work.sync}</p>
       </div>
+
+      <nav aria-label="To do" className="grid grid-cols-2 gap-3">
+        <Shortcut href="/homework" label="Homework" count={due.length + catchUp.length} unit="to do" />
+        <Shortcut href={startable ? "/practice/assigned" : "/practice"} label="Practice" count={startable} unit="assigned" />
+      </nav>
 
       {work.reminders.length>0 && <Card><h2 className="font-semibold">Remember</h2>{work.reminders.map((r,i)=><p key={i} className="mt-1 text-sm">{r.title} · {work.classes.find(c=>c.id===r.classId)?.name} {r.date&&prettyDate(r.date)}</p>)}</Card>}
       {next ? (

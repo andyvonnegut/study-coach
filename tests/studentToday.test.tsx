@@ -90,9 +90,34 @@ describe("Today", () => {
     expect(page).not.toContain("caught up");
   });
 
+  it("lights the Homework and Practice buttons while there is something of each to do, and keeps assigned practice out of the optional card", async () => {
+    const buttons = (page: string) => page.split('aria-label="To do"')[1].split("</nav>")[0];
+    let page = await html();
+    expect(buttons(page).match(/data-lit="false"/g)).toHaveLength(2);
+    expect(buttons(page)).toContain('href="/practice"');
+
+    fake.seed("assignments", [task("Poem", "2027-01-06"), task("Old", "2026-12-01")]);
+    fake.seed("question_sets", [set("Fractions practice", "lesson", { build: { size: 10, parts: 1, est_usd: 0.8, written: true } }), set("Being written", "lesson", { status: "draft", build: { size: 10, parts: 1, est_usd: 0.8 } })]);
+    fake.seed("practice_assignments", [
+      { set_id: "Fractions practice", student_id: profile.id, due_date: "2027-01-06", created_at: "2027-01-05T12:00:00Z" },
+      { set_id: "Being written", student_id: profile.id, due_date: "2027-01-07", created_at: "2027-01-05T12:00:00Z" },
+    ]);
+    page = await html();
+    expect(buttons(page).match(/data-lit="true"/g)).toHaveLength(2);
+    expect(buttons(page)).toMatch(/href="\/homework"[^>]*>.*Homework.*2 to do/);
+    // only what is written and ready to start is counted
+    expect(buttons(page)).toMatch(/href="\/practice\/assigned"[^>]*>.*Practice.*1 assigned/);
+    expect(page.split("Optional practice")[1]).not.toContain("Fractions practice");
+
+    // finished after it was assigned: nothing left to light the button
+    fake.seed("sessions", [{ student_id: profile.id, set_id: "Fractions practice", state: "finished", finished_at: "2027-01-05T20:00:00Z" }]);
+    page = await html();
+    expect(buttons(page)).toMatch(/data-lit="false"[^>]*href="\/practice"|href="\/practice"[^>]*data-lit="false"/);
+  });
+
   it.each([
     ["/", "Today"], ["/homework", "Homework"], ["/homework/work/123", "Homework"],
-    ["/practice", "Practice"], ["/practice/sets/123", "Practice"], ["/practice/123", "Practice"],
+    ["/practice", "Practice"], ["/practice/assigned", "Practice"], ["/practice/sets/123", "Practice"], ["/practice/123", "Practice"],
     ["/lessons", "Lessons"], ["/lessons/review", "Lessons"], ["/grades", "Grades"],
   ])("keeps all student tabs in order on %s", (url, active) => {
     path = url;

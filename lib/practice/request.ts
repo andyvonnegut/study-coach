@@ -13,8 +13,12 @@ export const LIMIT_MESSAGE = "Today's limit for new practice is reached. Sets yo
  * The student asks for practice on one lesson, or a review of several from one
  * class. The same lessons give the same set back; `fresh` asks for new
  * questions once the set he has is finished with.
+ *
+ * `parent` is the id of a parent assigning it instead. That is the parent's own
+ * choice, so it is not counted against what the student may ask for in a day;
+ * the monthly cap applies to it like everything else.
  */
-export async function requestSet(profile: Pick<Profile, "id" | "timezone">, lessonIds: string[], opts: { fresh?: boolean } = {}): Promise<{ set: QuestionSetRow; created: boolean }> {
+export async function requestSet(profile: Pick<Profile, "id" | "timezone">, lessonIds: string[], opts: { fresh?: boolean; parent?: string } = {}): Promise<{ set: QuestionSetRow; created: boolean }> {
   const ids = [...new Set(lessonIds)];
   if (!ids.length) throw new HttpError(400, "Pick at least one lesson.");
   if (ids.length > MAX_LESSONS) throw new HttpError(400, `Pick at most ${MAX_LESSONS} lessons.`);
@@ -35,10 +39,12 @@ export async function requestSet(profile: Pick<Profile, "id" | "timezone">, less
   }
 
   const size = sizeFor(rows.length);
-  const { left } = await allowance(profile.id, profile.timezone);
-  if (left < size.est_usd) throw new HttpError(429, LIMIT_MESSAGE);
+  if (!opts.parent) {
+    const { left } = await allowance(profile.id, profile.timezone);
+    if (left < size.est_usd) throw new HttpError(429, LIMIT_MESSAGE);
+  }
   const status = await getLlmStatus();
-  if (status) throw new HttpError(503, friendlyLlmMessage(status.code, "student"));
+  if (status) throw new HttpError(503, friendlyLlmMessage(status.code, opts.parent ? "parent" : "student"));
 
   const base = selectionKey(ids);
   const build: SetBuild = { size: size.size, parts: size.parts, est_usd: size.est_usd };
@@ -47,7 +53,7 @@ export async function requestSet(profile: Pick<Profile, "id" | "timezone">, less
     kind: rows.length === 1 ? "lesson" : "mixed",
     title: setTitle(rows),
     status: "draft",
-    requested_by: profile.id,
+    requested_by: opts.parent ?? profile.id,
     requested_at: new Date().toISOString(),
     build,
   };

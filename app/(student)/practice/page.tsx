@@ -1,7 +1,10 @@
 import Link from "next/link";
+import { PracticeTabs } from "@/components/practice/PracticeTabs";
 import { KIND_LABEL, SetAction } from "@/components/practice/SetAction";
 import { Card, Empty, H2 } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
+import { localDate } from "@/lib/dates";
+import { assignedPractice } from "@/lib/practice/assign";
 import { replaces } from "@/lib/practice/replacement";
 import { library, type LibraryEntry } from "@/lib/practice/library";
 import { db, must } from "@/lib/supabase/admin";
@@ -13,6 +16,7 @@ const rank = (e: LibraryEntry) => (e.state === "writing" || e.state === "checkin
 export default async function PracticeLibrary() {
   const profile = await requirePage("student");
   const list = await library(profile.id);
+  const { pending } = await assignedPractice(profile.id, localDate(profile.timezone));
   const classes = must(await db().from("classes").select("*").order("name"), "classes") as ClassRow[];
   const withSets = classes.filter((c) => list.some((e) => e.set.class_id === c.id));
 
@@ -22,6 +26,7 @@ export default async function PracticeLibrary() {
         <h1 className="text-2xl font-bold tracking-tight">Practice</h1>
         <Link href="/lessons" className="text-sm font-medium text-indigo-700 underline">Make more from lessons</Link>
       </div>
+      <PracticeTabs current="all" waiting={pending.length} />
       <p className="text-sm text-stone-600">Everything you can practise. A finished set stays here, so you can do it again before a test.</p>
       {list.length === 0 && <Card><Empty>No practice yet. Open Lessons and press Make practice on one.</Empty></Card>}
       {withSets.map((c) => (

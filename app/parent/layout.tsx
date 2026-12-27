@@ -10,7 +10,7 @@ export default async function ParentLayout({ children }: { children: React.React
   const status = await getLlmStatus();
   const review = (must(await db().from("schoolwork_items").select("id").eq("state", "review"), "schoolwork review") as { id: string }[]).length;
   return (
-    <div className="mx-auto min-h-dvh max-w-4xl px-4 pb-16 print:max-w-none print:px-0 print:pb-0">
+    <div className="mx-auto min-h-dvh max-w-4xl px-4 pb-16 has-[[data-wide]]:max-w-6xl print:max-w-none print:px-0 print:pb-0">
       <header className="flex items-center justify-between py-4 print:hidden">
         <Link href="/parent" className="text-lg font-bold tracking-tight">Study Coach <span className="font-normal text-stone-500">· parent</span></Link>
         <SignOut />

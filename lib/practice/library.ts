@@ -42,7 +42,8 @@ export async function setsFor(lessonIds: string[]): Promise<QuestionSetRow[]> {
 /** The set to show for a selection: the newest that is not put aside, else the newest of all. */
 export const current = (sets: QuestionSetRow[]): QuestionSetRow | null => sets.find((s) => s.status !== "retired") ?? sets[0] ?? null;
 
-async function entries(sets: QuestionSetRow[], studentId: string): Promise<LibraryEntry[]> {
+/** Each set with its lessons and this student's runs through it. */
+export async function entries(sets: QuestionSetRow[], studentId: string): Promise<LibraryEntry[]> {
   if (!sets.length) return [];
   const ids = sets.map((s) => s.id);
   const links = must(await db().from("question_set_lessons").select("set_id, classwork_id").in("set_id", ids), "set lessons") as { set_id: string; classwork_id: string }[];

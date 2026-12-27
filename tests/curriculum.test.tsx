@@ -194,7 +194,10 @@ describe("the Curriculum page", () => {
       note("n2", { section: "3.2 Subtracting fractions", summary: "Find a common denominator, then subtract." }),
       note("m6", { chapter: "Unit 2: Decimals", section: "2-5 Comparing decimals" }),
     ]);
-    const html = await page();
+    const whole = await page();
+    // the panel for assigning practice lists lessons too: this is about the curriculum beside it
+    const html = whole.replace(/<aside[\s\S]*<\/aside>/, "");
+    expect(html.length).toBeLessThan(whole.length);
     for (const said of ["Curriculum", "Unit 3: Fractions", "3.2 Subtracting fractions", "Find a common denominator, then add the numerators.", 'href="https://classroom.example/n1"', '<img src="/api/parent/classwork/file/f-n1-1"', "Unit 2: Decimals", "Tue, Jan 12"]) expect(html).toContain(said);
     // the year shows only when it is not this one
     expect(html).toMatch(/Jan 11(, 2027)? – Jan 12(, 2027)? · 2 posts/);
@@ -224,5 +227,33 @@ describe("the Curriculum page", () => {
     fake.seed("work_feedback", [{ classwork_id: "warm", files: [], feedback: { summary: "Clear working", strengths: [], improve: [], unanswered: [] } }]);
     const html = await page({});
     for (const said of ["2 posts have no summary yet", "Summarize now", "Do the first three", "My warm up", "Turned in", "Clear working", "Other Classroom spaces", "Chess Club", "We meet Thursday", "Whole curriculum (1 post)"]) expect(html).toContain(said);
+  });
+
+  it("offers, beside the curriculum, the lessons practice can be made from, under the same chapters, and what is assigned", async () => {
+    const words = "Find a common denominator first, then add the numerators and simplify the result. Work through examples one to six in the packet.";
+    fake.seed("profiles", [{ id: "kid", role: "student", timezone: "America/New_York" }]);
+    fake.seed("classes", [{ id: "club", name: "Chess Club", active: false }]);
+    fake.seed("classwork", [
+      post("n1", { title: "3.1 Adding Fractions Notes", materials: [photoOf("n1")] }),
+      post("n2", { title: "3.2 Subtracting Fractions Notes", description: words }),
+      post("bare", { title: "3.3 Notes" }),
+      post("hw", { category: "assignment", title: "3.1 Homework", materials: [photoOf("hw")] }),
+      post("open", { class_id: "club", title: "Openings", description: words }),
+    ]);
+    fake.seed("classwork_files", [copy("n1"), copy("hw")]);
+    fake.seed("curriculum_notes", [note("n1", { section: "3.1 Adding fractions" }), note("n2", { section: "3.2 Subtracting fractions" })]);
+    fake.seed("question_sets", [{ id: "s1", class_id: "alg", kind: "lesson", title: "Practice: 3.1 Adding Fractions Notes", status: "ready", plan_key: "lesson:n1", build: { size: 10, parts: 1, est_usd: 0.8, written: true } }]);
+    fake.seed("question_set_lessons", [{ set_id: "s1", classwork_id: "n1" }]);
+    fake.seed("practice_assignments", [{ id: "pa1", set_id: "s1", student_id: "kid", assigned_by: "parent", due_date: "2099-01-05" }]);
+
+    const html = await page({});
+    const panel = html.match(/<aside[\s\S]*<\/aside>/)![0];
+    for (const said of ["Assign practice", "Pick for me", "Create Practice", "Algebra 1", "Unit 3: Fractions", "3.1 Adding fractions", "3.2 Subtracting fractions", 'type="date"']) expect(panel).toContain(said);
+    // nothing to practise from, homework, and a class that is switched off
+    for (const gone of ["3.3 Notes", "3.1 Homework", "Chess Club", "Openings"]) expect(panel).not.toContain(gone);
+    expect(panel.match(/type="checkbox"/g)).toHaveLength(3); // the chapter and its two lessons
+    for (const said of ["Assigned", 'href="/parent/sets/s1"', "Practice: 3.1 Adding Fractions Notes", "Due Mon, Jan 5", "ready", "Unassign"]) expect(panel).toContain(said);
+    // the page gets the room for it
+    expect(html).toContain("data-wide");
   });
 });

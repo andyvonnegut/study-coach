@@ -275,6 +275,9 @@ export type QuestionSetRow = {
   build?: SetBuild | null;
 };
 
+/** Practice a parent assigned. Done when the student finishes a session on the set after `created_at`. */
+export type PracticeAssignmentRow = { id: string; set_id: string; student_id: string; assigned_by: string | null; due_date: string; created_at: string };
+
 export type LessonOutline = { taught: string; skills: { name: string; what: string }[]; example_types: string[]; vocabulary: string[] };
 export type LessonOutlineRow = { classwork_id: string; outline: LessonOutline; files: string[]; model: string | null; prompt_version: string | null; created_at: string };
 
