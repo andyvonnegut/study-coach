@@ -83,7 +83,7 @@ export default async function AssignmentPage({ params, searchParams }: { params:
           {row?.due_date&&row.due_date!==a.due_date&&<p>Original Classroom deadline · {prettyDate(row.due_date)}</p>}
           <Evidence index={normalized.index} id={a.schoolwork.id} parent/>
           {normalized.log.map((h,n)=>h.before_doc?.date&&h.before_doc.date!==h.after_doc.date?<p key={n}>{h.reason} · {h.before_doc.date} → {h.after_doc.date}</p>:null)}
-          <Link className={link} href={"/parent/classwork/review?id="+a.schoolwork.id}>Review sources and changes</Link>
+          <Link className={link} href={"/parent/classwork?id="+a.schoolwork.id}>Review sources and changes</Link>
         </>}
         <HomeworkStatus a={a} today={today} />
         <p className="text-stone-600">These marks change reminders here. They won’t submit work to Classroom.</p>

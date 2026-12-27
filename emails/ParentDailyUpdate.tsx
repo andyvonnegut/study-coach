@@ -44,7 +44,7 @@ export function ParentDailyUpdate(d: DailyData) {
           <Link href={`${base}/settings#classroom`}>Check connection</Link>
         </Text>
       )}
-      {!!d.notices?.review&&<Text style={styles.li}><Link href={base+"/classwork/review"}>Needs review ({d.notices.review})</Link></Text>}
+      {!!d.notices?.review&&<Text style={styles.li}><Link href={base+"/classwork"}>Needs review ({d.notices.review})</Link></Text>}
       {d.notices?.reminders.map((r,i)=><Text style={styles.li} key={i}>Remember · {r.title} {r.date}</Text>)}
       <Deadlines title="Missing or overdue" items={missing} base={base} />
       <Deadlines title="Due today" items={today} base={base} />
@@ -59,7 +59,7 @@ export function ParentDailyUpdate(d: DailyData) {
           <Text style={styles.h2}>New tutor feedback · {feedback.length + d.feedback.more}</Text>
           {feedback.slice(0, 2).map((f, i) => (
             <Text key={i} style={styles.li}>
-              <Link href={f.assignmentId ? `${base}/homework/${f.assignmentId}#feedback` : `${base}/classwork`}>{f.title}</Link> · {f.className}
+              <Link href={f.assignmentId ? `${base}/homework/${f.assignmentId}#feedback` : `${base}/curriculum`}>{f.title}</Link> · {f.className}
             </Text>
           ))}
           {feedback.length + d.feedback.more > 2 && <Text style={styles.li}><Link href={`${base}/homework`}>See more in Homework</Link></Text>}

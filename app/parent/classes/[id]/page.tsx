@@ -43,7 +43,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
       <Card>
         <div className="mb-4 flex flex-wrap gap-x-4 gap-y-2 text-sm">
           <Link href={`/parent/homework?class=${id}`} className={link}>Homework</Link>
-          {classwork.length > 0 && <Link href={`/parent/classwork?class=${id}`} className={link}>Curriculum ({classwork.length})</Link>}
+          {classwork.length > 0 && <Link href={`/parent/curriculum?class=${id}`} className={link}>Curriculum ({classwork.length})</Link>}
           <Link href={`/parent/add?class=${id}`} className={link}>Add schoolwork</Link>
         </div>
         <ActionForm action={saveClass} className="space-y-3 text-sm">

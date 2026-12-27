@@ -75,7 +75,7 @@ export default async function ParentHome() {
           {!sync.configured && !setup && <> · <Link href="/parent/settings#classroom" className="underline">Set up Classroom</Link></>}
         </p>
       </div>
-      {workReview>0 && <Link className={link} href="/parent/classwork/review">Needs review ({workReview}) · Check teacher instructions</Link>}
+      {workReview>0 && <Link className={link} href="/parent/classwork">Needs review ({workReview}) · Check teacher instructions</Link>}
       {(sync.stale || sync.last?.ok === false || !!sync.lastOk?.problems.length) && <Notice>Classroom updates are incomplete. This list may be out of date. <Link href="/parent/settings#classroom" className="underline">Check connection</Link></Notice>}
       <div className="grid items-start gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         {setup ? (
@@ -180,7 +180,7 @@ export default async function ParentHome() {
             <div className="space-y-3">
               {newsByClass.map(({ cls, lines: mine }) => (
                 <div key={cls.id}>
-                  <p className="text-sm font-medium"><Link href={`/parent/classwork?class=${cls.id}`} className="underline decoration-stone-300">{cls.name}</Link></p>
+                  <p className="text-sm font-medium"><Link href={`/parent/curriculum?class=${cls.id}`} className="underline decoration-stone-300">{cls.name}</Link></p>
                   <ul className="ml-5 list-disc text-sm text-stone-700">
                     {mine.map((l) => <li key={`${l.classwork_id}-${l.text}`}>
                       {assignmentByPost.has(l.classwork_id) ? <Link className={link} href={`/parent/homework/${assignmentByPost.get(l.classwork_id)}`}>{l.title}</Link> : l.title}{" "}
@@ -190,7 +190,7 @@ export default async function ParentHome() {
               ))}
               <p className="text-sm">
                 {lines.length > NEWS_SHOWN && <span className="text-stone-600">and {lines.length - NEWS_SHOWN} more. </span>}
-                <Link className="text-indigo-700 underline" href="/parent/classwork">See it in Curriculum</Link>
+                <Link className="text-indigo-700 underline" href="/parent/curriculum">See it in Curriculum</Link>
               </p>
             </div>
           </details>

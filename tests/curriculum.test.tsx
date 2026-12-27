@@ -12,10 +12,10 @@ vi.mock("@/lib/classroom/review", async (original) => ({
   attachmentBlocks: async (files: { file: { title: string } }[], opts: { labels?: string[] } = {}) => ({ blocks: files.map((f, i) => ({ type: "text", text: `FILE ${opts.labels?.[i] ?? f.file.title}` })), sent: files, unreadable: [] }),
 }));
 vi.mock("@/lib/auth", () => ({ requirePage: async () => ({ id: "parent", timezone: "America/New_York" }), DEFAULT_PREFS: {} }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/parent/classwork", useRouter: () => ({ refresh() {} }), redirect: (url: string) => { throw new Error(url); } }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/parent/curriculum", useRouter: () => ({ refresh() {} }), redirect: (url: string) => { throw new Error(url); } }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import Curriculum from "@/app/parent/classwork/page";
+import Curriculum from "@/app/parent/curriculum/page";
 import { curriculumStep, fingerprint, nextBatch, loadCourse, settleChapter } from "@/lib/curriculum/notes";
 import { curriculum, latest, spanLabel } from "@/lib/curriculum/view";
 import { LlmError } from "@/lib/llm-errors";
@@ -200,7 +200,8 @@ describe("the Curriculum page", () => {
     expect(html).toMatch(/Jan 11(, 2027)? – Jan 12(, 2027)? · 2 posts/);
     expect(html.indexOf("3.2 Subtracting")).toBeLessThan(html.indexOf("3.1 Adding"));
     expect(html.indexOf("Unit 3:")).toBeLessThan(html.indexOf("Unit 2:"));
-    for (const gone of ["Assignments", "Class days", "tab="]) expect(html).not.toContain(gone);
+    for (const gone of ["Assignments", "Class days", "tab=", "Needs review"]) expect(html).not.toContain(gone);
+    expect(html).toContain('href="/parent/curriculum?class=alg"');
     expect(html).not.toContain("no summary yet");
   });
 

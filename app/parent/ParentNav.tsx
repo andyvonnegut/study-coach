@@ -6,14 +6,15 @@ import { usePathname } from "next/navigation";
 const sections = [
   { label: "Today", links: [["Today", "/parent"]] },
   { label: "Schoolwork", links: [
-    ["Homework", "/parent/homework"], ["Curriculum", "/parent/classwork"],
+    ["Homework", "/parent/homework"], ["Curriculum", "/parent/curriculum"], ["Classwork", "/parent/classwork"],
     ["Classes", "/parent/classes"], ["Add", "/parent/add"],
   ] },
   { label: "Progress", links: [["Progress", "/parent/progress"], ["Reports", "/parent/reports"]] },
   { label: "More", links: [["Settings", "/parent/settings"], ["Daily email", "/parent/email"]] },
 ] as const;
 
-export function ParentNav() {
+/** `review`: how many things read from teachers' posts are waiting for the parent under Classwork. */
+export function ParentNav({ review = 0 }: { review?: number }) {
   const pathname = usePathname();
   // Practice previews are managed from their class.
   const path = pathname.startsWith("/parent/sets/") ? "/parent/classes" : pathname;
@@ -34,7 +35,7 @@ export function ParentNav() {
           {current.links.map(([label, href]) => (
             <Link key={href} href={href} aria-current={matches(href) ? (pathname === href ? "page" : "location") : undefined}
               className={`-mb-px border-b-2 px-1 py-3 sm:px-3 ${matches(href) ? "border-indigo-600 font-semibold text-indigo-800" : "border-transparent font-medium text-stone-600 hover:text-stone-900"}`}>
-              {label}
+              {label}{href === "/parent/classwork" && review > 0 && <span className="ml-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[0.7rem] font-semibold text-amber-900">{review}<span className="sr-only"> to review</span></span>}
             </Link>
           ))}
         </nav>

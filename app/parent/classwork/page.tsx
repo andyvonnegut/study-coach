@@ -1,126 +1,220 @@
 import Link from "next/link";
-import { Chapters, type CurriculumOptions } from "@/components/curriculum/Chapters";
-import { Badge, Card, Empty, H2 } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
-import { CATEGORY_LABEL } from "@/lib/classroom/category";
-import { isLesson, newSince } from "@/lib/classroom/view";
-import { latestFeedback } from "@/lib/coach/feedback";
-import { curriculum, latest } from "@/lib/curriculum/view";
-import { addDays, localDate, prettyDate } from "@/lib/dates";
-import { lessonSetStates } from "@/lib/practice/library";
-import { notices } from "@/lib/schoolwork/view";
 import { db, must } from "@/lib/supabase/admin";
-import type { ClassRow, ClassworkCategory, ClassworkChangeRow, ClassworkFileRow, ClassworkRow, CurriculumNoteRow, Profile } from "@/lib/types";
-import { markClassworkSeen, setClassworkCategory } from "./actions";
-import { SummarizeNow } from "./SummarizeNow";
+import { Card, Empty } from "@/components/ui";
+import { Evidence } from "@/components/classwork/Evidence";
+import { kinds, type Item } from "@/lib/schoolwork/model";
+import { schoolworkIndex, history } from "@/lib/schoolwork/view";
+import { decide } from "./actions";
 
-const chip = (on: boolean) => `rounded-full border px-3 py-1 ${on ? "border-indigo-600 bg-indigo-50 font-medium text-indigo-800" : "border-stone-300"}`;
-const small = "rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-800 hover:bg-stone-50";
-const CATEGORIES = Object.keys(CATEGORY_LABEL) as ClassworkCategory[];
-/** Class days shown for each class on the page that lists them all. */
-const DAYS_IN_OVERVIEW = 3;
-const SET_LABEL = { writing: "being written", checking: "being checked", ready: "ready", with_parent: "needs your review", failed: "could not be written" };
-
-/**
- * What each class has been studying: chapter, section, what the class did and
- * what the teacher provided, newest first, from everything posted in Classroom.
- * Whether work was handed in and how it was marked is on Homework, not here.
- */
-export default async function ParentCurriculum({ searchParams }: { searchParams: Promise<{ class?: string }> }) {
-  const profile = await requirePage("parent");
-  const { class: only } = await searchParams;
-  const students = must(await db().from("profiles").select("*").eq("role", "student").limit(1), "student") as Profile[];
-  const today = localDate(students[0]?.timezone ?? profile.timezone);
-  const { review } = await notices(today);
-  const classes = must(await db().from("classes").select("*").order("name"), "classes") as ClassRow[];
-  const everything = must(await db().from("classwork").select("*").order("position"), "classwork") as ClassworkRow[];
-  const withWork = classes.filter((c) => everything.some((w) => w.class_id === c.id));
-  const cls = only ? withWork.find((c) => c.id === only) ?? null : null;
-  const rows = cls ? everything.filter((w) => w.class_id === cls.id) : everything;
-  const files = rows.length ? (must(await db().from("classwork_files").select("*").in("classwork_id", rows.map((r) => r.id)), "classwork files") as ClassworkFileRow[]) : [];
-  const notes = new Map((must(await db().from("curriculum_notes").select("*"), "curriculum notes") as CurriculumNoteRow[]).map((n) => [n.classwork_id, n]));
-  const waiting = everything.filter((w) => !w.removed_at && !notes.has(w.id)).length;
-
-  const linked = must(await db().from("assignments").select("id, classwork_id").not("classwork_id", "is", null), "linked homework") as { id: string; classwork_id: string }[];
-  const homework = new Map(linked.map((a) => [a.classwork_id, a.id]));
-  const seenAt = profile.classwork_seen_at ?? null;
-  const since = seenAt ?? `${addDays(today, -14)}T00:00:00.000Z`;
-  const changes = must(await db().from("classwork_changes").select("*").gt("created_at", since).order("created_at", { ascending: false }).limit(1000), "classwork changes") as ClassworkChangeRow[];
-  const fresh = newSince(everything, changes, seenAt, today);
-  const newIn = (list: ClassworkRow[]) => list.filter((w) => fresh.has(w.id)).length;
-  const lastRead = everything.reduce((d, w) => (w.last_seen > d ? w.last_seen : d), "");
-
-  const control = (row: ClassworkRow) => (
-    <form action={setClassworkCategory} className="flex flex-wrap items-center gap-1.5">
-      <input type="hidden" name="id" value={row.id} />
-      <label htmlFor={`cat-${row.id}`}>{row.category_locked ? "Type set by you:" : "Filed as:"}</label>
-      <select id={`cat-${row.id}`} name="category" defaultValue={row.category} className="rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs text-stone-800">
-        {CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
-        <option value="auto">Decide automatically</option>
-      </select>
-      <button className={small}>Save</button>
-    </form>
+const priority = (i: Item) => ["assignment", "assessment", "update", "reminder"].includes(i.doc.kind);
+const input = "block mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-base";
+const button = "rounded-lg border border-stone-300 px-3 py-2 font-medium";
+/** What was read out of teachers' posts and files, with the uncertain items first for a parent to settle. */
+export default async function ParentClasswork({
+  searchParams,
+}: {
+  searchParams: Promise<{ id?: string; q?: string; all?: string; focus?: string }>;
+}) {
+  await requirePage("parent");
+  const { id, q, all, focus } = await searchParams;
+  const index = await schoolworkIndex(true);
+  const classes = must(await db().from("classes").select("id,name,schoolwork_revision")) as {
+    id: string;
+    name: string;
+    schoolwork_revision: number;
+  }[];
+  const pending = index.all.filter((i) => i.state === "review");
+  const count = pending.length;
+  const rows = index.all.filter(
+    (i) =>
+      i.state !== "merged" &&
+      (id
+        ? i.id === id
+        : q
+          ? [i.doc.title, i.doc.description, ...i.doc.topics].join(" ").toLowerCase().includes(q.toLowerCase())
+          : all || (i.state === "review" && (!focus || priority(i)))),
   );
-  // Only for hand-ins on posts that are not homework: the rest is on the Homework page.
-  const feedback = await latestFeedback(rows.filter((r) => r.submitted.length > 0 && !homework.has(r.id)).map((r) => r.id));
-  const practice = new Map([...(await lessonSetStates(rows.filter(isLesson).map((r) => r.id)))].map(([id, s]) => [id, { href: `/parent/sets/${s.id}`, label: SET_LABEL[s.state] }]));
-  const options: CurriculumOptions = { today, files, fileBase: "/api/parent/classwork/file", fresh, homework, practice, feedback, control };
-  const href = (id: string | null) => (id ? `/parent/classwork?class=${id}` : "/parent/classwork");
-
-  const overview = (c: ClassRow) => {
-    const mine = rows.filter((w) => w.class_id === c.id);
-    const n = newIn(mine);
-    return (
-      <Card key={c.id}>
-        <H2>
-          <Link href={href(c.id)} className="underline decoration-stone-300">{c.name}</Link>{n > 0 && <> <Badge tone="indigo">{n} new</Badge></>}
-        </H2>
-        <Chapters chapters={latest(curriculum(mine, notes), DAYS_IN_OVERVIEW)} {...options} />
-        <p className="mt-3 text-sm"><Link href={href(c.id)} className="font-medium text-indigo-700 underline">Whole curriculum ({mine.length} {mine.length === 1 ? "post" : "posts"})</Link></p>
-      </Card>
-    );
-  };
-  const on = withWork.filter((c) => c.active);
-  const off = withWork.filter((c) => !c.active);
-
+  if (!id && !q && !all)
+    rows.sort((a, b) => Number(priority(b)) - Number(priority(a)) || (a.doc.date ?? "9999").localeCompare(b.doc.date ?? "9999"));
+  const item = id ? rows[0] : null;
+  const related = item
+    ? index.all.filter((i) => i.id !== id && i.class_id === item.class_id && ["active", "cancelled"].includes(i.state))
+    : [];
+  const tasks = item
+    ? (
+        must(await db().from("assignments").select("id,title,due_date,schoolwork").eq("class_id", item.class_id)) as {
+          id: string;
+          title: string;
+          due_date: string | null;
+          schoolwork: unknown;
+        }[]
+      ).filter((a) => !a.schoolwork && !index.all.some((i) => i.assignment_id === a.id))
+    : [];
+  const log = item ? await history(item.id) : [];
   return (
-    <div className="space-y-5 [overflow-wrap:anywhere]">
-      <h1 className="text-2xl font-bold tracking-tight">Curriculum</h1>
-      <Link className="inline-block text-sm font-semibold text-indigo-700 underline" href="/parent/classwork/review">Schoolwork · Needs review ({review})</Link>
-      <p className="text-sm text-stone-600">
-        What each class has been studying, newest first: the chapter, the lesson, what the class did and what the teacher provided, from everything posted in Google Classroom{lastRead && <>, as of {prettyDate(lastRead.slice(0, 10))}</>}. Whether work was handed in and how it was marked is in <Link href="/parent/homework" className="underline">Homework</Link>.
+    <div className="space-y-4 text-sm">
+      <h1 className="text-2xl font-bold tracking-tight">Classwork</h1>
+      <p className="text-stone-600">
+        The tasks, tests, date changes and materials found in teachers’ posts and files. Anything that was not clear
+        waits here for you to confirm, correct or dismiss.
       </p>
-
-      <nav aria-label="Filter by class" className="flex flex-wrap gap-1.5 text-sm">
-        <Link href={href(null)} className={chip(!cls)}>All classes</Link>
-        {withWork.map((c) => {
-          const n = newIn(everything.filter((w) => w.class_id === c.id));
-          return <Link key={c.id} href={href(c.id)} className={chip(cls?.id === c.id)}>{c.name}{n > 0 && <span className="ml-1 text-indigo-700">· {n} new</span>}</Link>;
-        })}
-      </nav>
-
-      {fresh.size > 0 && (
-        <form action={markClassworkSeen} className="flex items-center gap-2 text-sm text-stone-600">
-          <span>{fresh.size} new or changed{seenAt ? " since you last looked" : " in the last two weeks"}</span>
-          <button className={small}>Mark all seen</button>
-        </form>
+      <div className="flex flex-wrap gap-4 font-medium text-indigo-700">
+        <Link href="?focus=tasks" aria-current={focus ? "page" : undefined} className={focus ? "underline" : ""}>
+          Tasks and changes ({pending.filter(priority).length})
+        </Link>
+        <Link href="/parent/classwork" aria-current={!focus && !all && !q && !id ? "page" : undefined} className={!focus && !all && !q && !id ? "underline" : ""}>Needs review ({count})</Link>
+        <Link href="?all=1" aria-current={all ? "page" : undefined} className={all ? "underline" : ""}>All items</Link>
+      </div>
+      {!id && !all && !q && (
+        <p className="text-stone-600">
+          These suggestions are waiting for you. They won’t change homework or reminders until you confirm them. Check for
+          existing work before adding a new task.
+        </p>
       )}
-      <SummarizeNow waiting={waiting} />
-
-      {everything.length === 0 ? (
-        <Card><Empty>Nothing has been read from Google Classroom yet. See “Classroom” under <Link href="/parent/settings" className="underline">Settings</Link>.</Empty></Card>
-      ) : cls ? (
-        <Card>
-          <H2>{cls.name} <Badge>{rows.length}</Badge>{!cls.active && <> <Badge>practice switched off</Badge></>}</H2>
-          <Chapters chapters={curriculum(rows, notes)} {...options} />
+      <form className="flex items-end gap-2">
+        <input
+          className={input}
+          name="q"
+          aria-label="Search schoolwork"
+          placeholder="Search titles, topics and notes"
+          defaultValue={q}
+        />
+        <button className={button}>Search</button>
+      </form>
+      {!rows.length && <Empty>{q || id ? "No matching items." : "Nothing needs review."}</Empty>}
+      {rows.map((i) => (
+        <Card key={i.id}>
+          <p className="text-xs text-stone-600">
+            {classes.find((c) => c.id === i.class_id)?.name} · {i.doc.kind} · {i.state} {i.doc.date && " · " + i.doc.date}
+          </p>
+          <Link className="mt-1 block text-base font-semibold text-indigo-700" href={"?id=" + i.id}>
+            {i.doc.title || "Check teacher instructions"} →
+          </Link>
+          {i.doc.issue && i.state === "review" && <p className="mt-1 text-amber-800">{i.doc.issue}</p>}
+          {i.doc.intent === "cancel" && <p>Teacher cancellation</p>}
+          <p className="mt-1">{i.doc.description}</p>
+          {i.assignment_id && (
+            <Link className="text-indigo-700 underline" href={"/parent/homework/" + i.assignment_id}>
+              View homework
+            </Link>
+          )}
+          <Evidence index={index} id={i.id} parent />
+          {item && (
+            <form className="mt-4 space-y-3 border-t border-stone-200 pt-3" action={decide}>
+              <input type="hidden" name="id" value={i.id} />
+              <input type="hidden" name="course" value={i.class_id} />
+              <input type="hidden" name="revision" value={classes.find((c) => c.id === i.class_id)?.schoolwork_revision} />
+              <label className="block">
+                Title
+                <input name="title" className={input} maxLength={300} defaultValue={i.doc.title} />
+              </label>
+              <label className="block">
+                Requirements, one per line
+                <textarea
+                  className={input}
+                  name="requirements"
+                  rows={3}
+                  maxLength={5000}
+                  defaultValue={i.doc.requirements.join("\n")}
+                />
+              </label>
+              <label className="block">
+                How the work is done
+                <select className={input} name="mode" defaultValue={i.doc.mode}>
+                  <option value="unknown">Unspecified</option>
+                  <option value="paper">On paper</option>
+                  <option value="online">Online</option>
+                  <option value="in_class">In class</option>
+                </select>
+              </label>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label>
+                  Category
+                  <select name="kind" className={input} defaultValue={i.doc.kind === "update" ? "assignment" : i.doc.kind}>
+                    {kinds
+                      .filter((k) => k !== "update")
+                      .map((k) => (
+                        <option key={k}>{k}</option>
+                      ))}
+                  </select>
+                </label>
+                <label>
+                  Date
+                  <input className={input} type="date" name="date" defaultValue={i.doc.date ?? ""} />
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {i.doc.kind !== "update" && (
+                  <button className="rounded-lg bg-indigo-600 px-3 py-2 font-medium text-white" name="operation" value="save">
+                    {i.doc.target && i.state === "review" ? "Save as a separate item" : "Confirm and save"}
+                  </button>
+                )}
+                <button className={button} name="operation" value="dismiss">
+                  Dismiss
+                </button>
+                {i.assignment_id && (
+                  <button className={button} name="operation" value="cancel">
+                    Cancel work
+                  </button>
+                )}
+              </div>
+              {(related.length > 0 || tasks.length > 0) && (
+                <details open={i.doc.kind === "update" || !!i.doc.target}>
+                  <summary className="cursor-pointer font-medium">Combine with existing work</summary>
+                  <select
+                    aria-label="Existing work"
+                    name="target"
+                    className={input + " mb-2"}
+                    defaultValue={related.find((r) => r.assignment_id === i.doc.target)?.id ?? i.doc.target ?? ""}
+                  >
+                    <option value="">Choose the same work</option>
+                    {related.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.doc.title} · {r.doc.date}
+                      </option>
+                    ))}
+                    {tasks.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title} · {t.due_date}
+                      </option>
+                    ))}
+                  </select>
+                  <button className={button} name="operation" value="merge">
+                    {i.doc.intent === "cancel"
+                      ? "Apply cancellation"
+                      : i.doc.intent === "reschedule"
+                        ? "Apply date change"
+                        : "Merge into selected item"}
+                  </button>
+                </details>
+              )}
+              {index.sources(i.id).length > 1 && (
+                <details>
+                  <summary className="cursor-pointer font-medium">Separate a source</summary>
+                  <select aria-label="Source to separate" className={input + " mb-2"} name="source">
+                    {index.sources(i.id).map((s) => (
+                      <option key={s.extraction_id + s.position} value={s.extraction_id + "." + s.position}>
+                        {s.evidence.evidence}
+                      </option>
+                    ))}
+                  </select>
+                  <button className={button} name="operation" value="split">
+                    Move to review
+                  </button>
+                </details>
+              )}
+              <h2 className="font-semibold">History</h2>
+              {log.map((h, n) => (
+                <p key={n}>
+                  {h.reason} · {h.before_doc?.date && h.before_doc.date + " → "}
+                  {h.after_doc.date ?? "Undated"} · {h.after_doc.state}
+                </p>
+              ))}
+            </form>
+          )}
         </Card>
-      ) : (
-        <>
-          {on.map(overview)}
-          {off.length > 0 && on.length > 0 && <h2 className="pt-2 text-sm font-semibold text-stone-600">Other Classroom spaces</h2>}
-          {off.map(overview)}
-        </>
-      )}
+      ))}
     </div>
   );
 }

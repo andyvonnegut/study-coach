@@ -13,7 +13,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 import { ParentNav } from "@/app/parent/ParentNav";
 import Assignment from "@/app/parent/homework/[id]/page";
 import Homework from "@/app/parent/homework/page";
-import Classwork from "@/app/parent/classwork/page";
+import Curriculum from "@/app/parent/curriculum/page";
 import { deleteAssignment, linkGradebook, setHomeworkMark } from "@/app/parent/actions";
 import { entryKey } from "@/lib/aspen/link";
 
@@ -27,6 +27,8 @@ beforeEach(() => {
 it.each([
   ["/parent", "Today", ""],
   ["/parent/homework/a", "Schoolwork", "Curriculum"],
+  ["/parent/curriculum", "Schoolwork", "Classwork"],
+  ["/parent/classwork", "Schoolwork", "Curriculum"],
   ["/parent/sets/q", "Schoolwork", "Add"],
   ["/parent/classes/c", "Schoolwork", "Homework"],
   ["/parent/reports/c", "Progress", "Reports"],
@@ -38,6 +40,14 @@ it.each([
   expect(primary.match(/<a /g)).toHaveLength(4);
   expect(primary).toMatch(new RegExp(`aria-current="location"[^>]*>${section}<`));
   if (tool) expect(html).toContain(`>${tool}<`);
+});
+
+it("has Classwork as a tool of its own under Schoolwork, with how many items wait there", () => {
+  path = "/parent/classwork";
+  const html = render(<ParentNav review={3} />);
+  expect(html).toMatch(/aria-current="page"[^>]*href="\/parent\/classwork">Classwork<span[^>]*>3<span class="sr-only"> to review/);
+  expect(html).toMatch(/href="\/parent\/curriculum"[^>]*>Curriculum</);
+  expect(render(<ParentNav />)).not.toContain("to review");
 });
 
 it("connects classwork and filtered homework to files, worksheet, feedback and related practice", async () => {
@@ -52,7 +62,7 @@ it("connects classwork and filtered homework to files, worksheet, feedback and r
   fake.seed("question_sets", [{ id: "practice", assignment_id: id, title: "Sketching", status: "ready" }]);
   const searchParams = Promise.resolve({ class: "c" });
   expect(render(await Homework({ searchParams }))).toContain(`/parent/homework/${id}?class=c`);
-  expect(render(await Classwork({ searchParams }))).toContain(`/parent/homework/${id}`);
+  expect(render(await Curriculum({ searchParams }))).toContain(`/parent/homework/${id}`);
   const html = await detail();
   for (const item of ["/parent/homework?class=c", "Jan 15 at 3:00 PM", "https://classroom.google.com/test", "Assigned", "Instructions", "Sketch", "/api/parent/classwork/file/f", "1 of 1 answered", "Good shading", "/parent/sets/practice", "Save correction"]) expect(html).toContain(item);
 });
@@ -123,11 +133,13 @@ it("keeps imported work editable, marks and undoes in place and returns to Homew
 });
 
 it("prioritizes tasks and changes while keeping uncertain materials available", async () => {
-  const { default: Review } = await import("@/app/parent/classwork/review/page");
+  const { default: Review } = await import("@/app/parent/classwork/page");
   fake.seed("schoolwork_items", ["material","assignment","update"].map(kind=>({
     id:kind, class_id:"c", state:"review", doc:{kind,title:"Check "+kind,topics:[],requirements:[]}
   })));
   const html=render(await Review({searchParams:Promise.resolve({focus:"tasks"})}));
+  expect(html).toContain(">Classwork</h1>");
+  expect(html).not.toContain("classwork/review");
   expect(html).toContain("Tasks and changes (2)");
   expect(html).toContain("Check assignment");
   expect(html).toContain("Check update");

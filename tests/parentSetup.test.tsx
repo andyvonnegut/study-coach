@@ -28,7 +28,7 @@ beforeEach(() => {
 
 it("guides first use, keeps saved practice limits before first student login and separates Classroom from manual runs", async () => {
   const html = render(await Settings());
-  for (const item of ['id="classroom"', "/parent/add", "Google Apps Script", "Use a Mac at home", "Reload Settings", "/parent/classwork", "first sign-in", 'value="2.25"', "/parent/email"]) expect(html).toContain(item);
+  for (const item of ['id="classroom"', "/parent/add", "Google Apps Script", "Use a Mac at home", "Reload Settings", "/parent/curriculum", "first sign-in", 'value="2.25"', "/parent/email"]) expect(html).toContain(item);
   expect(html.indexOf("Family and notifications")).toBeLessThan(html.indexOf("Advanced settings"));
   expect(html).toMatch(/<details[^>]*><summary[^>]*>Daily run and manual start.*does not fetch Google Classroom updates.*Run now<\/button>/);
   expect(html).toMatch(/<details[^>]*><summary[^>]*>Spreadsheet and calendar sources.*sheet_csv_url.*ics_url/);
