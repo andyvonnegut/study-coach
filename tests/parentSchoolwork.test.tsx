@@ -7,7 +7,7 @@ let fake: FakeDb;
 let path = "/parent";
 vi.mock("@/lib/supabase/admin", () => ({ db: () => fake, must: mustImpl }));
 vi.mock("@/lib/auth", () => ({ requirePage: async () => ({ timezone: "America/New_York" }), DEFAULT_PREFS: {} }));
-vi.mock("next/navigation", () => ({ usePathname: () => path, redirect: (url: string) => { throw new Error(url); } }));
+vi.mock("next/navigation", () => ({ usePathname: () => path, useRouter: () => ({ refresh() {} }), redirect: (url: string) => { throw new Error(url); } }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { ParentNav } from "@/app/parent/ParentNav";
@@ -26,7 +26,7 @@ beforeEach(() => {
 
 it.each([
   ["/parent", "Today", ""],
-  ["/parent/homework/a", "Schoolwork", "Classwork"],
+  ["/parent/homework/a", "Schoolwork", "Curriculum"],
   ["/parent/sets/q", "Schoolwork", "Add"],
   ["/parent/classes/c", "Schoolwork", "Homework"],
   ["/parent/reports/c", "Progress", "Reports"],

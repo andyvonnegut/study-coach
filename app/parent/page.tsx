@@ -180,7 +180,7 @@ export default async function ParentHome() {
             <div className="space-y-3">
               {newsByClass.map(({ cls, lines: mine }) => (
                 <div key={cls.id}>
-                  <p className="text-sm font-medium"><Link href={`/parent/classwork?class=${cls.id}&tab=days`} className="underline decoration-stone-300">{cls.name}</Link></p>
+                  <p className="text-sm font-medium"><Link href={`/parent/classwork?class=${cls.id}`} className="underline decoration-stone-300">{cls.name}</Link></p>
                   <ul className="ml-5 list-disc text-sm text-stone-700">
                     {mine.map((l) => <li key={`${l.classwork_id}-${l.text}`}>
                       {assignmentByPost.has(l.classwork_id) ? <Link className={link} href={`/parent/homework/${assignmentByPost.get(l.classwork_id)}`}>{l.title}</Link> : l.title}{" "}
@@ -190,7 +190,7 @@ export default async function ParentHome() {
               ))}
               <p className="text-sm">
                 {lines.length > NEWS_SHOWN && <span className="text-stone-600">and {lines.length - NEWS_SHOWN} more. </span>}
-                <Link className="text-indigo-700 underline" href="/parent/classwork?tab=days">See it in Classwork</Link>
+                <Link className="text-indigo-700 underline" href="/parent/classwork">See it in Curriculum</Link>
               </p>
             </div>
           </details>

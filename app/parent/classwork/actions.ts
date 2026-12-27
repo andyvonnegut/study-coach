@@ -7,7 +7,7 @@ import { categorize } from "@/lib/classroom/category";
 import { db, must } from "@/lib/supabase/admin";
 import type { ClassworkRow } from "@/lib/types";
 
-/** Everything on the Classwork page up to now has been looked at: the "New" badges start over. */
+/** Everything on the Curriculum page up to now has been looked at: the "New" badges start over. */
 export async function markClassworkSeen() {
   const profile = await requirePage("parent");
   must(await db().from("profiles").update({ classwork_seen_at: new Date().toISOString() }).eq("id", profile.id).select("id"), "mark seen");

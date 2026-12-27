@@ -54,7 +54,7 @@ export default async function Review({
   return (
     <div className="space-y-4 text-sm">
       <Link className="text-indigo-700 underline" href="/parent/classwork">
-        ← Classwork
+        ← Curriculum
       </Link>
       <h1 className="text-2xl font-bold">Schoolwork review</h1>
       <div className="flex flex-wrap gap-4 font-medium text-indigo-700">

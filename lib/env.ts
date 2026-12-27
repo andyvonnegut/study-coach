@@ -24,6 +24,8 @@ export const env = {
   modelLight: () => read("MODEL_LIGHT") ?? "claude-haiku-5-5",
   monthlySpendCapUsd: () => Number(read("MONTHLY_SPEND_CAP_USD") ?? "45"),
   pipelineBudgetShare: () => Math.min(1, Math.max(0.1, Number(read("PIPELINE_BUDGET_SHARE") ?? "0.7"))),
+  /** The most the Curriculum summaries may cost in one month, so reading a pile of files cannot use up what practice sets need. */
+  curriculumMonthlyUsd: () => Number(read("CURRICULUM_MONTHLY_USD") ?? "15"),
   maxSetsPerRun: () => Number(read("MAX_SETS_PER_RUN") ?? "3"),
   googleClientId: () => read("GOOGLE_CLIENT_ID", "ClientId"),
   googleClientSecret: () => read("GOOGLE_CLIENT_SECRET", "ClientSecret"),

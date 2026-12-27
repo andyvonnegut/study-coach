@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 const sections = [
   { label: "Today", links: [["Today", "/parent"]] },
   { label: "Schoolwork", links: [
-    ["Homework", "/parent/homework"], ["Classwork", "/parent/classwork"],
+    ["Homework", "/parent/homework"], ["Curriculum", "/parent/classwork"],
     ["Classes", "/parent/classes"], ["Add", "/parent/add"],
   ] },
   { label: "Progress", links: [["Progress", "/parent/progress"], ["Reports", "/parent/reports"]] },

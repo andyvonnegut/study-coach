@@ -104,7 +104,7 @@ export default async function ParentHomework({ searchParams }: { searchParams: P
           </details>
         </Card>
       )}
-      <p className="text-sm text-stone-600">Marking something done or not needed removes it from reminders here. This won’t submit it to Classroom. <Link href="/parent/classwork" className="underline">View classroom materials</Link></p>
+      <p className="text-sm text-stone-600">Marking something done or not needed removes it from reminders here. This won’t submit it to Classroom. <Link href="/parent/classwork" className="underline">See what each class is studying</Link></p>
     </div>
   );
 }

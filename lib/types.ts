@@ -279,6 +279,23 @@ export type QuestionSetRow = {
 export type LessonOutline = { taught: string; skills: { name: string; what: string }[]; example_types: string[]; vocabulary: string[] };
 export type LessonOutlineRow = { classwork_id: string; outline: LessonOutline; files: string[]; model: string | null; prompt_version: string | null; created_at: string };
 
+export type CurriculumActivity = "notes" | "classwork" | "practice" | "review" | "assignment" | "assessment" | "project" | "reading" | "notice";
+/** What one Classroom post was about, for the parent's Curriculum page. */
+export type CurriculumNoteRow = {
+  classwork_id: string;
+  /** The post's wording and the stored copies it was read from: when these change, it is read again. */
+  fingerprint: string;
+  /** The unit as the teacher numbers and names it. Null: class business. */
+  chapter: string | null;
+  section: string;
+  summary: string;
+  activity: CurriculumActivity;
+  files_read: number;
+  model: string | null;
+  prompt_version: string | null;
+  created_at: string;
+};
+
 export type QuestionType =
   | "multiple_choice"
   | "numeric"

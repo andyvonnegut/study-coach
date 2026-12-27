@@ -60,6 +60,7 @@ Copy `.env.example` to `.env.local` and fill it in. Every variable is explained 
 | `MODEL_AUTHOR`, `MODEL_TUTOR`, `MODEL_LIGHT` | Model IDs. Defaults: `claude-opus-5-6`, `claude-sonnet-5-6`, `claude-haiku-5-5` |
 | `MONTHLY_SPEND_CAP_USD` | Hard monthly stop for Claude spend. Default `45` |
 | `PIPELINE_BUDGET_SHARE` | Share of the monthly cap that set-writing may use. Default `0.7` |
+| `CURRICULUM_MONTHLY_USD` | The most the Curriculum page's summaries may cost in a month. Default `15` |
 | `MAX_SETS_PER_RUN` | Practice sets written per run. Default `3` |
 | `INGEST_TOKEN` | A long random string you make up, for `POST /api/ingest` |
 | `CRON_SECRET` | A long random string you make up; the Vercel schedules send it |
@@ -156,7 +157,7 @@ Read at the start of every run. Leave a field empty to skip that source.
 
 Classroom is read by a script, not a model: the same steps every time, and everything keyed by Classroom's own ids. A **collector** reads three pages of every course and posts one **snapshot**: the Classwork tab (every item; Classroom hides all but the first ten of a topic behind "View more", which the reader opens), the student's "Your work" page (the only place grades show, and a second list of the work to check the first against), and the Stream tab (the teacher's announcements, which are nowhere on Classwork: the day's homework, photos of finished notes, the weekly agenda). It posts the snapshot to `POST /api/ingest/classroom` (bearer `INGEST_TOKEN`). The format is in `lib/classroom/snapshot.ts`; `lib/classroom/apply.ts` takes it in:
 
-1. **Classwork** (`classwork` table): one row per item with its topic, kind (assignment, quiz, question, material, announcement), posted and due dates, Classroom's status, grade and points, the teacher's attachments and what the student handed in. Announcements sit under a unit of their own, "Announcements". Each row gets a **category** by rule (`lib/classroom/category.ts`): assignment, test or quiz, lesson, practice, resource. A parent can correct one on the Classwork page; the choice sticks.
+1. **Classwork** (`classwork` table): one row per item with its topic, kind (assignment, quiz, question, material, announcement), posted and due dates, Classroom's status, grade and points, the teacher's attachments and what the student handed in. Announcements sit under a unit of their own, "Announcements". Each row gets a **category** by rule (`lib/classroom/category.ts`): assignment, test or quiz, lesson, practice, resource. A parent can correct one on the Curriculum page (under "Teacher's post"); the choice sticks.
 2. **What changed** (`classwork_changes`): new, status, grade, due date, edited, attachments, taken down. The first load of a class is the starting point and logs nothing. An item missing from a page that was read to the end is marked removed, never deleted; a page that suddenly shows a quarter fewer items is treated as not fully read.
 3. **Homework** follows from classwork: an item with a due date, or one Classroom calls Missing, is homework. Undated items (board notes, slides, review games) are the record of what was taught and stay out of the homework list.
 4. **Class notes**: new and reworded lessons become one `classroom` import per class, and the teacher's attachments are shown to the class-notes review (below).
@@ -227,7 +228,7 @@ Apply the `20261229000001_student_deadlines.sql` migration before updating the c
 ### Parent view
 
 - **Today** shows the last Classroom check, missing or overdue work, and deadlines in the student’s time zone. Practice previews follow the student’s priorities.
-- **Schoolwork** opens Homework. Select an assignment to see its status, materials, the submitted work, worksheet progress, feedback and linked practice when available. Marking work done changes reminders here and leaves Classroom untouched. Undo restores the previous status. Classwork, Classes and Add are also under Schoolwork.
+- **Schoolwork** opens Homework. Select an assignment to see its status, materials, the submitted work, worksheet progress, feedback and linked practice when available. Marking work done changes reminders here and leaves Classroom untouched. Undo restores the previous status. Curriculum, Classes and Add are also under Schoolwork.
 - **Progress** shows first tries without hints or a lesson, solutions with help or retries, and skips in finished sessions. A skill gets a comparison when each of two consecutive seven-day periods has at least three questions. The weekly digest uses the same evidence and includes a question to ask at home.
 - **More** opens Settings and links to the parent email preview. To get started, use **Schoolwork → Add** or check the Classroom connection in Settings. A manual run processes available data. The separate collector reads Classroom.
 
@@ -251,7 +252,9 @@ Every writer goes through that rule, and each Classroom reading puts back a stat
 
 **Submitted work.** The collector records when work was handed in and, for a question asked on the Classwork page, the answer. Classroom does not show a student the history of a submission, so the hand-in time is the submission's last change while it sits turned in: work a teacher had already returned before a reading saw it turned in has no time. It keeps a copy of every file the student attached and takes a new one when the document changes, including work handed in again after it was returned. A parent opens these under **Homework → the assignment → Submitted work**. Answers given in a Google Form stay inside the form: Google does not let the student's account export them, so that card links to the form instead.
 
-Homework is the classwork that has to be handed in by a date: an item with a due date, or one Classroom calls missing. Everything else a teacher posts is under **Classwork** (parent) and **Lessons** (student), split into Assignments, Lessons and Class days, with what is new since you last looked.
+Homework is the classwork that has to be handed in by a date: an item with a due date, or one Classroom calls missing. Whether it was handed in, its grade, the submitted work and the feedback are under **Homework** only.
+
+**Curriculum** (parent, under Schoolwork) is what each class has been studying, from everything posted in Classroom: Stream announcements, Classwork items and assignments. Pick a class to see its chapters newest first, the days under each, and for every post the section (a link to the post in Classroom), a line or two on what the class did, and what the teacher provided. An assignment appears there as what it covers, with a link to its Homework entry. The chapter, section and summary are a `curriculum_notes` row per post, written by the `curriculum` step (`lib/curriculum/notes.ts`, mid-tier model): it reads the post with up to three of the teacher's photos or PDFs, a few posts at a time, and reads a post again only when its wording or files change. Every post of one Classroom topic is kept under one chapter name. A post that has no note yet is shown under its Classroom topic in the teacher's own words. The page offers **Summarize now** while posts are waiting; `npm run curriculum` counts them, `-- --preview "Class name"` prints one batch without storing it and `-- --apply` writes them all. The student's **Lessons** page lists the same posts by unit, with practice.
 
 Homework is tracked for every class, including ones switched off for practice. Work that is done or not needed gets no practice set. Every appearance, status change and manual mark is logged in `homework_changes`.
 
@@ -281,7 +284,7 @@ To send, the app needs a mail account. The simplest is a Gmail account:
 
 ### Feedback on his own work, and homework done in the app (`lib/coach`)
 
-**Feedback before it is graded.** The collector reports when each of the student's own documents on ungraded work last changed. A changed document gets a fresh stored copy, and the `evaluate` step reads it (author model) against the grade on his profile (Settings, **Grade**): where the work stands, up to two things done well, up to four things to improve with the reason for each, and which questions have no answer. The feedback (`work_feedback`) is in the parent summary, under the assignment on his Homework page and on the parent's Classwork page. Work is read while it is open and near its due date, when it has just been handed in, and whenever the document changes; never once it is graded.
+**Feedback before it is graded.** The collector reports when each of the student's own documents on ungraded work last changed. A changed document gets a fresh stored copy, and the `evaluate` step reads it (author model) against the grade on his profile (Settings, **Grade**): where the work stands, up to two things done well, up to four things to improve with the reason for each, and which questions have no answer. The feedback (`work_feedback`) is in the parent summary and under the assignment on the Homework pages. Feedback on work handed in on a post that is not homework is under that post on the parent's Curriculum page. Work is read while it is open and near its due date, when it has just been handed in, and whenever the document changes; never once it is graded.
 
 **Homework in the app.** A Google Doc he is given (his own copy) is read once for its questions by the `sheets` step: directions, any text the questions are about, and each question in order (`homework_sheets`, `homework_questions`). What he had already typed becomes his starting answers. On **Homework**, **Start worksheet** or **Continue worksheet** opens the worksheet at the directions, next unanswered question or hand-in checklist. He types each answer (saved as he types, `homework_answers`), presses **Check this answer** (tutor model, five checks an answer) or **Check everything**, then copies individual answers or a numbered list into his document and turns it in himself. Drawings, tables and diagrams are marked "do this one in your document"; a worksheet that is mostly those stays a plain link. The app never writes to his documents or to Classroom.
 
@@ -318,7 +321,8 @@ Each step works from what is in the database, records what it did in `job_runs`,
 6. **Plan** sets: work due within 7 days, tests 5 days out, one spaced review a week for weak skills, and one set for each new lesson (above).
 7. **Author** (skipping any set that is being written for the student at that moment) 8 to 12 questions per set, easy to hard, plus spares, each with answer key, accepted forms, worked solution, three hints and the mistake behind each likely wrong answer.
 8. **Verify** every question (below). One repair attempt, then drop.
-9. **Remind**.
+9. **Curriculum**: a note for each post that has none or has changed (above), with whatever time the run has left.
+10. **Remind**.
 
 ### Verification (`lib/questions/verify.ts`, `lib/grading`)
 
@@ -367,6 +371,7 @@ Pasted pages, screenshots, what is read from Classroom and the student's own ans
 
 - `MONTHLY_SPEND_CAP_USD` (default 45) is a hard stop per calendar month (UTC), counted from logged token usage. The default sits under a $50 monthly limit on the API key.
 - Writing practice sets may use only 70% of the month's cap (`PIPELINE_BUDGET_SHARE`), so authoring cannot leave the tutor without money. There is no daily or weekly pacing: both limits are checked against the month's total only. When the set-writing share is used up, no new sets are written until the 1st; tutoring continues.
+- The Curriculum summaries count as pipeline work and have a limit of their own, `CURRICULUM_MONTHLY_USD` (default 15), so reading a term of teacher files for the first time cannot use up what practice sets need. After that first pass they cost cents a month.
 - A measured run with the default models: one verified 15-question set cost about $0.85; a tutor reply about a cent.
 - If the Claude account runs out of credit or hits its monthly limit, or the app's own monthly cap is reached: the student sees a plain message ("The tutor is out of money for now… Please tell your parent. Your work so far is saved."), exact answers are still graded by code so practice can continue, the parent screens show a red banner with what to do, the run log records it, and the parent gets a same-day email. Nothing is lost: pending work resumes when the money is back.
 
@@ -411,7 +416,7 @@ Covered: answer comparison, the exactly-one-correct check, figure/answer agreeme
 
 ### Unified schoolwork
 
-Raw Classroom posts stay in Classwork. After class notes are reviewed, the normalize step reads individual posts in active classes, including Stream announcements, and reuses evidence from teacher file reviews. It can find multiple tasks in one post, match repeated instructions to existing work, and link a study guide to an assessment. The formal Classroom record still supplies grades, submission status and the original deadline. A newer explicit teacher change controls the effective deadline. A parent can resolve uncertain matches, correct items, dismiss them or separate a source under **Classwork → Schoolwork review**. Clear inferred assignments participate in the normal overdue rules. In-class assessments expire after their date.
+Raw Classroom posts stay in the `classwork` table. After class notes are reviewed, the normalize step reads individual posts in active classes, including Stream announcements, and reuses evidence from teacher file reviews. It can find multiple tasks in one post, match repeated instructions to existing work, and link a study guide to an assessment. The formal Classroom record still supplies grades, submission status and the original deadline. A newer explicit teacher change controls the effective deadline. A parent can resolve uncertain matches, correct items, dismiss them or separate a source under **Curriculum → Schoolwork review**. Clear inferred assignments participate in the normal overdue rules. In-class assessments expire after their date.
 
 The additive schoolwork migration is required before rollout. The first pass includes the last 30 days plus open work. Earlier assignments remain available for matching. The administrative script uses the same private service connection and model budget as the app. Vercel can mask sensitive variables on export. Supply a valid Claude key in the local environment and verify that both environment files point to the intended database. It prints aggregate counts only.
 

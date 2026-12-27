@@ -1,4 +1,5 @@
 import { normalizeStep } from "@/lib/schoolwork/process";
+import { curriculumStep } from "@/lib/curriculum/notes";
 import { localDate } from "@/lib/dates";
 import { PIPELINE_STOP, classifyLlmError, friendlyLlmMessage, type LlmError } from "@/lib/llm-errors";
 import { db, must } from "@/lib/supabase/admin";
@@ -35,6 +36,8 @@ const STEPS: { name: StepName; usesModel: boolean; run: (ctx: StepContext) => Pr
   { name: "plan", usesModel: false, run: planStep },
   { name: "author", usesModel: true, run: authorStep },
   { name: "verify", usesModel: true, run: verifyStep },
+  // The parent's Curriculum page. Last among the model steps: nothing waits on it.
+  { name: "curriculum", usesModel: true, run: curriculumStep },
   { name: "remind", usesModel: false, run: remindStep },
 ];
 

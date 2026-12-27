@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ClassworkItem, TopicList } from "@/components/classwork/Items";
-import { assignmentsTab, lessonsTab } from "@/lib/classroom/view";
+import { lessonsTab } from "@/lib/classroom/view";
 import type { ClassworkFileRow, ClassworkRow } from "@/lib/types";
 
 /** Made-up rows. */
@@ -54,11 +54,11 @@ describe("classwork items", () => {
   });
 
   it("opens a unit that has something new in it and counts it", () => {
-    const rows = [row({ id: "a", title: "Essay", topic: "Unit 1", due_date: "2027-01-20" }), row({ id: "b", title: "Quiz", topic: "Unit 2", due_date: "2027-01-10", category: "assessment" })];
-    const html = renderToStaticMarkup(<TopicList groups={assignmentsTab(rows)} files={[]} fileBase="/x" fresh={new Map([["b", ["grade"]]])} />);
+    const rows = [row({ id: "a", title: "Slides", topic: "Unit 1", posted_date: "2027-01-20", category: "lesson" }), row({ id: "b", title: "Review game", topic: "Unit 2", posted_date: "2027-01-10", category: "practice" })];
+    const html = renderToStaticMarkup(<TopicList groups={lessonsTab(rows)} files={[]} fileBase="/x" fresh={new Map([["b", ["edited"]]])} />);
     expect(html.match(/<details open/g)?.length).toBe(1);
     expect(html).toContain("1 new");
-    expect(html).toContain("Graded");
-    expect(html).toContain("Test or quiz");
+    expect(html).toContain("Edited");
+    expect(html).toContain("Practice");
   });
 });

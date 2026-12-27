@@ -79,7 +79,7 @@ export function DailyUpdate(d: DailyData) {
             </Section>
           ))}
           {d.feedback.more > 0 && <Text style={{ ...styles.li, ...muted }}>…and feedback on {d.feedback.more} more in the app.</Text>}
-          <Text style={styles.li}><Link href={`${d.appUrl}/parent/classwork`}>Open Study Coach for the full feedback</Link></Text>
+          <Text style={styles.li}><Link href={`${d.appUrl}/parent/homework`}>Open Study Coach for the full feedback</Link></Text>
         </Section>
       )}
 
@@ -90,7 +90,7 @@ export function DailyUpdate(d: DailyData) {
             <Text key={i} style={styles.li}>• {c.title} <span style={muted}>({c.className})</span> · {c.what}</Text>
           ))}
           {d.classroom.more > 0 && <Text style={{ ...styles.li, ...muted }}>…and {d.classroom.more} more.</Text>}
-          <Text style={styles.li}><Link href={`${d.appUrl}/parent/classwork?tab=lessons`}>Open class materials</Link></Text>
+          <Text style={styles.li}><Link href={`${d.appUrl}/parent/classwork`}>Open class materials</Link></Text>
         </Section>
       )}
 

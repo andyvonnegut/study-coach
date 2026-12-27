@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assignmentsTab, attachmentHref, changeText, classDays, dayOf, lessonsTab, news, newLabel, newSince, tabOf } from "@/lib/classroom/view";
+import { attachmentHref, changeText, dayOf, lessonsTab, news, newLabel, newSince } from "@/lib/classroom/view";
 import type { ClassworkChangeRow, ClassworkRow } from "@/lib/types";
 
 /** Made-up rows. */
@@ -12,15 +12,8 @@ const change = (o: Partial<ClassworkChangeRow> & { classwork_id: string; kind: C
   id: `${o.classwork_id}-${o.kind}-${o.created_at ?? ""}`, class_id: "c1", day: "2027-01-20", from_value: null, to_value: null, created_at: "2027-01-20T15:00:00.000Z", ...o,
 });
 
-describe("tabs", () => {
-  it("falls back to Assignments for anything it does not know", () => {
-    expect(tabOf(undefined)).toBe("assignments");
-    expect(tabOf("lessons")).toBe("lessons");
-    expect(tabOf("days")).toBe("days");
-    expect(tabOf("nonsense")).toBe("assignments");
-  });
-
-  it("puts work to hand in and tests on Assignments, the rest on Lessons", () => {
+describe("lessons by unit", () => {
+  it("leaves work to hand in and tests out of Lessons", () => {
     const rows = [
       row({ id: "hw", category: "assignment", topic: "Unit 2", due_date: "2027-01-15" }),
       row({ id: "quiz", category: "assessment", topic: "Unit 2", due_date: "2027-01-18" }),
@@ -28,18 +21,17 @@ describe("tabs", () => {
       row({ id: "game", category: "practice", topic: "Unit 2", posted_date: "2027-01-13" }),
       row({ id: "syllabus", category: "resource", topic: "Start here", posted_date: "2026-09-02" }),
     ];
-    expect(assignmentsTab(rows).flatMap((g) => g.items.map((i) => i.id))).toEqual(["quiz", "hw"]);
     expect(lessonsTab(rows).map((g) => [g.topic, g.items.map((i) => i.id)])).toEqual([["Unit 2", ["game", "notes"]], ["Start here", ["syllabus"]]]);
   });
 
   it("lists the unit with the most recent item first, and keeps items with no unit together", () => {
     const rows = [
-      row({ id: "old", topic: "Unit 1", due_date: "2026-10-01" }),
-      row({ id: "loose", topic: null, posted_date: "2027-01-02" }),
-      row({ id: "new", topic: "Unit 3", due_date: "2027-01-19" }),
-      row({ id: "older", topic: "Unit 1", due_date: "2026-09-20" }),
+      row({ id: "old", category: "lesson", topic: "Unit 1", posted_date: "2026-10-01" }),
+      row({ id: "loose", category: "lesson", topic: null, posted_date: "2027-01-02" }),
+      row({ id: "new", category: "lesson", topic: "Unit 3", posted_date: "2027-01-19" }),
+      row({ id: "older", category: "lesson", topic: "Unit 1", posted_date: "2026-09-20" }),
     ];
-    const groups = assignmentsTab(rows);
+    const groups = lessonsTab(rows);
     expect(groups.map((g) => g.topic)).toEqual(["Unit 3", null, "Unit 1"]);
     expect(groups[2].items.map((i) => i.id)).toEqual(["old", "older"]);
     expect(groups[2].latest).toBe("2026-10-01");
@@ -51,18 +43,6 @@ describe("class days", () => {
     expect(dayOf(row({ id: "a", posted_date: "2027-01-05", edited_date: "2027-01-07" }))).toBe("2027-01-05");
     expect(dayOf(row({ id: "b", edited_date: "2027-01-07" }))).toBe("2027-01-07");
     expect(dayOf(row({ id: "c", first_seen: "2027-01-09" }))).toBe("2027-01-09");
-  });
-
-  it("groups by day, newest first, and splits off what is older than the window", () => {
-    const rows = [
-      row({ id: "a", posted_date: "2027-01-19", position: 2 }),
-      row({ id: "b", posted_date: "2027-01-19", position: 1 }),
-      row({ id: "c", posted_date: "2027-01-12" }),
-      row({ id: "d", posted_date: "2026-11-03" }),
-    ];
-    const { recent, earlier } = classDays(rows, "2027-01-20");
-    expect(recent.map((d) => [d.day, d.items.map((i) => i.id)])).toEqual([["2027-01-19", ["b", "a"]], ["2027-01-12", ["c"]]]);
-    expect(earlier.map((d) => d.day)).toEqual(["2026-11-03"]);
   });
 });
 

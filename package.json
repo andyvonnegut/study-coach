@@ -14,7 +14,8 @@
     "classwork": "tsx --env-file=.env.local scripts/classwork.ts",
     "aspen": "tsx --env-file=.env.local collectors/aspen/run.ts",
     "classroom": "tsx --env-file=.env.local collectors/browser/run.ts",
-    "cleanup": "tsx --env-file=.env.local scripts/cleanup.ts"
+    "cleanup": "tsx --env-file=.env.local scripts/cleanup.ts",
+    "curriculum": "tsx --env-file=.env.local scripts/curriculum.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

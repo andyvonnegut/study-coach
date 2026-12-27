@@ -59,10 +59,10 @@ export function ParentDailyUpdate(d: DailyData) {
           <Text style={styles.h2}>New tutor feedback · {feedback.length + d.feedback.more}</Text>
           {feedback.slice(0, 2).map((f, i) => (
             <Text key={i} style={styles.li}>
-              <Link href={f.assignmentId ? `${base}/homework/${f.assignmentId}#feedback` : `${base}/classwork?tab=assignments`}>{f.title}</Link> · {f.className}
+              <Link href={f.assignmentId ? `${base}/homework/${f.assignmentId}#feedback` : `${base}/classwork`}>{f.title}</Link> · {f.className}
             </Text>
           ))}
-          {feedback.length + d.feedback.more > 2 && <Text style={styles.li}><Link href={`${base}/classwork?tab=assignments`}>See more in Classwork</Link></Text>}
+          {feedback.length + d.feedback.more > 2 && <Text style={styles.li}><Link href={`${base}/homework`}>See more in Homework</Link></Text>}
         </Section>
       )}
       {(latest || next || d.practice.week.answered > 0) && (

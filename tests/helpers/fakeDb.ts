@@ -21,6 +21,7 @@ const UNIQUE: Record<string, string[][]> = {
   question_set_lessons: [["set_id", "classwork_id"]],
   question_set_parts: [["set_id", "part"]],
   lesson_outlines: [["classwork_id"]],
+  curriculum_notes: [["classwork_id"]],
 };
 
 const DEFAULTS: Record<string, Row> = {
@@ -40,7 +41,7 @@ const DEFAULTS: Record<string, Row> = {
   classroom_runs: { taken_at: null, courses: 0, items: 0, created: 0, updated: 0, problems: [], error: null },
 };
 
-const NO_ID = new Set(["mastery", "question_secrets", "settings", "question_set_lessons", "question_set_parts", "lesson_outlines"]);
+const NO_ID = new Set(["mastery", "question_secrets", "settings", "question_set_lessons", "question_set_parts", "lesson_outlines", "curriculum_notes"]);
 
 class Query implements PromiseLike<{ data: unknown; error: { message: string } | null }> {
   private op: "select" | "insert" | "update" | "delete" = "select";

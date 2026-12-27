@@ -86,11 +86,11 @@ export default async function SettingsPage() {
                   <li>Run <code>npm run classroom</code> once, then <code>npm run classroom -- install</code> to schedule updates.</li>
                 </ol>
               </details>
-              <p>Reload Settings and check the last successful update and class count. Open <Link className={link} href="/parent/classwork">Classwork</Link> to confirm the latest posts.</p>
+              <p>Reload Settings and check the last successful update and class count. Open <Link className={link} href="/parent/classwork">Curriculum</Link> to confirm the latest posts.</p>
               <p>Classroom sends updates separately. The Run now button only processes work already available to Study Coach and its saved sources.</p>
             </div>
           </details>
-          {classroom.lastOk && <Link className={link} href="/parent/classwork">Check Classwork</Link>}
+          {classroom.lastOk && <Link className={link} href="/parent/classwork">Check Curriculum</Link>}
         </div>
       </Card>
 

@@ -2,18 +2,10 @@ import { addDays, prettyDate } from "@/lib/dates";
 import type { ClassworkCategory, ClassworkChangeKind, ClassworkChangeRow, ClassworkFile, ClassworkFileRow, ClassworkRow } from "@/lib/types";
 
 /**
- * How the Classwork pages lay a course's record out. Nothing here reads the
- * database: the pages fetch rows and these functions sort them into what is shown.
- *
- *  - Assignments: work to hand in and tests, by unit.
- *  - Lessons:     notes, slides, readings, practice games and class resources, by unit.
- *  - Class days:  everything, by the day it was posted.
+ * Sorting and wording shared by the pages that show a course's Classroom record
+ * (the student's Lessons, the parent's Curriculum and Today). Nothing here reads
+ * the database: the pages fetch rows and these functions sort them into what is shown.
  */
-
-export const TABS = ["assignments", "lessons", "days"] as const;
-export type Tab = (typeof TABS)[number];
-export const TAB_LABEL: Record<Tab, string> = { assignments: "Assignments", lessons: "Lessons", days: "Class days" };
-export const tabOf = (value: string | undefined): Tab => (TABS as readonly string[]).includes(value ?? "") ? (value as Tab) : "assignments";
 
 const ASSIGNED: ClassworkCategory[] = ["assignment", "assessment"];
 export const isAssigned = (row: Pick<ClassworkRow, "category">) => ASSIGNED.includes(row.category);
@@ -22,9 +14,6 @@ export const isLesson = (row: Pick<ClassworkRow, "category">) => !isAssigned(row
 type Dated = Pick<ClassworkRow, "posted_date" | "edited_date" | "first_seen">;
 /** The day an item belongs to: when it was posted, else when it was last edited, else when it was first read. */
 export const dayOf = (row: Dated): string => row.posted_date ?? row.edited_date ?? row.first_seen.slice(0, 10);
-
-/** The day that matters most for an item on the Assignments tab: when it is due, else when it was posted. */
-const dueOrDay = (row: Dated & Pick<ClassworkRow, "due_date">) => row.due_date ?? dayOf(row);
 
 export type TopicGroup<T> = { topic: string | null; latest: string; items: T[] };
 
@@ -44,25 +33,9 @@ function byTopic<T extends Dated & Pick<ClassworkRow, "topic" | "due_date" | "po
 
 type Listed = Dated & Pick<ClassworkRow, "topic" | "due_date" | "position" | "category">;
 
-/** Work to hand in and tests, by unit. */
-export function assignmentsTab<T extends Listed>(rows: T[]): TopicGroup<T>[] {
-  return byTopic(rows.filter(isAssigned), dueOrDay);
-}
-
 /** Notes, slides, readings, practice and resources, by unit. */
 export function lessonsTab<T extends Listed>(rows: T[]): TopicGroup<T>[] {
   return byTopic(rows.filter(isLesson), dayOf);
-}
-
-export type DayGroup<T> = { day: string; items: T[] };
-
-/** Everything by the day it was posted, newest day first; `recent` is the last `window` days. */
-export function classDays<T extends Dated & Pick<ClassworkRow, "position">>(rows: T[], today: string, window = 30): { recent: DayGroup<T>[]; earlier: DayGroup<T>[] } {
-  const days = new Map<string, T[]>();
-  for (const row of rows) days.set(dayOf(row), [...(days.get(dayOf(row)) ?? []), row]);
-  const all = [...days.entries()].map(([day, items]) => ({ day, items: items.sort((a, b) => a.position - b.position) })).sort((a, b) => b.day.localeCompare(a.day));
-  const from = addDays(today, -window);
-  return { recent: all.filter((d) => d.day >= from), earlier: all.filter((d) => d.day < from) };
 }
 
 /**
