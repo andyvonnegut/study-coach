@@ -54,7 +54,7 @@ export async function refineClass(cls: ClassRow, ctx: Pick<StepContext, "today" 
   const prompt = refineContextPrompt.build({
     today: ctx.today,
     className: cls.name,
-    previous: prev ? { ...prev.doc, unsure: prev.unsure } : null,
+    previous: prev?.doc ?? null,
     pinned: cls.pinned_facts,
     imports: imports.map((i) => ({ date: i.import_date, summary: importSummary(i) })),
     performance: perf.text,
@@ -91,7 +91,6 @@ export async function refineClass(cls: ClassRow, ctx: Pick<StepContext, "today" 
       version: (prev?.version ?? 0) + 1,
       doc: out.doc,
       pinned: cls.pinned_facts,
-      unsure: out.unsure,
       change_note: out.change_note,
       trigger: (imports.length || attached.sent.length) && practiceChanged ? "imports+practice" : imports.length || attached.sent.length ? "imports" : "practice",
       prompt_version: refineContextPrompt.version,

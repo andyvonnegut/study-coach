@@ -317,7 +317,7 @@ Each step works from what is in the database, records what it did in `job_runs`,
 2. **Extract** assignments and unit information from new imports (light model, reads images and PDFs).
 3. **Sheets**: read newly assigned Google Docs for their questions, so they can be done in the app (above). Four a run.
 4. **Evaluate**: feedback on the student's own attached work (above). Six pieces a run; also run on its own when a collector delivers fresh copies.
-5. **Refine** each class's context: a new version with a change note and a "not sure about" list, or no new version if nothing changed. Pinned facts are passed through untouched. Files the teacher attached in Classroom (photos of board notes, study guides, worksheets, slides as PDF) are sent along with the text: each stored copy once, up to 12 per review, oldest first, from the last 45 days (`lib/classroom/review.ts`).
+5. **Refine** each class's context: a new version with a change note, or no new version if nothing changed. Pinned facts are passed through untouched. Files the teacher attached in Classroom (photos of board notes, study guides, worksheets, slides as PDF) are sent along with the text: each stored copy once, up to 12 per review, oldest first, from the last 45 days (`lib/classroom/review.ts`).
 6. **Plan** sets: work due within 7 days, tests 5 days out, one spaced review a week for weak skills, and one set for each new lesson (above).
 7. **Author** (skipping any set that is being written for the student at that moment) 8 to 12 questions per set, easy to hard, plus spares, each with answer key, accepted forms, worked solution, three hints and the mistake behind each likely wrong answer.
 8. **Verify** every question (below). One repair attempt, then drop.

@@ -68,12 +68,6 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
           {unit && <p className="font-medium">{unit}</p>}
           {!!topics?.length && <p>{topics.join(" · ")}</p>}
           {!unit && !topics?.length && <p>{latest ? "Open the notes to see what the tutor has learned." : "Add notes below or let the tutor review new schoolwork on the daily run."}</p>}
-          {!!latest?.unsure.length && (
-            <div className="rounded-xl bg-amber-50 px-4 py-3 text-amber-900">
-              <p className="font-semibold">Please check</p>
-              <ul className="ml-5 list-disc">{latest.unsure.map((u, i) => <li key={i}>{u}</li>)}</ul>
-            </div>
-          )}
           <details>
             <summary className={summary}>Edit tutor notes and pinned facts</summary>
             <div className="mt-4">
@@ -90,7 +84,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
                       <summary className="cursor-pointer text-sm">
                         <span className="font-medium">Version {v.version}</span> · {v.created_at.slice(0, 10)} · <Badge>{v.trigger}</Badge> <span className="text-stone-700">{v.change_note}</span>
                       </summary>
-                      <pre className="mt-2 max-h-80 overflow-auto rounded-lg bg-stone-100 p-3 text-xs">{JSON.stringify({ ...v.doc, pinned: v.pinned, unsure: v.unsure }, null, 2)}</pre>
+                      <pre className="mt-2 max-h-80 overflow-auto rounded-lg bg-stone-100 p-3 text-xs">{JSON.stringify({ ...v.doc, pinned: v.pinned }, null, 2)}</pre>
                     </details>
                   </li>
                 ))}

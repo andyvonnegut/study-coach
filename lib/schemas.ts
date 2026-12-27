@@ -60,7 +60,6 @@ export const ContextRefineSchema = z.object({
   changed: z.boolean().describe("False if nothing meaningful changed; then doc is ignored"),
   change_note: z.string(),
   doc: ContextDocSchema,
-  unsure: z.array(z.string()),
 });
 
 export const QuestionTypeEnum = z.enum([

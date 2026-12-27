@@ -105,7 +105,7 @@ export function planCleanup(input: CleanupInput): CleanupPlan {
 }
 
 /** Class notes with what only the sample material said taken out. Null when there is nothing to take out. */
-export function withoutSample(prev: Pick<ClassContextRow, "doc" | "unsure">, fakeTitles: string[]): { doc: ContextDoc; unsure: string[]; removed: string[] } | null {
+export function withoutSample(prev: Pick<ClassContextRow, "doc">, fakeTitles: string[]): { doc: ContextDoc; removed: string[] } | null {
   const removed: string[] = [];
   const titles = fakeTitles.map((t) => t.toLowerCase());
   const keep = (text: string) => {
@@ -120,6 +120,5 @@ export function withoutSample(prev: Pick<ClassContextRow, "doc" | "unsure">, fak
     upcoming_assessments: prev.doc.upcoming_assessments.filter((a) => keep(a.title)),
     current_unit: prev.doc.current_unit && SAMPLE_TEXT.test(prev.doc.current_unit) ? null : prev.doc.current_unit,
   };
-  const unsure = prev.unsure.filter(keep);
-  return removed.length ? { doc, unsure, removed } : null;
+  return removed.length ? { doc, removed } : null;
 }

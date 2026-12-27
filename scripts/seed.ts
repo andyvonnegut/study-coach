@@ -45,7 +45,6 @@ async function main() {
           notes: [],
         },
         pinned: [],
-        unsure: [],
         change_note: "Starting point from the seed script.",
         trigger: "seed",
       }).select("id").single(),

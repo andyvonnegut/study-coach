@@ -504,13 +504,12 @@ describe("the one-time cleanup", () => {
 
   it("takes only the sample's lines out of the class notes", () => {
     const doc = { current_unit: "Unit 5: Sample", topics_covered: ["Real topic"], skills: [], textbook: null, teacher_question_styles: ["Packet problems: solve and graph", "Word problems"], upcoming_assessments: [{ title: "Unit 5 Test: Sample", date: "2026-12-29" }, { title: "Chapter 7 quiz", date: "2027-01-08" }], student_strengths: [], recurring_mistakes: [], notes: ["Homework came from the Unit 5 packet", "Real note"] } as ContextDoc;
-    const out = withoutSample({ doc, unsure: ["The Unit 5 Test may be wrong", "Something else"] }, ["Sample packet"])!;
+    const out = withoutSample({ doc }, ["Sample packet"])!;
     expect(out.doc.notes).toEqual(["Real note"]);
     expect(out.doc.teacher_question_styles).toEqual(["Word problems"]);
     expect(out.doc.upcoming_assessments.map((a) => a.title)).toEqual(["Chapter 7 quiz"]);
     expect(out.doc.current_unit).toBeNull();
-    expect(out.unsure).toEqual(["Something else"]);
-    expect(withoutSample({ doc: { ...doc, current_unit: null, notes: [], teacher_question_styles: [], upcoming_assessments: [] }, unsure: [] }, [])).toBeNull();
+    expect(withoutSample({ doc: { ...doc, current_unit: null, notes: [], teacher_question_styles: [], upcoming_assessments: [] } }, [])).toBeNull();
   });
 });
 

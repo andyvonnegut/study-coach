@@ -29,7 +29,7 @@ beforeEach(async () => {
   fake = new FakeDb();
   callStructured.mockReset();
   let n = 0;
-  callStructured.mockImplementation(async () => ({ changed: true, doc: { summary: `version ${++n}` }, unsure: [], change_note: "read the attachments" }));
+  callStructured.mockImplementation(async () => ({ changed: true, doc: { summary: `version ${++n}` }, change_note: "read the attachments" }));
   await fake.from("classes").insert({ name: "Algebra 1", active: true, pinned_facts: [] });
 });
 
@@ -46,7 +46,7 @@ describe("attachments waiting to be read into the class notes", () => {
   it("stop when the run is out of time, and the run says there is more", async () => {
     pile = 30;
     let calls = 0;
-    callStructured.mockImplementation(async () => ({ changed: true, doc: { summary: `v${++calls}` }, unsure: [], change_note: "" }));
+    callStructured.mockImplementation(async () => ({ changed: true, doc: { summary: `v${++calls}` }, change_note: "" }));
     const r = await refineStep(ctx({ outOfTime: () => calls >= 1 }));
     expect(callStructured).toHaveBeenCalledTimes(1);
     expect(pile).toBe(18);

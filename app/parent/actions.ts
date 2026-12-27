@@ -114,7 +114,6 @@ export async function saveContext(input: z.infer<typeof ContextForm>): Promise<A
       version: (prev?.version ?? 0) + 1,
       doc,
       pinned,
-      unsure: prev?.unsure ?? [],
       change_note: note || (docChanged ? "Edited by parent." : "Pinned facts changed by parent."),
       trigger: "parent",
     }).select("id").single(),

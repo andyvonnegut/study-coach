@@ -62,9 +62,10 @@ it("puts import results first and keeps technical formats and history collapsed"
 
 it("keeps practice controls, links and tutor summaries above advanced class tools", async () => {
   fake.seed("classes", [{ id: "c", name: "Science" }, { id: "d", name: "Science lab" }]);
-  fake.seed("class_context", [{ class_id: "c", version: 1, unsure: ["Quiz date"], doc: { current_unit: "Seasons", topics_covered: [], skills: [], teacher_question_styles: [], student_strengths: [], recurring_mistakes: [], notes: [], upcoming_assessments: [] } }]);
+  fake.seed("class_context", [{ class_id: "c", version: 1, doc: { current_unit: "Seasons", topics_covered: [], skills: [], teacher_question_styles: [], student_strengths: [], recurring_mistakes: [], notes: [], upcoming_assessments: [] } }]);
   const html = render(await Course({ params: Promise.resolve({ id: "c" }) }));
-  for (const item of ["Write practice", "Seasons", "Quiz date", "/parent/homework?class=c", "/parent/add?class=c"]) expect(html).toContain(item);
+  for (const item of ["Write practice", "Seasons", "/parent/homework?class=c", "/parent/add?class=c"]) expect(html).toContain(item);
+  expect(html).not.toContain("Please check");
   for (const title of ["Edit class details", "Edit tutor notes", "Version history", "Correct assignments", "Merge duplicate classes"]) {
     expect(html).toMatch(new RegExp(`<details><summary[^>]*>${title}`));
   }

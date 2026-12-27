@@ -89,7 +89,7 @@ async function main() {
   if (setAside.length) must(await db().from("imports").update({ status: "skipped", error: "Sample data: set aside by the cleanup." }).in("id", setAside).select("id"), "set sample imports aside");
   for (const n of notes) {
     must(
-      await db().from("class_context").insert({ class_id: n.cls.id, version: n.prev.version + 1, doc: n.next.doc, pinned: n.prev.pinned, unsure: n.next.unsure, change_note: "Took out what only the sample data said.", trigger: "cleanup" }).select("id"),
+      await db().from("class_context").insert({ class_id: n.cls.id, version: n.prev.version + 1, doc: n.next.doc, pinned: n.prev.pinned, change_note: "Took out what only the sample data said.", trigger: "cleanup" }).select("id"),
       "class notes",
     );
   }

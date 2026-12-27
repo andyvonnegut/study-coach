@@ -230,7 +230,6 @@ export type ClassContextRow = {
   version: number;
   doc: ContextDoc;
   pinned: string[];
-  unsure: string[];
   change_note: string;
   trigger: string;
   created_at: string;

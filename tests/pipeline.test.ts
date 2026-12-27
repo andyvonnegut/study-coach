@@ -51,7 +51,6 @@ function fakeModel(call: { purpose: string; content: unknown }) {
         changed: true,
         change_note: "Added Unit 5 and the Lesson 5.3 homework.",
         doc: { current_unit: "Unit 5: Inequalities", topics_covered: ["two-step inequalities"], skills: ["Solve two-step inequalities"], textbook: null, teacher_question_styles: [], upcoming_assessments: [], student_strengths: [], recurring_mistakes: [], notes: [] },
-        unsure: [],
       };
     case "author":
       return { understood: true, parent_note: null, skills: [{ name: "Solve two-step inequalities", description: "", prerequisites: [] }], questions: QUESTIONS };
