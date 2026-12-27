@@ -113,7 +113,11 @@ function modified_(sub, mine) {
   return out;
 }
 
-/** When the work was last handed in, from the submission's own history. Null while it is not handed in. */
+/**
+ * When the work was handed in. Classroom keeps a submission's history from the student, so this is
+ * the submission's last change while it sits handed in. Once the teacher returns or marks it, that
+ * change is the teacher's: null then, and the app keeps the time it already has.
+ */
 function turnedIn_(sub) {
   if (!sub || (sub.state !== 'TURNED_IN' && sub.state !== 'RETURNED' && sub.assignedGrade == null)) return null;
   let at = null;
@@ -121,7 +125,8 @@ function turnedIn_(sub) {
     const s = h.stateHistory;
     if (s && s.state === 'TURNED_IN' && s.stateTimestamp && (!at || s.stateTimestamp > at)) at = s.stateTimestamp;
   });
-  return at;
+  if (at) return at;
+  return sub.state === 'TURNED_IN' && sub.assignedGrade == null ? sub.updateTime || null : null;
 }
 
 /** What the student answered, when the teacher asked a question on the Classwork page. */
