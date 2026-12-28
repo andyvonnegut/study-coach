@@ -11,6 +11,8 @@ import type { ChatMessage, SessionView } from "@/lib/session/service";
 import type { TurnEvent } from "@/lib/session/turn";
 import type { StudentQuestion } from "@/lib/types";
 import { TutorPane } from "@/components/practice/TutorPane";
+import { WritingCount } from "@/components/practice/WritingCount";
+import { PRACTICE_TEXT_MAX } from "@/lib/practice/writing";
 import { ScratchPad } from "@/components/ScratchPad";
 import { TeachModal } from "@/components/TeachModal";
 import type { TeachEvent, WorkedExample } from "@/lib/session/teach";
@@ -139,6 +141,7 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
                 setView(event.view);
                 setMessages(event.view.messages);
                 setAnswer(freshAnswer(event.view.question));
+                setScratch("");
                 setSolved(false);
                 window.scrollTo({ top: 0 });
               } else {
@@ -365,7 +368,18 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
           <div>
             <label htmlFor="answer" className="mb-1 block text-sm font-medium text-stone-700">Your answer</label>
             {q.type === "short_answer" ? (
-              <textarea id="answer" rows={3} disabled={locked} value={answer.text} onChange={(e) => setAnswer({ ...answer, text: e.target.value })} className="w-full rounded-xl border border-stone-300 px-3 py-2.5 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-200" />
+              <>
+                <textarea
+                  id="answer"
+                  rows={5}
+                  maxLength={PRACTICE_TEXT_MAX}
+                  disabled={locked}
+                  value={answer.text}
+                  onChange={(e) => setAnswer({ ...answer, text: e.target.value })}
+                  className="block field-sizing-content max-h-[40dvh] min-h-[min(40dvh,calc(5lh+1.25rem+2px))] w-full resize-y overflow-y-auto rounded-xl border border-stone-300 px-3 py-2.5 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-200"
+                />
+                <div className="mt-1 text-right"><WritingCount value={answer.text} /></div>
+              </>
             ) : (
               <input id="answer" disabled={locked} value={answer.text} autoCapitalize="off" autoCorrect="off" spellCheck={false}
                 onChange={(e) => setAnswer({ ...answer, text: e.target.value })}

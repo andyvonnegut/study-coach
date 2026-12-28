@@ -6,6 +6,7 @@ import { leaksAnswer } from "@/lib/grading/leak";
 import { callStructured, modelFor, streamWithTool } from "@/lib/llm";
 import { classifyLlmError, friendlyLlmMessage, type LlmErrorCode } from "@/lib/llm-errors";
 import { outcomeValue, recordMastery } from "@/lib/mastery";
+import { PRACTICE_TEXT_MAX } from "@/lib/practice/writing";
 import { latestContext } from "@/lib/pipeline/steps/refine";
 import { summaryPrompt, tutorPrompt, VERDICT_TOOL } from "@/lib/prompts";
 import { SummarySchema, VerdictSchema, type TutorVerdict } from "@/lib/schemas";
@@ -23,7 +24,7 @@ export const TurnInput = z.object({
   photo_path: z.string().max(300).optional(),
   text: z.string().max(4000).optional(),
   /** Scratch-pad text at the moment of an answer. Stored with the attempt; never sent to the model. */
-  scratch: z.string().max(4000).optional(),
+  scratch: z.string().max(PRACTICE_TEXT_MAX).optional(),
 });
 export type TurnInput = z.infer<typeof TurnInput>;
 
@@ -32,9 +33,6 @@ export type TurnEvent =
   | { t: "text"; v: string }
   | { t: "done"; verdict: Verdict | "none"; advanced: boolean; view: SessionView }
   | { t: "error"; code: LlmErrorCode | "bad_request"; message: string };
-
-/** How much scratch-pad text is kept with an attempt. */
-export const SCRATCH_MAX = 500;
 
 const blank = (): QuestionProgress => ({ tries: 0, hint_level: 0, outcome: null, first_try_correct: false });
 
@@ -164,6 +162,7 @@ export async function handleTurn(profile: Profile, input: TurnInput, emit: (e: T
         {
           type: "text",
           text: tutorPrompt.questionPack({
+            gradeLevel: profile.grade_level ?? null,
             className: cls.name,
             contextSlice: contextSlice((context?.doc as unknown as Record<string, unknown>) ?? null),
             question: toStudentQuestion(q),
@@ -234,7 +233,7 @@ export async function handleTurn(profile: Profile, input: TurnInput, emit: (e: T
           response_text: shown,
           response_json: input.response ?? null,
           photo_path: input.photo_path ?? null,
-          scratch: input.scratch?.trim() ? input.scratch.trim().slice(0, SCRATCH_MAX) : null,
+          scratch: input.scratch?.trim() || null,
           verdict,
           misconception: verdict === "correct" ? null : tool?.misconception ?? null,
           hints_used: progress.hint_level,
@@ -266,7 +265,7 @@ async function fallbackVerdict(q: QuestionRow, secrets: QuestionSecretsRow, stud
       purpose: "verdict-fallback",
       tier: "light",
       promptVersion: tutorPrompt.version,
-      system: [{ type: "text", text: "A tutor replied to a student's answer but did not record a grade. From the question, the answer key, the student's answer and the tutor's reply, record the verdict the tutor reached. Use \"unclear\" if the reply asks for a retake or clarification." }],
+      system: [{ type: "text", text: "A tutor replied to a student's answer but did not record a grade. From the question, the answer key, the student's answer and the tutor's reply, record the verdict the tutor reached. Use \"unclear\" if the work cannot be interpreted. A confirmation with an optional writing tip is correct. A request to fill a specific gap in partly correct work is partial." }],
       content: `Question: ${q.prompt}\nAnswer key: ${JSON.stringify(secrets.answer_key)}\n<student_work>\n${safe(studentSaid)}\n</student_work>\nTutor reply: ${reply}`,
       schema: VerdictSchema,
       effort: "low",

@@ -307,6 +307,9 @@ describe("writing a set in stages", () => {
     const plain = await requestSet(student, ["L1"]);
     expect(plain.set.build).not.toHaveProperty("teach");
     await buildSet(plain.set.id);
+    expect(JSON.stringify(calls("author")[1].content)).toContain("Student level: grade 7");
+    expect(calls("verify").length).toBeGreaterThan(0);
+    expect(calls("verify").every((c) => JSON.stringify(c.content).includes("Student level: grade 7"))).toBe(true);
     expect(JSON.stringify(calls("author")[1].content)).toContain("Practice for this lesson. The teacher's own files");
   });
 

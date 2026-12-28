@@ -35,7 +35,7 @@ export async function buildSet(setId: string, now: () => number = Date.now): Pro
       await db().from("question_sets").update({ build: set.build }).eq("id", setId);
     }
     const students = must(await db().from("profiles").select("*").eq("role", "student").limit(1), "student") as Profile[];
-    const ctx = { today: localDate(students[0]?.timezone ?? "America/New_York"), studentId: students[0]?.id ?? null };
+    const ctx = { today: localDate(students[0]?.timezone ?? "America/New_York"), studentId: students[0]?.id ?? null, gradeLevel: students[0]?.grade_level ?? null };
 
     if (!(await isWritten(set))) {
       const outlines = await ensureOutlines(set, () => now() - started > CHECK_UNTIL_MS);
@@ -47,6 +47,7 @@ export async function buildSet(setId: string, now: () => number = Date.now): Pro
 
     let fatal: unknown = null;
     const checked = await verifyPending(set, {
+      gradeLevel: ctx.gradeLevel,
       batch: 5,
       stop: () => now() - started > CHECK_UNTIL_MS,
       fatal: (e) => {

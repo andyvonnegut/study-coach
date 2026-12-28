@@ -1,6 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { attachmentBlocks, describeFiles, type ReviewFile } from "@/lib/classroom/review";
 import { dayOf } from "@/lib/classroom/view";
+import { practiceGrade } from "@/lib/prompts/shared";
 import { db, must } from "@/lib/supabase/admin";
 import type { ClassworkRow, CurriculumNoteRow, QuestionSetRow } from "@/lib/types";
 import { FILES_DIRECT, lessonIdsOf, lessonWords, loadLessons, sourceFiles, splitParts } from "./lessons";
@@ -26,26 +27,20 @@ async function notesFor(ids: string[]): Promise<Map<string, Note>> {
   return new Map(rows.map((n) => [n.classwork_id, n]));
 }
 
-async function gradeWords(): Promise<string> {
-  const students = must(await db().from("profiles").select("grade_level").eq("role", "student").limit(1), "student") as { grade_level?: number | null }[];
-  const grade = students[0]?.grade_level;
-  return grade ? `grade ${grade}` : "middle school (the grade is not on record)";
-}
-
 /** What the writer is told, and shown, for one part of a set made from lessons. */
-export async function partSource(set: Pick<QuestionSetRow, "id" | "build">, part: number): Promise<PartSource> {
-  return sourceFor(await lessonIdsOf(set.id), set.build ?? null, part);
+export async function partSource(set: Pick<QuestionSetRow, "id" | "build">, part: number, gradeLevel: number | null): Promise<PartSource> {
+  return sourceFor(await lessonIdsOf(set.id), set.build ?? null, part, gradeLevel);
 }
 
 /** The same for a choice of lessons that has no set yet. */
-export async function sourceFor(lessonIds: string[], build: QuestionSetRow["build"], part: number): Promise<PartSource> {
+export async function sourceFor(lessonIds: string[], build: QuestionSetRow["build"], part: number, gradeLevel: number | null): Promise<PartSource> {
   const { rows, files } = await loadLessons(lessonIds);
   if (!rows.length) throw new Error("This set has no lessons to write from.");
   const size = build?.size ?? 10;
   const parts = build?.parts ?? 1;
   const teach = build?.teach === true;
   const notes = await notesFor(rows.map((r) => r.id));
-  const grade = teach ? await gradeWords() : "";
+  const grade = practiceGrade(gradeLevel);
   const these = rows.length === 1 ? "this lesson" : `these ${rows.length} lessons`;
 
   if (rows.length <= FILES_DIRECT) {

@@ -26,9 +26,9 @@ function draftFromRows(q: QuestionRow, s: QuestionSecretsRow, skill: string): Qu
  * and one chance to repair; the repaired question is verified again. A second
  * failure drops the question (marked failed, with the reason kept).
  */
-export async function verifyStoredQuestion(q: QuestionRow, s: QuestionSecretsRow, skill: string): Promise<"verified" | "repaired" | "failed"> {
+export async function verifyStoredQuestion(q: QuestionRow, s: QuestionSecretsRow, skill: string, gradeLevel: number | null): Promise<"verified" | "repaired" | "failed"> {
   let draft = draftFromRows(q, s, skill);
-  const first = await checkQuestion(draft, q.set_id);
+  const first = await checkQuestion(draft, q.set_id, gradeLevel);
   if (first.ok) {
     await db().from("questions").update({ verification_status: "verified" }).eq("id", q.id);
     await db().from("question_secrets").update({ verifier_notes: "Passed independent check." }).eq("question_id", q.id);
@@ -42,7 +42,7 @@ export async function verifyStoredQuestion(q: QuestionRow, s: QuestionSecretsRow
     tier: "author",
     promptVersion: repairPrompt.version,
     system: [{ type: "text", text: repairPrompt.system, cache_control: { type: "ephemeral" } }],
-    content: repairPrompt.build({ question: authoredFromRows(draft.question, draft.secrets, skill), notes: first.notes.join("\n") }),
+    content: repairPrompt.build({ gradeLevel, question: authoredFromRows(draft.question, draft.secrets, skill), notes: first.notes.join("\n") }),
     schema: RepairSchema,
     effort: "high",
     maxTokens: 12000,
@@ -52,7 +52,7 @@ export async function verifyStoredQuestion(q: QuestionRow, s: QuestionSecretsRow
     const rebuilt = draftFromAuthored({ ...repair.question, is_spare: q.is_spare });
     if (rebuilt.draft) {
       draft = rebuilt.draft;
-      const second = await checkQuestion(draft, q.set_id);
+      const second = await checkQuestion(draft, q.set_id, gradeLevel);
       if (second.ok) {
         await db().from("questions").update({ ...draft.question, verification_status: "verified", prompt_version: repairPrompt.version }).eq("id", q.id);
         await db()
@@ -90,7 +90,7 @@ export async function finalizeSet(set: QuestionSetRow): Promise<"ready" | "needs
 export type VerifyOutcome = { counts: { verified: number; repaired: number; failed: number }; errors: string[]; /** stopped early: out of time, or the Claude account is unusable */ stopped: boolean };
 
 /** Check a set's pending questions, a few at a time: fast enough, gentle on rate limits. */
-export async function verifyPending(set: QuestionSetRow, opts: { stop: () => boolean; fatal: (e: unknown) => boolean; batch?: number }): Promise<VerifyOutcome> {
+export async function verifyPending(set: QuestionSetRow, opts: { gradeLevel: number | null; stop: () => boolean; fatal: (e: unknown) => boolean; batch?: number }): Promise<VerifyOutcome> {
   const out: VerifyOutcome = { counts: { verified: 0, repaired: 0, failed: 0 }, errors: [], stopped: false };
   const pending = must(await db().from("questions").select("*").eq("set_id", set.id).eq("verification_status", "pending").order("position"), "pending questions") as QuestionRow[];
   const skills = must(await db().from("skills").select("*").eq("class_id", set.class_id), "skills") as SkillRow[];
@@ -104,7 +104,7 @@ export async function verifyPending(set: QuestionSetRow, opts: { stop: () => boo
     const outcomes = await Promise.allSettled(
       batch.map(async (q) => {
         const s = must(await db().from("question_secrets").select("*").eq("question_id", q.id).single(), "secrets") as QuestionSecretsRow;
-        return verifyStoredQuestion(q, s, skills.find((k) => k.id === q.skill_id)?.name ?? "General");
+        return verifyStoredQuestion(q, s, skills.find((k) => k.id === q.skill_id)?.name ?? "General", opts.gradeLevel);
       }),
     );
     let fatal = false;
@@ -130,7 +130,7 @@ export async function verifyStep(ctx: StepContext): Promise<StepResult> {
     if (claimed(set) || (set.build && !set.build.written)) continue;
     if (!(await claimSet(set.id))) continue;
     try {
-      const v = await verifyPending(set, { stop: () => ctx.outOfTime() || Boolean(ctx.blocked), fatal: ctx.blockIfFatal });
+      const v = await verifyPending(set, { gradeLevel: ctx.gradeLevel, stop: () => ctx.outOfTime() || Boolean(ctx.blocked), fatal: ctx.blockIfFatal });
       result.counts.verified += v.counts.verified;
       result.counts.repaired += v.counts.repaired;
       result.counts.failed += v.counts.failed;

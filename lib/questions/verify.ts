@@ -133,7 +133,7 @@ export async function compareWithVerifier(d: QuestionDraft, v: VerifierOutput, s
 }
 
 /** Full verification of one question. The verifier model never sees the key or the solution. */
-export async function checkQuestion(d: QuestionDraft, setId: string | null = null): Promise<CheckResult> {
+export async function checkQuestion(d: QuestionDraft, setId: string | null = null, gradeLevel: number | null = null): Promise<CheckResult> {
   const early = staticChecks(d);
   if (early.length) return { ok: false, notes: early };
   const { question: q, secrets: s } = d;
@@ -144,7 +144,7 @@ export async function checkQuestion(d: QuestionDraft, setId: string | null = nul
     tier: "author",
     promptVersion: verifyPrompt.version,
     system: [{ type: "text", text: verifyPrompt.system, cache_control: { type: "ephemeral" } }],
-    content: verifyPrompt.build({ question: view, hints: s.hints }),
+    content: verifyPrompt.build({ gradeLevel, question: view, hints: s.hints }),
     schema: VerifierSchema,
     effort: "high",
     maxTokens: 12000,

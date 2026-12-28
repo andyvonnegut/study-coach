@@ -20,7 +20,7 @@ import { seedImports } from "@/lib/seed/inequalities";
 import type { Profile } from "@/lib/types";
 
 const live = process.env.LIVE === "1";
-const student: Profile = { id: "stu-1", email: "kid@example.com", role: "student", display_name: "Sam", timezone: "America/New_York", reminder_prefs: {} };
+const student: Profile = { grade_level: 8, id: "stu-1", email: "kid@example.com", role: "student", display_name: "Sam", timezone: "America/New_York", reminder_prefs: {} };
 const today = localDate("America/New_York");
 
 const turn = async (input: Parameters<typeof handleTurn>[1]) => {
@@ -113,4 +113,40 @@ describe.skipIf(!live)("live: real Claude calls", () => {
     const sentToBrowser = JSON.stringify([ask.events, off.events]);
     expect(sentToBrowser).not.toContain(secret.solution.slice(0, 40));
   }, 300_000);
+});
+
+describe.skipIf(!live)("live: written practice", () => {
+  it("asks for a missing explanation, then accepts clear reasoning with rough mechanics", async () => {
+    const cls = await ensureClass("Science");
+    await fake.from("question_sets").insert({ id: "pond", class_id: cls.id, title: "Habitats", status: "ready" });
+    const prompt = "A pond dried up. Name two things frogs lost and explain how one loss affects their survival. Aim for 3–4 sentences.";
+    await fake.from("questions").insert({ id: "pond1", set_id: "pond", type: "short_answer", prompt, position: 1, difficulty: 1, verification_status: "verified" });
+    await fake.from("questions").insert({
+      id: "pond2", set_id: "pond", type: "short_answer", position: 2, difficulty: 2, verification_status: "verified",
+      prompt: "Explain one way a tree helps birds. You must write exactly two complete sentences. Name a benefit first, then explain why it helps.",
+    });
+    await fake.from("question_secrets").insert({
+      question_id: "pond2",
+      answer_key: { kind: "text", text: "Trees provide branches for nests. The height keeps eggs away from many predators." },
+      solution: "Require a benefit and an explanation in two separate sentences.",
+      accepted_forms: [], hints: ["Think of a bird's needs.", "Name a benefit.", "Explain the benefit separately."], common_wrong: [],
+    });
+    await fake.from("question_secrets").insert({
+      question_id: "pond1",
+      answer_key: { kind: "text", text: "The frogs lost water and shelter. Without cover they are easier for predators to catch." },
+      solution: "Accept any two valid losses and one explanation of how a loss affects survival.",
+      accepted_forms: [], hints: ["Think about the habitat.", "What do frogs need?", "Connect one loss to survival."], common_wrong: [],
+    });
+    const session = await startSession(student.id, "pond");
+    const answer = (text: string) => turn({ session_id: session.id, kind: "answer", response: { text } });
+    const first = await answer("they lost water and insects to eat");
+    console.log("Missing explanation:", first.text);
+    expect(first.last).toMatchObject({ t: "done", verdict: "partial", advanced: false });
+    const revised = await answer("they lost water and insects to eat so with less food they could starve");
+    console.log("Complete reasoning:", revised.text);
+    expect(revised.last).toMatchObject({ t: "done", verdict: "correct", advanced: true });
+    const format = await answer("Trees provide shade that helps birds stay cool on hot days.");
+    console.log("Explicit format:", format.text);
+    expect(format.last).toMatchObject({ t: "done", verdict: "partial", advanced: false });
+  }, 120_000);
 });

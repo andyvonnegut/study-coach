@@ -306,9 +306,11 @@ Some teachers post what they taught as undated notes (photos of the board, guide
 
 ### Weekly reports for teachers
 
+For written Practice questions, the tutor uses the grade set in the student profile (middle school if unset). It accepts clear, correct ideas and offers one writing tip if needed. A missing idea, unclear meaning or an explicit writing requirement can call for revision. Suggested lengths are guides. **Your answer** grows as you type. Both it and the scratch pad show word counts and hold up to 4,000 characters each. Copy your finished draft into **Your answer** for grading. Only parents can review the saved scratch work, and the tutor never receives it.
+
 Under **Progress → Reports**, choose a class and week. The print preview starts with a summary of practice, skills and a question for class. **Choose examples** adds individual problems and the student’s answers. For each example, select scratch work, tutor conversation, worked lesson and lesson conversation separately. **Clear all** returns to the summary. Check the preview before using **Save as PDF / Print**. Only signed-in parents can open these reports. The app never includes the answer key.
 
-What is recorded for this: `question_work` (one row per question per session: `taught` true/false and `teach_example`, the exact Markdown/LaTeX he was shown), `attempts.scratch` (up to 500 characters of scratch pad per checked answer), and `messages` with `channel` `tutor` or `teach` plus `prompt_version` and `meta` (model, steps opened, and with each answer what he entered, so the tutor can read an earlier table or graph on a later turn) so a conversation can be replayed later.
+What is recorded for this: `question_work` (one row per question per session: `taught` true/false and `teach_example`, the exact Markdown/LaTeX he was shown), `attempts.scratch` (up to 4,000 characters of scratch pad per checked answer), and `messages` with `channel` `tutor` or `teach` plus `prompt_version` and `meta` (model, steps opened, and with each answer what he entered, so the tutor can read an earlier table or graph on a later turn) so a conversation can be replayed later.
 
 ### The daily pipeline (`lib/pipeline`)
 

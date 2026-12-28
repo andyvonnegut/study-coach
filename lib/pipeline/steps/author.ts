@@ -42,7 +42,7 @@ export const MAX_ATTEMPTS = 3;
  * Write the questions for one planned (draft, empty) set, or for one part of a
  * set made from lessons.
  */
-export async function authorSet(set: QuestionSetRow, ctx: Pick<StepContext, "today" | "studentId">, part = 0): Promise<{ questions: number; dropped: string[] }> {
+export async function authorSet(set: QuestionSetRow, ctx: Pick<StepContext, "today" | "studentId" | "gradeLevel">, part = 0): Promise<{ questions: number; dropped: string[] }> {
   const cls = must(await db().from("classes").select("*").eq("id", set.class_id).single(), "class") as ClassRow;
   const context = await latestContext(cls.id);
   const perf = await classPerformance(cls.id, ctx.studentId, null);
@@ -53,7 +53,7 @@ export async function authorSet(set: QuestionSetRow, ctx: Pick<StepContext, "tod
   const excerpts: string[] = [];
   const fromLessons = set.kind === "lesson" || set.kind === "mixed";
   if (fromLessons) {
-    const source = await partSource(set, part);
+    const source = await partSource(set, part, ctx.gradeLevel);
     target = source.target;
     blocks = source.blocks;
     attached = source.attached;
@@ -78,6 +78,7 @@ Description: ${a.description || "(none given)"}`;
 
   const words = authorPrompt.build({
       today: ctx.today,
+      gradeLevel: ctx.gradeLevel,
       className: cls.name,
       context: context?.doc ?? null,
       pinned: cls.pinned_facts,
@@ -158,7 +159,7 @@ export async function isWritten(set: QuestionSetRow): Promise<boolean> {
  * recorded once its questions are stored, so a call that stops half way is
  * continued by the next one without writing any part twice.
  */
-export async function writeSet(set: QuestionSetRow, ctx: Pick<StepContext, "today" | "studentId">): Promise<{ questions: number; dropped: string[] }> {
+export async function writeSet(set: QuestionSetRow, ctx: Pick<StepContext, "today" | "studentId" | "gradeLevel">): Promise<{ questions: number; dropped: string[] }> {
   if (!set.build) return authorSet(set, ctx);
   const parts = Math.max(1, set.build.parts);
   const done = must(await db().from("question_set_parts").select("part, questions").eq("set_id", set.id), "set parts") as { part: number; questions: number }[];

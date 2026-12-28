@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PRACTICE_TEXT_MAX } from "@/lib/practice/writing";
 import { FigureSpec } from "@/lib/figures/spec";
 import { intervalsEqual, numberLineRegions, planeLinesEqual } from "@/lib/figures/regions";
 import { compactMath, numbersClose, parseNumber } from "./normalize";
@@ -16,7 +17,7 @@ export type AnswerKey = z.infer<typeof AnswerKey>;
 
 /** What the student (or the independent verifier) submitted. */
 export const ResponseInput = z.object({
-  text: z.string().max(4000).optional(),
+  text: z.string().max(PRACTICE_TEXT_MAX).optional(),
   choice_id: z.string().max(20).optional(),
   graph: FigureSpec.optional(),
   table: z.array(z.array(z.string().max(200))).optional(),

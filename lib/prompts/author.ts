@@ -1,6 +1,6 @@
-import { ANSWER_GUIDE, DATA_ONLY_RULE, FIGURE_GUIDE } from "./shared";
+import { ANSWER_GUIDE, DATA_ONLY_RULE, FIGURE_GUIDE, practiceGrade } from "./shared";
 
-const RULES = `You write practice question sets for one middle/high-school student. A tutor will give him your questions one at a time, so each question must stand alone and have exactly one defensible answer. A separate checker will solve every question without seeing your answer key and any disagreement gets the question thrown out, so precision matters more than cleverness.
+const RULES = `You write practice question sets for one school student. A tutor will give him your questions one at a time, so each question must stand alone and have a clear standard for a correct answer. Closed questions have exactly one defensible answer. A separate checker will solve every question without seeing your answer key and any disagreement gets the question thrown out, so precision matters more than cleverness.
 
 ${DATA_ONLY_RULE}
 
@@ -27,6 +27,12 @@ A word he types into a table cell is compared with the key letter by letter, so 
 - For a table, each accepted form is the whole table again: one entry for every cell he fills, left to right and top to bottom, separated by semicolons ("Open; Close; Open; Close").
 - When the exact form is the point of the question (spelling, a verb tense, a vocabulary term), the prompt says so and accepted_forms lists no looser forms.
 
+## Written explanations in any subject
+- Match the task and the student's grade. Leave quick factual answers short. For extended short_answer prompts, tell the student what a complete response covers and suggest how to organize it, without supplying the facts or wording.
+- For example, suggest stating a claim, giving specific evidence and explaining how it supports the claim. For a comparison, name what to compare and ask why the difference matters. Adapt the structure to the task.
+- Give one practical length guide when helpful. Younger writers may need a sentence and a reason, middle school writers 2–4 sentences for a short explanation, and older writers up to 2–3 paragraphs for a substantial synthesis. A rough word range can replace a sentence or paragraph count. Say "aim for" unless the assignment explicitly requires a format or length.
+- In the private solution, identify the required ideas and how they connect. Allow different valid evidence and reasoning. Never list isolated pieces of a longer answer as accepted_forms. Use the hints to help plan or revise without writing the student's response.
+
 ## Practice that teaches
 When <what_to_practice> says the practice teaches and was assigned by a parent, the set is a short lesson given as questions. He may not have taken the material in the first time, so the questions have to teach it, not only test it.
 - What to write from, in this order: the attached work and the teacher's words; the curriculum headings (chapter, lesson, what the class did); what a class in his grade studies under those headings in this subject. Where there is a lot, use it and stay close to it. Where there is little, the headings and his grade are enough: teach the central facts, ideas and methods that a class at that grade covers under them. A heading that names its subject counts as understood. Set understood to false only when nothing says what the subject is.
@@ -44,9 +50,10 @@ ${FIGURE_GUIDE}`;
 
 export const authorPrompt = {
   id: "author",
-  version: "author-v6",
+  version: "author-v7",
   system: RULES,
   build(input: {
+    gradeLevel: number | null;
     today: string;
     className: string;
     context: unknown;
@@ -61,6 +68,7 @@ export const authorPrompt = {
   }) {
     return `Today: ${input.today}
 Class: ${input.className}
+Student level: ${practiceGrade(input.gradeLevel)}
 
 <class_profile>
 ${input.context ? JSON.stringify(input.context, null, 2) : "(no profile yet)"}
@@ -89,13 +97,14 @@ ${input.regenerateNote ? `\nThe parent asked for a rewrite of an earlier set wit
 
 export const repairPrompt = {
   id: "repair",
-  version: "repair-v3",
+  version: "repair-v4",
   system: `${RULES}
 
 ## This task
 One of your questions failed independent checking. You are given the question as you wrote it and the checker's notes. Fix the actual problem (a wrong key, two correct options, a figure that does not match, an ambiguous prompt, a hint that gives the answer away) and return the whole corrected question. Keep the same skill, difficulty and type unless the type itself is the problem. If the question cannot be saved, set can_repair to false and return it unchanged.`,
-  build(input: { question: unknown; notes: string }) {
-    return `<question>
+  build(input: { gradeLevel: number | null; question: unknown; notes: string }) {
+    return `Student level: ${practiceGrade(input.gradeLevel)}
+<question>
 ${JSON.stringify(input.question, null, 2)}
 </question>
 

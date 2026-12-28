@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => createElement("a", { href, ...rest }, children) }));
 
+import { WritingCount } from "@/components/practice/WritingCount";
 import { PracticeClient } from "@/app/(student)/practice/[sessionId]/PracticeClient";
 import { TutorPane } from "@/components/practice/TutorPane";
 import type { ChatMessage, SessionView } from "@/lib/session/service";
@@ -78,6 +79,22 @@ describe("the practice screen", () => {
     expect(at("Scratch pad")).toBeLessThan(at("Question"));
     expect(at("Question")).toBeLessThan(at("Your answer"));
     expect(at("Your answer")).toBeLessThan(at("Tutor chat"));
+  });
+
+  it("provides a growing written answer and the same draft capacity in both boxes", () => {
+    const initial: SessionView = { ...view, question: { ...view.question!, type: "short_answer", prompt: "Explain the pattern." } };
+    const written = renderToStaticMarkup(createElement(PracticeClient, { initial }));
+    expect(written.match(/<textarea[^>]+maxLength="4000"/gi)).toHaveLength(2);
+    expect(written).toMatch(/<textarea id="answer" rows="5"[^>]*field-sizing-content[^>]*max-h-\[40dvh\]/);
+    expect(written.match(/0 words/g)).toHaveLength(2);
+    expect(html).toContain('<input id="answer"');
+  });
+
+  it("counts words across lines and warns at the character limit", () => {
+    const count = (value: string) => renderToStaticMarkup(createElement(WritingCount, { value }));
+    expect(count("one")).toContain("1 word ·");
+    expect(count("  one  two\n\nthree\tfour ")).toContain("4 words");
+    expect(count("x".repeat(4000))).toContain("Character limit reached");
   });
 
   it("keeps the tutor outside the answer box, so the conversation cannot move it", () => {
