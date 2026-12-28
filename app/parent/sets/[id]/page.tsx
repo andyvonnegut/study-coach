@@ -168,7 +168,7 @@ export default async function SetPage({ params, searchParams }: { params: Promis
                         ) : <input id={`a-${q.id}`} name="answer" defaultValue={keyText(s.answer_key)} className={input} />}
                       </div>
                     ) : <p className="text-sm text-stone-600">The graph or table answer can&apos;t be edited here. Delete the question or regenerate the set instead.</p>}
-                    <div><label className={label} htmlFor={`f-${q.id}`}>Other accepted forms (one per line)</label><textarea id={`f-${q.id}`} name="accepted_forms" defaultValue={s.accepted_forms.join("\n")} rows={2} className={input} /></div>
+                    <div><label className={label} htmlFor={`f-${q.id}`}>{s.answer_key.kind === "table" ? "Other accepted forms (one per line: the whole table again, every blank cell in reading order, separated by semicolons)" : "Other accepted forms (one per line)"}</label><textarea id={`f-${q.id}`} name="accepted_forms" defaultValue={s.accepted_forms.join("\n")} rows={2} className={input} /></div>
                     <div><label className={label} htmlFor={`s-${q.id}`}>Worked solution</label><textarea id={`s-${q.id}`} name="solution" defaultValue={s.solution} rows={4} className={input} /></div>
                     {[0, 1, 2].map((h) => (
                       <div key={h}><label className={label} htmlFor={`h${h}-${q.id}`}>Hint {h + 1}{h === 0 ? " (gentlest)" : ""}</label><textarea id={`h${h}-${q.id}`} name={`hint${h + 1}`} defaultValue={s.hints[h] ?? ""} rows={2} className={input} /></div>

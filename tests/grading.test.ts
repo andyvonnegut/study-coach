@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gradeDeterministic, type AnswerKey } from "@/lib/grading/compare";
+import { gradeDeterministic, tableAlternatives, type AnswerKey } from "@/lib/grading/compare";
 import { normalizeMath, parseNumber } from "@/lib/grading/normalize";
 import { expressionsEquivalent, mathEquivalent, relationsEquivalent } from "@/lib/grading/relations";
 import type { NumberLineSpec } from "@/lib/figures/spec";
@@ -135,6 +135,45 @@ describe("gradeDeterministic", () => {
     expect(gradeDeterministic(key, [], { table: [["1", "4"], ["2", "7.0"]] }).verdict).toBe("correct");
     expect(gradeDeterministic(key, [], { table: [["1", "4"], ["2", "8"]] }).verdict).toBe("partial");
     expect(gradeDeterministic(key, [], { table: [["1", "5"], ["2", ""]] }).verdict).toBe("incorrect");
+  });
+  it("takes a word cell in any accepted form of the table", () => {
+    const key: AnswerKey = { kind: "table", cells: [["", "Opens"], ["", "Closes"], ["", "Opens"]] };
+    const fill = (...words: string[]) => ({ table: words.map((w) => ["", w]) });
+    for (const form of ["Open; Close; Open", "Open, Close, Open", "Open / Close / Open"]) {
+      expect(gradeDeterministic(key, [form], fill("open", "close", "open")).verdict, form).toBe("correct");
+    }
+    // forms mix freely from cell to cell; capitals, spacing and a closing full stop do not count
+    expect(gradeDeterministic(key, ["Open; Close; Open", "Opened; Closed; Opened"], fill("OPENS", " closed. ", "open")).verdict).toBe("correct");
+    expect(gradeDeterministic(key, [], fill("opens", "closes", "Opens")).verdict).toBe("correct");
+    // a form with the wrong number of entries is left out
+    expect(tableAlternatives(key.cells, ["Open; Close"])).toEqual([[], [], []]);
+    expect(tableAlternatives(key.cells, ["Open; Close; Open"])).toEqual([["Open"], ["Close"], ["Open"]]);
+    // semicolons come first, so an entry may hold a comma or a slash
+    const two: AnswerKey = { kind: "table", cells: [["", "North and South"], ["", "East"]] };
+    expect(tableAlternatives(two.cells, ["North, South; East"])).toEqual([["North, South"], ["East"]]);
+    expect(gradeDeterministic({ kind: "table", cells: [["Up", ""], ["", "Down"]] }, ["Rise / Fall"], { table: [["rise", ""], ["", "fall"]] }).verdict).toBe("correct");
+  });
+  it("marks the other word from the bank wrong, and leaves an unknown wording to the tutor", () => {
+    const key: AnswerKey = { kind: "table", cells: [["", "Opens"], ["", "Closes"], ["", "Opens"]] };
+    const fill = (...words: string[]) => ({ table: words.map((w) => ["", w]) });
+    const forms = ["Open; Close; Open"];
+    expect(gradeDeterministic(key, forms, fill("opens", "closes", "close"))).toMatchObject({ verdict: "partial", detail: "2 of 3 cells match; wrong or empty: row 3, column 2" });
+    expect(gradeDeterministic(key, forms, fill("close", "open", "closes")).verdict).toBe("incorrect");
+    expect(gradeDeterministic(key, forms, fill("opens", "closes", "")).verdict).toBe("partial");
+    const unknown = gradeDeterministic(key, forms, fill("opened", "close", "closes"));
+    expect(unknown.verdict).toBe("needs_model");
+    expect(unknown.detail).toBe("1 of 3 cells match; wording not recognised, to be judged by meaning: row 1, column 2; wrong or empty: row 3, column 2");
+    expect(gradeDeterministic(key, [], fill("yes", "no", "yes")).verdict).toBe("needs_model");
+    expect(unknown.detail.toLowerCase()).not.toMatch(/opens|closes/);
+  });
+  it("keeps number and maths cells exact whatever the accepted forms say", () => {
+    const key: AnswerKey = { kind: "table", cells: [["", "3"], ["", "4"]] };
+    expect(gradeDeterministic(key, ["3/4", "three; four"], { table: [["", "3"], ["", "5"]] }).verdict).toBe("partial");
+    expect(gradeDeterministic(key, ["three; four"], { table: [["", "three"], ["", "four"]] }).verdict).toBe("incorrect");
+    const letters: AnswerKey = { kind: "table", cells: [["", "C"], ["", "A"]] };
+    expect(gradeDeterministic(letters, ["C, A"], { table: [["", "c"], ["", "b"]] }).verdict).toBe("partial");
+    const mixed: AnswerKey = { kind: "table", cells: [["", "Yes", "12"], ["", "No", "7"]] };
+    expect(gradeDeterministic(mixed, [], { table: [["", "yes", "12"], ["", "nope", "8"]] })).toMatchObject({ verdict: "needs_model", detail: "2 of 4 cells match; wording not recognised, to be judged by meaning: row 2, column 2; wrong or empty: row 2, column 3" });
   });
   it("never puts the key into the detail string", () => {
     const key: AnswerKey = { kind: "numeric", value: 4217, tolerance: null };

@@ -345,6 +345,7 @@ Graphs are never described in words. The model writes a small JSON figure spec (
 ### Tutoring (`lib/session`)
 
 - Typed answers, choices and graphs are graded by code first, so a clear answer is never mis-graded. The model judges free text and photos.
+- A word typed into a table cell is right when it matches the key or an accepted form of the table (the whole table again, one entry for each cell he fills, separated by semicolons). The word that belongs in another cell is wrong, decided in code. A wording the table does not know ("open" for "Opens") is not marked wrong by code: the tutor judges it by what it means.
 - The tutor gets the question, key, solution, hints, mistake map, the transcript and a slice of the class context, and replies with visible text plus a hidden structured verdict.
 - Its rules are in `lib/prompts/tutor.ts`: never state the final answer, say what was right first, pinpoint the mistake, give the smallest useful hint, go up one rung at a time, offer a parallel example after three tries, ask for a clearer photo rather than guess, take "this question is wrong" seriously (flag it and move on), and stay on schoolwork.
 - First try correct moves up a level; needing two or more hints inserts one extra question on the same skill.

@@ -123,7 +123,7 @@ function withRenamedVars(r: Relation, names: string[]): Truth {
 }
 
 /** Words mean prose ("x is at most 3"), which only a model can judge. */
-function looksLikeProse(text: string): boolean {
+export function looksLikeProse(text: string): boolean {
   return /[a-z]{2,}/i.test(normalizeMath(text).replace(/\b(or|and|sqrt|abs|pi)\b/gi, ""));
 }
 

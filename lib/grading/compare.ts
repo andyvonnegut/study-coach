@@ -2,7 +2,7 @@ import { z } from "zod";
 import { FigureSpec } from "@/lib/figures/spec";
 import { intervalsEqual, numberLineRegions, planeLinesEqual } from "@/lib/figures/regions";
 import { compactMath, numbersClose, parseNumber } from "./normalize";
-import { mathEquivalent } from "./relations";
+import { looksLikeProse, mathEquivalent } from "./relations";
 
 export const AnswerKey = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("choice"), option_id: z.string() }),
@@ -36,6 +36,34 @@ export function cellsMatch(key: string, given: string): boolean {
   if (a !== null && b !== null) return numbersClose(a, b);
   if (compactMath(key) === compactMath(given)) return true;
   return mathEquivalent(key, given) === true;
+}
+
+/** How two wordings are compared: case, spacing and a closing full stop do not count. */
+const wording = (s: string) => compactMath(s).replace(/\.+$/, "");
+
+/** A cell whose key is a word or a phrase, not a number or maths. */
+const isWordCell = (key: string) => parseNumber(key) === null && looksLikeProse(key);
+
+const FORM_SPLITS = [/;/, /[;/]/, /[;,]/, /[;,/]/];
+
+/**
+ * Other wordings each cell takes, in the order the student fills the cells (left to right, top to bottom).
+ * An accepted form of a table is the whole table again, one entry for each cell he fills:
+ * "Open; Close; Open; Close". Older sets separate the entries with commas or slashes, so the
+ * first way of splitting that gives one entry per cell is used. A form that fits no way is left out.
+ */
+export function tableAlternatives(cells: string[][], acceptedForms: string[]): string[][] {
+  const count = cells.flat().filter((c) => c.trim() !== "").length;
+  const out: string[][] = Array.from({ length: count }, () => []);
+  for (const form of acceptedForms) {
+    for (const split of FORM_SPLITS) {
+      const parts = form.split(split).map((p) => p.trim());
+      if (parts.length !== count || parts.some((p) => !p)) continue;
+      parts.forEach((p, i) => out[i].push(p));
+      break;
+    }
+  }
+  return out;
 }
 
 export function gradeDeterministic(key: AnswerKey, acceptedForms: string[], resp: ResponseInput): Grade {
@@ -84,20 +112,36 @@ export function gradeDeterministic(key: AnswerKey, acceptedForms: string[], resp
     }
     case "table": {
       if (!resp.table) return { verdict: "needs_model", detail: "no table submitted" };
-      let total = 0;
-      let right = 0;
-      const wrong: string[] = [];
+      const fills: { r: number; c: number; key: string }[] = [];
       key.cells.forEach((row, r) =>
         row.forEach((cell, c) => {
-          if (cell.trim() === "") return; // not a cell the student fills
-          total++;
-          const given = resp.table?.[r]?.[c] ?? "";
-          if (given.trim() !== "" && cellsMatch(cell, given)) right++;
-          else wrong.push(`row ${r + 1}, column ${c + 1}`);
+          if (cell.trim() !== "") fills.push({ r, c, key: cell }); // "" is not a cell the student fills
         }),
       );
-      if (total === 0) return { verdict: "needs_model", detail: "empty key" };
+      if (fills.length === 0) return { verdict: "needs_model", detail: "empty key" };
+      const alternatives = tableAlternatives(key.cells, acceptedForms);
+      // Other wordings count for word cells only: a number or a piece of maths is compared as maths.
+      const accepted = fills.map((f, i) => (isWordCell(f.key) ? [f.key, ...alternatives[i]].map(wording) : []));
+      const bank = new Set(accepted.flat());
+      let right = 0;
+      const wrong: string[] = [];
+      const unsettled: string[] = [];
+      fills.forEach((f, i) => {
+        const given = resp.table?.[f.r]?.[f.c] ?? "";
+        const where = `row ${f.r + 1}, column ${f.c + 1}`;
+        if (given.trim() === "") wrong.push(where);
+        else if (cellsMatch(f.key, given) || accepted[i].includes(wording(given))) right++;
+        // A wording that belongs to another cell is the wrong word. One the table does not know may be
+        // the right word in another form (open for Opens), which code cannot tell from a wrong one.
+        else if (accepted[i].length && !bank.has(wording(given))) unsettled.push(where);
+        else wrong.push(where);
+      });
+      const total = fills.length;
       if (right === total) return { verdict: "correct", detail: "every cell matches" };
+      if (unsettled.length) {
+        const rest = wrong.length ? `; wrong or empty: ${wrong.join("; ")}` : "";
+        return { verdict: "needs_model", detail: `${right} of ${total} cells match; wording not recognised, to be judged by meaning: ${unsettled.join("; ")}${rest}` };
+      }
       if (right === 0) return { verdict: "incorrect", detail: "no cells match" };
       return { verdict: "partial", detail: `${right} of ${total} cells match; wrong or empty: ${wrong.join("; ")}` };
     }

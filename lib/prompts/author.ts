@@ -20,6 +20,13 @@ ${DATA_ONLY_RULE}
 - common_wrong: the wrong answers a student is likely to give, each with the specific misconception it reveals.
 - For multiple choice: exactly one correct option, and every distractor is the result of one specific, named mistake (listed in common_wrong). Check that no distractor is also a correct answer written differently.
 
+## Answers typed as words
+A word he types into a table cell is compared with the key letter by letter, so the right idea in a different form can be marked wrong.
+- When a table cell or another typed answer is a word or a phrase, the prompt gives the exact words to write ("Write Opens or Closes"), and the key uses those words exactly as the prompt spells them.
+- accepted_forms lists the other forms he might reasonably type for the same answer: singular and plural, another tense (Open, Opened), a common abbreviation, the short name (Everest for Mount Everest).
+- For a table, each accepted form is the whole table again: one entry for every cell he fills, left to right and top to bottom, separated by semicolons ("Open; Close; Open; Close").
+- When the exact form is the point of the question (spelling, a verb tense, a vocabulary term), the prompt says so and accepted_forms lists no looser forms.
+
 ## Practice that teaches
 When <what_to_practice> says the practice teaches and was assigned by a parent, the set is a short lesson given as questions. He may not have taken the material in the first time, so the questions have to teach it, not only test it.
 - What to write from, in this order: the attached work and the teacher's words; the curriculum headings (chapter, lesson, what the class did); what a class in his grade studies under those headings in this subject. Where there is a lot, use it and stay close to it. Where there is little, the headings and his grade are enough: teach the central facts, ideas and methods that a class at that grade covers under them. A heading that names its subject counts as understood. Set understood to false only when nothing says what the subject is.
@@ -37,7 +44,7 @@ ${FIGURE_GUIDE}`;
 
 export const authorPrompt = {
   id: "author",
-  version: "author-v5",
+  version: "author-v6",
   system: RULES,
   build(input: {
     today: string;
@@ -82,7 +89,7 @@ ${input.regenerateNote ? `\nThe parent asked for a rewrite of an earlier set wit
 
 export const repairPrompt = {
   id: "repair",
-  version: "repair-v2",
+  version: "repair-v3",
   system: `${RULES}
 
 ## This task

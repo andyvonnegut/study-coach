@@ -112,6 +112,8 @@ export async function handleTurn(profile: Profile, input: TurnInput, emit: (e: T
   let grade: Grade | null = null;
   if (isAnswer && input.response && !hasPhoto) grade = gradeDeterministic(secrets.answer_key, secrets.accepted_forms, input.response);
   const codeVerdict: Verdict | null = grade && grade.verdict !== "needs_model" ? grade.verdict : null;
+  // A table with a wording the check does not know: the tutor judges those cells and is told what the check did settle.
+  const partCheck = grade && !codeVerdict && secrets.answer_key.kind === "table" && input.response?.table ? grade.detail : null;
 
   // 2. the tutor's reply
   const studentSaid = isAnswer ? describeResponse(q, input.response, hasPhoto) : input.text!.trim();
@@ -146,6 +148,7 @@ export async function handleTurn(profile: Profile, input: TurnInput, emit: (e: T
       text: [
         `<student_work kind="${isAnswer ? "answer" : "message"}">\n${safe(studentSaid)}\n</student_work>`,
         codeVerdict ? `<grader>Exact check of this answer: ${codeVerdict}. ${grade!.detail}.</grader>` : "",
+        partCheck ? `<grader>Exact check of this table, not settled: ${partCheck}.</grader>` : "",
         `<turn_info>Answer attempts on this question so far, including this one: ${progress.tries + (isAnswer ? 1 : 0)}. Highest hint rung given so far: ${progress.hint_level}.</turn_info>`,
       ]
         .filter(Boolean)

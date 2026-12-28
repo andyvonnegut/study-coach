@@ -160,6 +160,32 @@ describe("student-facing payloads never contain answer material", () => {
     assertClean([...chat, ...answer.filter((e) => e.t === "done")]);
   });
 
+  it("a table word in a listed form is right in code; a wording the check does not know goes to the tutor with what was settled", async () => {
+    const asTable = async (id: string) => {
+      await fake.from("questions").update({ type: "table", draw_base: { kind: "table", title: "Doors", columns: ["Door", "What it does"], rows: [["Front", ""], ["Back", ""]] } }).eq("id", id);
+      await fake.from("question_secrets").update({ answer_key: { kind: "table", cells: [["", "Opens"], ["", "Closes"]] }, accepted_forms: ["Open; Close"] }).eq("question_id", id);
+    };
+    await asTable("q0");
+    await asTable("q1");
+    const session = await startSession(student.id, "set1");
+
+    // a listed form needs no model: he moves on even while the tutor is unavailable
+    streamWithTool.mockRejectedValueOnce(new LlmError("out_of_credit", "Your credit balance is too low"));
+    const listed = await turn({ session_id: session.id, kind: "answer", response: { table: [["", "open"], ["", "CLOSE"]] } });
+    expect(listed.at(-1)).toMatchObject({ t: "done", verdict: "correct", advanced: true });
+
+    // "opened" is not listed: code does not call it wrong, the tutor decides
+    streamWithTool.mockImplementationOnce(async (call: { onText: (t: string) => void }) => {
+      call.onText("Yes, both rows are right.");
+      return { text: "", toolInput: { verdict: "correct", misconception: null, hint_level: 0, flag_question: false, flag_reason: null } };
+    });
+    const unknown = await turn({ session_id: session.id, kind: "answer", response: { table: [["", "opened"], ["", "closes"]] } });
+    expect(unknown.at(-1)).toMatchObject({ t: "done", verdict: "correct", advanced: true });
+    const sent = JSON.stringify(streamWithTool.mock.calls.at(-1)![0].messages.at(-1));
+    expect(sent).toContain("<grader>Exact check of this table, not settled: 1 of 2 cells match; wording not recognised, to be judged by meaning: row 1, column 2.</grader>");
+    expect(fake.rows<{ meta: { code_graded: boolean } }>("messages").filter((m) => m.meta).map((m) => m.meta.code_graded)).toEqual([true, false]);
+  });
+
   it("another student's session id is rejected", async () => {
     const session = await startSession(student.id, "set1");
     await expect(handleTurn({ ...student, id: "someone-else" }, { session_id: session.id, kind: "chat", text: "hi" }, () => undefined)).rejects.toThrow(/not found/i);
