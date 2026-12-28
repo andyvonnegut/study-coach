@@ -253,6 +253,8 @@ export type SetBuild = {
   tried_at?: string | null;
   /** server calls spent on it, so a build cannot chain forever */
   rounds?: number;
+  /** assigned by a parent: written to teach the material, from the curriculum headings and the work that goes with them */
+  teach?: boolean;
 };
 export type QuestionSetRow = {
   id: string;

@@ -51,7 +51,7 @@ export async function pickLessons(text: string, classes: PickClass[], today: str
       return `## Class: ${c.name}\n${chapters.join("\n")}`;
     })
     .join("\n\n");
-  if (!byNumber.size) return { ids: [], reply: "No lessons here have notes or files to practise from yet." };
+  if (!byNumber.size) return { ids: [], reply: "There is nothing to pick from here yet." };
 
   const out = await callStructured({
     purpose: "practice-pick",

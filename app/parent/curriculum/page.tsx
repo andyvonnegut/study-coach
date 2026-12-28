@@ -3,7 +3,7 @@ import { Chapters, type CurriculumOptions } from "@/components/curriculum/Chapte
 import { Badge, Card, Empty, H2 } from "@/components/ui";
 import { requirePage } from "@/lib/auth";
 import { CATEGORY_LABEL } from "@/lib/classroom/category";
-import { isLesson, newSince } from "@/lib/classroom/view";
+import { newSince } from "@/lib/classroom/view";
 import { latestFeedback } from "@/lib/coach/feedback";
 import { curriculum, latest } from "@/lib/curriculum/view";
 import { addDays, localDate, prettyDate } from "@/lib/dates";
@@ -64,7 +64,7 @@ export default async function ParentCurriculum({ searchParams }: { searchParams:
   );
   // Only for hand-ins on posts that are not homework: the rest is on the Homework page.
   const feedback = await latestFeedback(rows.filter((r) => r.submitted.length > 0 && !homework.has(r.id)).map((r) => r.id));
-  const practice = new Map([...(await lessonSetStates(rows.filter(isLesson).map((r) => r.id)))].map(([id, s]) => [id, { href: `/parent/sets/${s.id}`, label: SET_LABEL[s.state] }]));
+  const practice = new Map([...(await lessonSetStates(rows.map((r) => r.id)))].map(([id, s]) => [id, { href: `/parent/sets/${s.id}`, label: SET_LABEL[s.state] }]));
   const options: CurriculumOptions = { today, files, fileBase: "/api/parent/classwork/file", fresh, homework, practice, feedback, control };
   const href = (id: string | null) => (id ? `/parent/curriculum?class=${id}` : "/parent/curriculum");
 

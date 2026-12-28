@@ -86,6 +86,28 @@ describe("a parent assigns practice", () => {
     expect(given().map((a) => [a.set_id, a.due_date])).toEqual([[first.set.id, "2027-02-14"], [fresh.set.id, "2027-02-20"]]);
   });
 
+  it("assigns a worksheet the curriculum lists, and has a teaching set written when the set he has was not written to teach", async () => {
+    fake.seed("classwork", [lesson(9, { category: "assignment", kind: "assignment", materials: [], title: "WS 1.2" }), lesson(12, { kind: "announcement", materials: [], title: "No school Friday" })]);
+    fake.seed("curriculum_notes", [
+      { classwork_id: uuid(9), fingerprint: "x", chapter: "Chapter 1: Inequalities", section: "1.2 Two-step inequalities", summary: "", activity: "classwork" },
+      { classwork_id: uuid(12), fingerprint: "x", chapter: null, section: "No school Friday", summary: "", activity: "notice" },
+    ]);
+    const sheet = await assignPractice(parent, student, [uuid(9), uuid(1)], "2027-02-11");
+    expect(sheet.set).toMatchObject({ kind: "mixed", build: { teach: true } });
+    await expect(assignPractice(parent, student, [uuid(12)], "2027-02-11")).rejects.toThrow("nothing to practise from");
+
+    // a set he asked for himself on lesson 2: plain practice, ready and not started
+    fake.rows<{ asked_sets_daily_usd?: number }>("settings")[0].asked_sets_daily_usd = 4;
+    const his = await requestSet(student, [uuid(2)]);
+    expect(his.set.build).not.toHaveProperty("teach");
+    ready(his.set.id);
+    const taught = await assignPractice(parent, student, [uuid(2)], "2027-02-12");
+    expect(taught.created).toBe(true);
+    expect(taught.set.id).not.toBe(his.set.id);
+    expect(taught.set.build).toMatchObject({ teach: true });
+    expect(sets().find((s) => s.id === his.set.id)!.status).toBe("ready");
+  });
+
   it("refuses what no practice can be made from, and writes nothing", async () => {
     await expect(assignPractice(parent, student, [uuid(21)], "2027-02-11")).rejects.toThrow("switched off");
     await expect(assignPractice(parent, student, [uuid(1), uuid(11)], "2027-02-11")).rejects.toThrow("one class");
@@ -168,13 +190,27 @@ describe("what is assigned", () => {
 });
 
 describe("picking lessons from the parent's words", () => {
-  it("lists only lessons of classes that are on with something to practise from, under their chapters", async () => {
-    fake.seed("classwork", [lesson(6, { materials: [] }), lesson(7, { category: "assignment" }), lesson(8, { removed_at: "2027-01-30T00:00:00Z" })]);
-    fake.seed("curriculum_notes", [{ classwork_id: uuid(1), fingerprint: "x", chapter: "Chapter 1: Inequalities", section: "1.1 Solving inequalities", summary: "Solve and graph one-step inequalities.", activity: "notes" }]);
+  it("lists everything the curriculum says was studied in classes that are on, under its chapters", async () => {
+    const note = (n: number, section: string, activity: string, chapter: string | null = "Chapter 1: Inequalities") => ({ classwork_id: uuid(n), fingerprint: "x", chapter, section, summary: "", activity });
+    fake.seed("classwork", [
+      lesson(6, { materials: [] }), // nothing to read and not summarized yet
+      lesson(7, { category: "assignment" }), // the same, filed as an assignment
+      lesson(8, { removed_at: "2027-01-30T00:00:00Z" }),
+      lesson(9, { category: "assignment", kind: "assignment", materials: [], title: "WS 1.2" }), // a worksheet with only a heading
+      lesson(10, { category: "assessment", kind: "quiz", materials: [], title: "Quiz" }),
+      lesson(12, { kind: "announcement", materials: [], title: "No school Friday" }),
+      lesson(13, { category: "resource", materials: [], title: "Calculator link" }),
+    ]);
+    fake.seed("curriculum_notes", [
+      { ...note(1, "1.1 Solving inequalities", "notes"), summary: "Solve and graph one-step inequalities." },
+      note(8, "1.9 Gone", "notes"), note(9, "1.2 Two-step inequalities", "classwork"), note(10, "Chapter 1 quiz", "assessment"),
+      note(12, "No school Friday", "notice", null), note(13, "Calculator link", "notice"),
+    ]);
     const all = await loadAssignable(null, TODAY);
     expect(all.map((c) => c.name)).toEqual(["Algebra 1", "Biology"]);
-    expect(all[0].chapters.flatMap((ch) => ch.lessons.map((l) => l.id)).sort()).toEqual([1, 2, 3, 4, 5].map(uuid));
-    expect(all[0].chapters.find((ch) => ch.title === "Chapter 1: Inequalities")!.lessons).toEqual([{ id: uuid(1), title: "1.1 Solving inequalities", day: "2027-01-01", when: "Jan 1", summary: "Solve and graph one-step inequalities." }]);
+    expect(all[0].chapters.flatMap((ch) => ch.lessons.map((l) => l.id)).sort()).toEqual([1, 2, 3, 4, 5, 9, 10].map(uuid));
+    expect(all[0].chapters.find((ch) => ch.title === "Chapter 1: Inequalities")!.lessons.map((l) => l.title)).toEqual(["Chapter 1 quiz", "1.2 Two-step inequalities", "1.1 Solving inequalities"]);
+    expect(all[0].chapters.find((ch) => ch.title === "Chapter 1: Inequalities")!.lessons.at(-1)).toEqual({ id: uuid(1), title: "1.1 Solving inequalities", day: "2027-01-01", when: "Jan 1", summary: "Solve and graph one-step inequalities." });
     expect((await loadAssignable("c2", TODAY)).map((c) => c.id)).toEqual(["c2"]);
     expect(await loadAssignable("off", TODAY)).toEqual([]);
   });

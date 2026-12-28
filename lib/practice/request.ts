@@ -2,8 +2,8 @@ import { HttpError } from "@/lib/auth";
 import { getLlmStatus } from "@/lib/llm";
 import { friendlyLlmMessage } from "@/lib/llm-errors";
 import { db, must } from "@/lib/supabase/admin";
-import type { ClassRow, Profile, QuestionSetRow, SetBuild } from "@/lib/types";
-import { canPractise, loadLessons, MAX_LESSONS, selectionKey, setTitle, sizeFor } from "./lessons";
+import type { ClassRow, CurriculumNoteRow, Profile, QuestionSetRow, SetBuild } from "@/lib/types";
+import { canAssign, canPractise, loadLessons, MAX_LESSONS, selectionKey, setTitle, sizeFor } from "./lessons";
 import { current, setsFor } from "./library";
 import { allowance } from "./limit";
 
@@ -16,7 +16,9 @@ export const LIMIT_MESSAGE = "Today's limit for new practice is reached. Sets yo
  *
  * `parent` is the id of a parent assigning it instead. That is the parent's own
  * choice, so it is not counted against what the student may ask for in a day;
- * the monthly cap applies to it like everything else.
+ * the monthly cap applies to it like everything else. A parent can choose
+ * anything the curriculum says the class studied, and the set is written to
+ * teach it (`build.teach`).
  */
 export async function requestSet(profile: Pick<Profile, "id" | "timezone">, lessonIds: string[], opts: { fresh?: boolean; parent?: string } = {}): Promise<{ set: QuestionSetRow; created: boolean }> {
   const ids = [...new Set(lessonIds)];
@@ -28,7 +30,8 @@ export async function requestSet(profile: Pick<Profile, "id" | "timezone">, less
   if (classIds.length !== 1) throw new HttpError(400, "Pick lessons from one class.");
   const cls = (await db().from("classes").select("*").eq("id", classIds[0]).maybeSingle()).data as ClassRow | null;
   if (!cls?.active) throw new HttpError(400, "That class is switched off.");
-  const bare = rows.find((r) => !canPractise(r, files));
+  const notes = opts.parent ? (must(await db().from("curriculum_notes").select("classwork_id, activity").in("classwork_id", ids), "curriculum notes") as Pick<CurriculumNoteRow, "classwork_id" | "activity">[]) : [];
+  const bare = rows.find((r) => (opts.parent ? !canAssign(r, files, notes.find((n) => n.classwork_id === r.id)) : !canPractise(r, files)));
   if (bare) throw new HttpError(400, `"${bare.title}" has nothing to practise from.`);
 
   const before = await setsFor(ids);
@@ -47,7 +50,7 @@ export async function requestSet(profile: Pick<Profile, "id" | "timezone">, less
   if (status) throw new HttpError(503, friendlyLlmMessage(status.code, opts.parent ? "parent" : "student"));
 
   const base = selectionKey(ids);
-  const build: SetBuild = { size: size.size, parts: size.parts, est_usd: size.est_usd };
+  const build: SetBuild = { size: size.size, parts: size.parts, est_usd: size.est_usd, ...(opts.parent ? { teach: true } : {}) };
   const row = {
     class_id: cls.id,
     kind: rows.length === 1 ? "lesson" : "mixed",

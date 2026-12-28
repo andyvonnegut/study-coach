@@ -3,7 +3,7 @@ import { isReadable } from "@/lib/classroom/review";
 import { dayOf } from "@/lib/classroom/view";
 import { fileKeyOf } from "@/lib/ingest/classwork";
 import { db, must } from "@/lib/supabase/admin";
-import type { ClassworkFileRow, ClassworkRow } from "@/lib/types";
+import type { ClassworkFileRow, ClassworkRow, CurriculumNoteRow } from "@/lib/types";
 
 /**
  * Practice made from lessons. One to three lessons are shown to the writer as
@@ -14,6 +14,8 @@ import type { ClassworkFileRow, ClassworkRow } from "@/lib/types";
 export { FILES_DIRECT, MAX_LESSONS, MIN_SET_USD, sizeFor } from "./size";
 
 export const FILES_PER_LESSON = 8;
+/** The student's own copies shown for a post that has no file from the teacher. */
+const OWN_FILES_PER_LESSON = 3;
 /** A lesson with no file needs at least this much written by the teacher to practise from. */
 const MIN_DESCRIPTION = 80;
 
@@ -43,6 +45,34 @@ export function canPractise(row: Lesson, files: ClassworkFileRow[]): boolean {
 }
 
 export const lessonWords = said;
+
+/**
+ * What a parent can assign practice on: everything the Curriculum page says
+ * the class studied, whatever kind of post it was (a worksheet, a reading, a
+ * test), and not only posts filed as lessons. A heading is enough to write
+ * from. Class business (a notice) is left out.
+ */
+export function canAssign(row: Lesson, files: ClassworkFileRow[], note?: Pick<CurriculumNoteRow, "activity"> | null): boolean {
+  if (row.removed_at) return false;
+  return canPractise(row, files) || (Boolean(note) && note!.activity !== "notice");
+}
+
+/**
+ * The work that goes with a post, for the question writer: the teacher's
+ * files, and when there are none the student's own copy (a worksheet Classroom
+ * copied for each student shows what the class was asked). `own` says which.
+ */
+export function sourceFiles(row: Pick<ClassworkRow, "id" | "materials"> & Partial<Pick<ClassworkRow, "submitted">>, files: ClassworkFileRow[]): { files: ClassworkFileRow[]; own: boolean } {
+  const teacher = lessonFiles(row, files);
+  if (teacher.length) return { files: teacher, own: false };
+  const mine = files.filter((f) => f.classwork_id === row.id && isReadable(f));
+  const out: ClassworkFileRow[] = [];
+  for (const m of row.submitted ?? []) {
+    const copy = mine.find((f) => fileKeyOf(f.url) === fileKeyOf(m.url));
+    if (copy && !out.includes(copy)) out.push(copy);
+  }
+  return { files: out.slice(0, OWN_FILES_PER_LESSON), own: out.length > 0 };
+}
 
 /** Contiguous shares, so each part of a long review covers lessons that were taught together. */
 export function splitParts<T>(items: T[], parts: number): T[][] {

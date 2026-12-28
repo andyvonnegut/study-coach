@@ -114,7 +114,7 @@ export function AssignPanel({ classes, classId, today, tomorrow, assigned }: {
         </div>
 
         <div className="space-y-2 px-4 pb-3">
-          {classes.length === 0 && <p className="text-sm text-stone-500">No lessons here have notes or files to practise from yet.</p>}
+          {classes.length === 0 && <p className="text-sm text-stone-500">Nothing to tick here: the class is switched off for practice, or its posts have not been summarized yet.</p>}
           {classes.map((c) => {
             const n = idsOf(c).filter((id) => picked.has(id)).length;
             return (

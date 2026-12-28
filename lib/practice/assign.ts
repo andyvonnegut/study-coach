@@ -3,7 +3,7 @@ import { addDays, prettyDate } from "@/lib/dates";
 import { db, must } from "@/lib/supabase/admin";
 import type { ClassRow, ClassworkFileRow, ClassworkRow, CurriculumNoteRow, PracticeAssignmentRow, Profile, QuestionSetRow, SessionRow } from "@/lib/types";
 import { kickBuild } from "./build";
-import { canPractise } from "./lessons";
+import { canAssign } from "./lessons";
 import { current, entries, setsFor, type LibraryEntry } from "./library";
 import { replaces } from "./replacement";
 import { requestSet } from "./request";
@@ -22,8 +22,9 @@ export type PickClass = { id: string; name: string; chapters: PickChapter[] };
 const short = (day: string, today: string) => `${prettyDate(day).replace(/^\w+, /, "")}${day.slice(0, 4) === today.slice(0, 4) ? "" : `, ${day.slice(0, 4)}`}`;
 
 /**
- * What can be ticked: lessons of classes that are switched on which have
- * something to practise from, under the same chapters the Curriculum page shows.
+ * What can be ticked: everything the Curriculum page shows the class studied,
+ * in classes that are switched on, under the same chapters. Lessons, readings,
+ * worksheets, projects and tests alike; class notices are left out.
  */
 export function assignable(
   classes: Pick<ClassRow, "id" | "name" | "active">[],
@@ -33,7 +34,7 @@ export function assignable(
   today: string,
 ): PickClass[] {
   return classes.filter((c) => c.active).flatMap((c) => {
-    const mine = rows.filter((r) => r.class_id === c.id && canPractise(r, files));
+    const mine = rows.filter((r) => r.class_id === c.id && canAssign(r, files, notes.get(r.id)));
     if (!mine.length) return [];
     const chapters = curriculum(mine, notes).map((chapter) => ({
       title: chapter.title,
@@ -49,16 +50,15 @@ export async function loadAssignable(classId: string | null, today: string): Pro
   const classes = all.filter((c) => c.active && (!classId || c.id === classId));
   if (!classes.length) return [];
   const rows = must(await db().from("classwork").select("*").in("class_id", classes.map((c) => c.id)).is("removed_at", null).order("position"), "classwork") as ClassworkRow[];
-  const usable = rows.filter((r) => r.category === "lesson" || r.category === "practice");
-  if (!usable.length) return [];
-  const ids = usable.map((r) => r.id);
+  if (!rows.length) return [];
+  const ids = rows.map((r) => r.id);
   const files: ClassworkFileRow[] = [];
   const notes: CurriculumNoteRow[] = [];
   for (let i = 0; i < ids.length; i += 200) {
     files.push(...(must(await db().from("classwork_files").select("*").in("classwork_id", ids.slice(i, i + 200)), "classwork files") as ClassworkFileRow[]));
     notes.push(...(must(await db().from("curriculum_notes").select("*").in("classwork_id", ids.slice(i, i + 200)), "curriculum notes") as CurriculumNoteRow[]));
   }
-  return assignable(classes, usable, files, new Map(notes.map((n) => [n.classwork_id, n])), today);
+  return assignable(classes, rows, files, new Map(notes.map((n) => [n.classwork_id, n])), today);
 }
 
 /** "Due tomorrow", "Due Tue, Jan 5", "Was due Mon, Jan 4". */
@@ -91,8 +91,9 @@ function finishedRun(a: PracticeAssignmentRow, chain: QuestionSetRow[], runs: Ru
 
 /**
  * A parent assigns practice on these lessons of one class, due on a day.
- * Lessons that already have a set he has not finished are assigned as that
- * set; if he has finished it, new questions are written and the old set stays.
+ * Lessons that already have a teaching set he has not finished are assigned as
+ * that set. If he has finished it, or the set he has was not written to teach,
+ * new questions are written and the old set stays.
  */
 export async function assignPractice(
   parent: Pick<Profile, "id">,
@@ -105,7 +106,7 @@ export async function assignPractice(
   let fresh = false;
   if (existing?.status === "ready") {
     const done = must(await db().from("sessions").select("id").eq("student_id", student.id).eq("set_id", existing.id).eq("state", "finished").limit(1), "sessions") as { id: string }[];
-    fresh = done.length > 0;
+    fresh = done.length > 0 || !existing.build?.teach;
   }
   const { set, created } = await requestSet(student, ids, { fresh, parent: parent.id });
 

@@ -9,7 +9,7 @@ const callStructured = vi.fn();
 vi.mock("@/lib/llm", () => ({ callStructured: (...a: unknown[]) => callStructured(...a), streamWithTool: vi.fn(), modelFor: (tier: string) => `mock-${tier}`, getLlmStatus: async () => null, spentThisMonthUsd: async () => 0 }));
 vi.mock("@/lib/classroom/review", async (original) => ({
   ...(await original<typeof import("@/lib/classroom/review")>()),
-  attachmentBlocks: async (files: { file: { title: string } }[]) => ({ blocks: files.map((f) => ({ type: "text", text: `FILE ${f.file.title}` })), sent: files, unreadable: [] }),
+  attachmentBlocks: async (files: { file: { title: string } }[], opts: { labels?: string[] } = {}) => ({ blocks: files.map((f, i) => ({ type: "text", text: `FILE ${f.file.title}${opts.labels ? ` LABEL ${opts.labels[i]}` : ""}` })), sent: files, unreadable: [] }),
 }));
 vi.mock("@/app/(student)/lessons/actions", () => ({ makePractice: async () => {} }));
 
@@ -26,6 +26,7 @@ import { byLesson, library, setsFor } from "@/lib/practice/library";
 import { allowance, spentOn } from "@/lib/practice/limit";
 import { ensureOutlines } from "@/lib/practice/outline";
 import { LIMIT_MESSAGE, requestSet } from "@/lib/practice/request";
+import { authorPrompt } from "@/lib/prompts";
 import type { ClassworkFileRow, ClassworkRow, Profile, QuestionRow, QuestionSetRow } from "@/lib/types";
 
 /** Made-up lessons throughout. No real names, classes or ids. */
@@ -277,6 +278,55 @@ describe("writing a set in stages", () => {
     expect(questions(set.id).every((q) => q.verification_status === "verified")).toBe(true);
     expect(await buildSet(set.id)).toBe("done");
     expect(calls("verify")).toHaveLength(10);
+  });
+
+  it("writes a parent's set to teach, from the curriculum heading, the work that goes with the post and the grade", async () => {
+    await seed(1);
+    await fake.from("profiles").update({ grade_level: 7 }).eq("id", KID);
+    // a worksheet the class did: no file from the teacher, only the student's own copy of it
+    const own = { title: "Rivers worksheet", url: "https://docs.example/document/d/W30/edit", kind: "Google Docs" };
+    await fake.from("classwork").insert(lesson(30, { title: "Rivers WS", category: "assignment", materials: [], submitted: [own] }));
+    await fake.from("classwork_files").insert(photo(30, { url: own.url, title: "Rivers worksheet.pdf", content_type: "application/pdf" }));
+    // and one with nothing but its heading
+    await fake.from("classwork").insert(lesson(31, { title: "Deltas", category: "assignment", materials: [] }));
+    await fake.from("curriculum_notes").insert([
+      { classwork_id: "L30", fingerprint: "x", chapter: "Unit 4: Rivers", section: "4.1 How a river shapes land", summary: "The class answered questions on erosion and deposition.", activity: "classwork" },
+      { classwork_id: "L31", fingerprint: "x", chapter: "Unit 4: Rivers", section: "4.2 Deltas", summary: "", activity: "classwork" },
+    ]);
+    // the student cannot ask for these; a parent can
+    await expect(requestSet(student, ["L30"])).rejects.toMatchObject({ status: 400 });
+    const { set } = await requestSet(student, ["L30", "L31"], { parent: "MUM" });
+    expect(set).toMatchObject({ kind: "mixed", requested_by: "MUM", build: { size: 10, parts: 1, teach: true } });
+    expect(await buildSet(set.id)).toBe("done");
+    const sent = JSON.stringify(calls("author")[0].content);
+    for (const said of ["Practice that teaches, assigned by a parent, on these 2 lessons, for a student in grade 7", "In the curriculum: Unit 4: Rivers \u203a 4.1 How a river shapes land. What the class did: The class answered questions on erosion and deposition.", "In the curriculum: Unit 4: Rivers \u203a 4.2 Deltas", "FILE Rivers worksheet.pdf LABEL", "the student's own copy of the work", "in the order they were taught"]) expect(sent).toContain(said);
+    expect(sent).not.toContain("The teacher's own files for it are attached");
+    expect(authorPrompt.system).toContain("## Practice that teaches");
+    expect(authorPrompt.system).toContain("the headings and his grade are enough");
+    // his own set from a lesson is written as before
+    const plain = await requestSet(student, ["L1"]);
+    expect(plain.set.build).not.toHaveProperty("teach");
+    await buildSet(plain.set.id);
+    expect(JSON.stringify(calls("author")[1].content)).toContain("Practice for this lesson. The teacher's own files");
+  });
+
+  it("writes a long teaching set from headings and outlines, reading a worksheet copy where that is all there is", async () => {
+    await seed(3);
+    const own = { title: "Sheet", url: "https://docs.example/document/d/W40/edit", kind: "Google Docs" };
+    await fake.from("classwork").insert(lesson(40, { title: "Sheet 40", category: "assignment", materials: [], submitted: [own] }));
+    await fake.from("classwork_files").insert(photo(40, { url: own.url, title: "Sheet 40.pdf", content_type: "application/pdf" }));
+    await fake.from("classwork").insert(lesson(41, { title: "Topic 41", category: "assessment", materials: [] }));
+    await fake.from("curriculum_notes").insert([40, 41].map((n) => ({ classwork_id: `L${n}`, fingerprint: "x", chapter: "Unit 9: Graphs", section: `9.${n} Reading graphs`, summary: "", activity: n === 41 ? "assessment" : "classwork" })));
+    const { set } = await requestSet(student, ["L1", "L2", "L3", "L40", "L41"], { parent: "MUM" });
+    expect(await buildSet(set.id)).toBe("done");
+    // four have something to read, and the copy that is the student's own is said to be
+    expect(calls("lesson-outline")).toHaveLength(4);
+    expect(calls("lesson-outline").filter((c) => JSON.stringify(c.content).includes("student's own copy"))).toHaveLength(1);
+    const parts = calls("author").map((c) => JSON.stringify(c.content));
+    expect(parts).toHaveLength(2);
+    expect(parts.every((p) => p.includes("Practice that teaches, assigned by a parent, on 5 lessons") && !p.includes("cumulative review"))).toBe(true);
+    expect(parts.filter((p) => p.includes("In the curriculum: Unit 9: Graphs \u203a 9.41 Reading graphs"))).toHaveLength(1);
+    expect(sets().find((s) => s.id === set.id)!.status).toBe("ready");
   });
 
   it("writes a long review from outlines, in parts, and puts the questions in one order", async () => {

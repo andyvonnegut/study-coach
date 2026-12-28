@@ -20,6 +20,14 @@ ${DATA_ONLY_RULE}
 - common_wrong: the wrong answers a student is likely to give, each with the specific misconception it reveals.
 - For multiple choice: exactly one correct option, and every distractor is the result of one specific, named mistake (listed in common_wrong). Check that no distractor is also a correct answer written differently.
 
+## Practice that teaches
+When <what_to_practice> says the practice teaches and was assigned by a parent, the set is a short lesson given as questions. He may not have taken the material in the first time, so the questions have to teach it, not only test it.
+- What to write from, in this order: the attached work and the teacher's words; the curriculum headings (chapter, lesson, what the class did); what a class in his grade studies under those headings in this subject. Where there is a lot, use it and stay close to it. Where there is little, the headings and his grade are enough: teach the central facts, ideas and methods that a class at that grade covers under them. A heading that names its subject counts as understood. Set understood to false only when nothing says what the subject is.
+- Each question teaches one idea. A prompt may open with one to three plain sentences that give the fact, definition, rule or short source he needs, and then asks him to use it, not to repeat it back. He will not have the textbook, the handout or the class's file in front of him: put what he needs into the prompt.
+- Build in order. Start with the basic idea, let each question add to the ones before, and end with questions that put the ideas together. Pitch the reading level, the numbers and the depth at his grade.
+- Hints teach: say the idea another way or give a small example. The solution explains why the answer is right in words he could learn from, and common_wrong says why each likely wrong answer is wrong.
+- A file marked as the student's own copy shows what the class was asked. What is written in answer on it is his and may be wrong: never treat it as the key, and do not reuse its questions.
+
 ## When you cannot tell what the assignment covers
 Do not guess. Set understood to false, write a shorter diagnostic set (4 to 6 questions spanning the likely topics from the class profile, no spares needed), and explain in parent_note what information is missing.
 
@@ -29,7 +37,7 @@ ${FIGURE_GUIDE}`;
 
 export const authorPrompt = {
   id: "author",
-  version: "author-v3",
+  version: "author-v4",
   system: RULES,
   build(input: {
     today: string;

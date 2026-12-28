@@ -4,7 +4,7 @@ import { callStructured, modelFor } from "@/lib/llm";
 import { DATA_ONLY_RULE } from "@/lib/prompts/shared";
 import { db, must } from "@/lib/supabase/admin";
 import type { ClassworkFileRow, ClassworkRow, LessonOutline, LessonOutlineRow, QuestionSetRow } from "@/lib/types";
-import { FILES_DIRECT, lessonFiles, lessonIdsOf, lessonWords, loadLessons } from "./lessons";
+import { FILES_DIRECT, lessonIdsOf, lessonWords, loadLessons, sourceFiles } from "./lessons";
 
 /**
  * What one lesson taught, in a few lines. A review of a whole term cannot be
@@ -45,7 +45,7 @@ export async function outlinesFor(ids: string[]): Promise<Map<string, LessonOutl
 }
 
 async function makeOutline(row: ClassworkRow, files: ClassworkFileRow[], setId: string | null): Promise<void> {
-  const mine = lessonFiles(row, files);
+  const { files: mine, own } = sourceFiles(row, files);
   let outline: LessonOutline;
   let model: string | null = null;
   if (mine.length) {
@@ -58,7 +58,7 @@ async function makeOutline(row: ClassworkRow, files: ClassworkFileRow[], setId: 
         tier: "tutor",
         promptVersion: outlinePrompt.version,
         system: [{ type: "text", text: outlinePrompt.system, cache_control: { type: "ephemeral" } }],
-        content: [...blocks, { type: "text", text: `Lesson: ${row.title}${row.topic ? `\nUnit: ${row.topic}` : ""}${lessonWords(row) ? `\nThe teacher wrote: ${lessonWords(row).slice(0, 1500)}` : ""}` }],
+        content: [...blocks, { type: "text", text: `Lesson: ${row.title}${row.topic ? `\nUnit: ${row.topic}` : ""}${lessonWords(row) ? `\nThe teacher wrote: ${lessonWords(row).slice(0, 1500)}` : ""}${own ? "\nThe files are the student's own copy of the work, as handed in. Record what the work asked and covered. What is written in answer is the student's and may be wrong: leave it out." : ""}` }],
         schema: OutlineSchema,
         effort: "low",
         maxTokens: 3000,
@@ -85,7 +85,7 @@ export async function ensureOutlines(set: Pick<QuestionSetRow, "id">, stop: () =
   const have = await outlinesFor(ids);
   const todo = rows.filter((r) => {
     const o = have.get(r.id);
-    return !o || !same(o.files, outlineFiles(lessonFiles(r, files)));
+    return !o || !same(o.files, outlineFiles(sourceFiles(r, files).files));
   });
   let made = 0;
   for (let i = 0; i < todo.length; i += 4) {
