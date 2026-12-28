@@ -100,6 +100,24 @@ describe("gradeDeterministic", () => {
     expect(gradeDeterministic(key, [], { text: "n < 3" }).verdict).toBe("incorrect");
     expect(gradeDeterministic(key, [], { text: "n is at most 3" }).verdict).toBe("needs_model");
   });
+  it("grades a drawn system: both lines and the solution point", () => {
+    const base = { kind: "coordinate_plane" as const, x_min: -6, x_max: 6, y_min: -6, y_max: 6, grid_step: 1, x_label: null, y_label: null };
+    const l1 = { slope: -2, intercept: 5, style: "solid" as const, shade: "none" as const, label: null };
+    const l2 = { slope: 1, intercept: -1, style: "solid" as const, shade: "none" as const, label: null };
+    const dot = (x: number, y: number) => ({ x, y, style: "closed" as const, label: null });
+    const key: AnswerKey = { kind: "graph", figure: { ...base, lines: [l1, l2], points: [{ ...dot(2, 1), label: "solution" }] } };
+    const drew = (lines: (typeof l1)[], points: ReturnType<typeof dot>[]) => gradeDeterministic(key, [], { graph: { ...base, lines, points } });
+    expect(drew([l2, l1], [dot(2, 1)]).verdict).toBe("correct"); // in either order
+    expect(drew([l1, l2], [])).toMatchObject({ verdict: "partial", detail: "lines right; no point plotted" });
+    expect(drew([l1, l2], [dot(1, 2)])).toMatchObject({ verdict: "partial", detail: "lines right; plotted point in the wrong place" });
+    expect(drew([l1], [dot(2, 1)])).toMatchObject({ verdict: "partial", detail: "1 of 2 lines right; 1 drawn where 2 are asked for; plotted point right" });
+    expect(drew([{ ...l1, intercept: 4 }, { ...l2, slope: 2 }], []).verdict).toBe("incorrect");
+    // a key with one line and no point: a point he plotted to help himself is not marked
+    const single: AnswerKey = { kind: "graph", figure: { ...base, lines: [l1], points: [] } };
+    expect(gradeDeterministic(single, [], { graph: { ...base, lines: [l1], points: [dot(0, 5)] } }).verdict).toBe("correct");
+    expect(gradeDeterministic(single, [], { graph: { ...base, lines: [l1, l2], points: [] } })).toMatchObject({ verdict: "incorrect", detail: "wrong number of lines" });
+    expect(gradeDeterministic(single, [], { graph: { ...base, lines: [{ ...l1, style: "dashed" }], points: [] } }).detail).toContain("solid/dashed wrong");
+  });
   it("grades a drawn number line exactly, with useful partial feedback", () => {
     const base = { kind: "number_line" as const, min: -5, max: 5, tick_step: 1, points: [], segments: [] };
     const figure: NumberLineSpec = { ...base, rays: [{ from: 3, from_style: "closed", direction: "left" }] };

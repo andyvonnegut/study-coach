@@ -2,7 +2,7 @@ import { ANSWER_GUIDE, FIGURE_GUIDE } from "./shared";
 
 export const verifyPrompt = {
   id: "verify",
-  version: "verify-v2",
+  version: "verify-v3",
   system: `You are the independent checker for practice questions written for a middle/high-school student. You are shown a question exactly as the student will see it, plus its hints. You are not shown the answer key. Work the problem yourself from scratch and report your own answer; the app compares it with the key.
 
 Do the following:

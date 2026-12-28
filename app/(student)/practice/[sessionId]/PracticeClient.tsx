@@ -6,7 +6,7 @@ import { CoordinatePlaneInput } from "@/components/figures/CoordinatePlaneInput"
 import { Figure } from "@/components/figures/Figure";
 import { NumberLineInput } from "@/components/figures/NumberLineInput";
 import { Markdown } from "@/components/Markdown";
-import { emptyNumberLineDraft, emptyPlaneDraft, numberLineFromDraft, planeFromDraft, type NumberLineDraft, type PlaneDraft } from "@/lib/figures/draw";
+import { emptyNumberLineDraft, emptyPlaneDraft, numberLineFromDraft, planeDrawn, planeFromDraft, type NumberLineDraft, type PlaneDraft } from "@/lib/figures/draw";
 import type { ChatMessage, SessionView } from "@/lib/session/service";
 import type { TurnEvent } from "@/lib/session/turn";
 import type { StudentQuestion } from "@/lib/types";
@@ -186,7 +186,7 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
       }
     } else if (q.type === "graph_draw" && q.draw_base) {
       if (q.draw_base.kind === "number_line" && answer.line.points.length) response.graph = numberLineFromDraft(q.draw_base, answer.line);
-      if (q.draw_base.kind === "coordinate_plane" && answer.plane.points.length === 2) response.graph = planeFromDraft(q.draw_base, answer.plane);
+      if (q.draw_base.kind === "coordinate_plane" && planeDrawn(answer.plane)) response.graph = planeFromDraft(q.draw_base, answer.plane);
       if (response.graph) echo = "My answer: (graph)";
     } else if (q.type === "table") {
       if (answer.table.some((r) => r.some((c) => c.trim()))) {
@@ -366,10 +366,10 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
         )}
 
         {q.type === "graph_draw" && q.draw_base?.kind === "number_line" && (
-          <NumberLineInput base={q.draw_base} value={answer.line} onChange={(line) => setAnswer({ ...answer, line })} disabled={locked} />
+          <NumberLineInput key={q.id} base={q.draw_base} value={answer.line} onChange={(line) => setAnswer({ ...answer, line })} disabled={locked} />
         )}
         {q.type === "graph_draw" && q.draw_base?.kind === "coordinate_plane" && (
-          <CoordinatePlaneInput base={q.draw_base} value={answer.plane} onChange={(plane) => setAnswer({ ...answer, plane })} disabled={locked} />
+          <CoordinatePlaneInput key={q.id} base={q.draw_base} value={answer.plane} onChange={(plane) => setAnswer({ ...answer, plane })} disabled={locked} />
         )}
 
         {q.type === "table" && q.draw_base?.kind === "table" && (

@@ -1,3 +1,4 @@
+import { undrawable } from "@/lib/figures/draw";
 import { figureProblems, type FigureSpec } from "@/lib/figures/spec";
 import type { AnswerKey } from "@/lib/grading/compare";
 import { toAnswerKey, type AuthoredQuestion } from "@/lib/schemas";
@@ -27,6 +28,7 @@ export function draftFromAuthored(q: AuthoredQuestion): { draft: QuestionDraft |
   if (q.type === "graph_draw") {
     if (!q.draw_base || q.draw_base.kind === "table") problems.push("graph_draw needs a number line or plane as draw_base");
     else if (q.answer.graph && q.answer.graph.kind !== q.draw_base.kind) problems.push("answer graph kind differs from draw_base");
+    else if (q.answer.graph) problems.push(...undrawable(q.answer.graph));
   }
   if (q.hints.length < 3) problems.push("needs three hints");
 

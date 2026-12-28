@@ -27,4 +27,10 @@ Fill exactly the field that matches the type; set the others to null.
 - expression: answer.expression in plain ASCII, for example "x <= 3", "x < -1 or x > 4", "-2 < x <= 5", "y > 2x + 1", "3x + 2".
 - short_answer: answer.text, a model one- or two-sentence answer.
 - table: draw_base is a table figure with "" in the cells the student fills; answer.table is the complete grid.
-- graph_draw: draw_base is the empty number line or plane (no points, rays, segments or lines); answer.graph is the finished figure; figure_represents is the inequality it shows.`;
+- graph_draw: draw_base is the empty number line or plane (no points, rays, segments or lines); answer.graph is the finished figure, holding exactly what the prompt asks him to draw and nothing else; figure_represents is the inequality it shows, or null when it is not one inequality (a system of two lines, a plotted point).
+
+## What he can draw (graph_draw)
+His drawing tool does only what is listed here. The prompt must name every part he is to draw ("Graph both equations. Then plot a point at the solution."), and answer.graph must be something the tool can make. A question that needs more is thrown out.
+- Number line: one or two boundary points, each open or closed, with shading to the left or right of one point, or between or outside two points. So the answer is one ray, one segment, two rays pointing away from each other, or one or two points alone. Every boundary value is on a tick.
+- Coordinate plane: up to 3 straight lines and up to 4 plotted points. He draws a line by tapping two grid points it passes through, so every line in answer.graph passes through at least two grid points inside the window (x and y both on the grid). Each line is solid or dashed, and is shaded on one side or not at all: use shade "none" for a plain line, as in a system of equations. A plotted point sits on a grid point inside the window, with style "closed" and label null. Put points in answer.graph only when the prompt tells him to plot them (the solution of a system, an intercept), and then only those points. Choose the window and grid_step so all of this holds.
+- He cannot draw curves, line segments or rays on the plane, open points on the plane, labels, or more lines and points than this. For anything else use graph_select, or ask for the answer in another form.`;

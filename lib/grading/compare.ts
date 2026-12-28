@@ -122,14 +122,28 @@ export function gradeDeterministic(key: AnswerKey, acceptedForms: string[], resp
         return { verdict: sameEnds ? "partial" : "incorrect", detail: notes.join("; ") };
       }
       if (k.kind === "coordinate_plane" && g.kind === "coordinate_plane") {
-        if (k.lines.length !== g.lines.length) return { verdict: "incorrect", detail: "wrong number of lines" };
         const used = new Set<number>();
-        const allMatch = k.lines.every((kl) => {
+        const matched = k.lines.filter((kl) => {
           const idx = g.lines.findIndex((gl, i) => !used.has(i) && planeLinesEqual(kl, gl));
           if (idx >= 0) used.add(idx);
           return idx >= 0;
-        });
-        if (allMatch) return { verdict: "correct", detail: "graph matches" };
+        }).length;
+        const linesRight = matched === k.lines.length && g.lines.length === k.lines.length;
+        // Points count only when the key has some: a point he plots to help himself draw a line is not marked.
+        const on = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6;
+        const pointsRight = k.points.length === 0 || (k.points.length === g.points.length && k.points.every((kp) => g.points.some((gp) => on(kp, gp))));
+        if (linesRight && pointsRight) return { verdict: "correct", detail: "graph matches" };
+        const lineWord = k.lines.length === 1 ? "line" : "lines";
+        if (linesRight) {
+          const what = g.points.length === 0 ? "no point plotted" : g.points.length !== k.points.length ? `${g.points.length} points plotted where ${k.points.length} ${k.points.length === 1 ? "is" : "are"} asked for` : "plotted point in the wrong place";
+          return { verdict: k.lines.length ? "partial" : "incorrect", detail: `${k.lines.length ? `${lineWord} right; ` : ""}${what}` };
+        }
+        const pointNote = k.points.length ? `; plotted point${k.points.length === 1 ? "" : "s"} ${pointsRight ? "right" : "missing or wrong"}` : "";
+        if (k.lines.length > 1) {
+          const count = g.lines.length === k.lines.length ? "" : `; ${g.lines.length} drawn where ${k.lines.length} are asked for`;
+          return { verdict: matched > 0 ? "partial" : "incorrect", detail: `${matched} of ${k.lines.length} lines right${count}${pointNote}` };
+        }
+        if (k.lines.length !== g.lines.length) return { verdict: "incorrect", detail: `wrong number of lines${pointNote}` };
         if (k.lines.length === 1) {
           const a = k.lines[0];
           const b = g.lines[0];
@@ -140,10 +154,10 @@ export function gradeDeterministic(key: AnswerKey, acceptedForms: string[], resp
               a.style === b.style ? "solid/dashed right" : "solid/dashed wrong",
               a.shade === b.shade ? "shading side right" : "shading side wrong",
             ];
-            return { verdict: "partial", detail: notes.join("; ") };
+            return { verdict: "partial", detail: notes.join("; ") + pointNote };
           }
         }
-        return { verdict: "incorrect", detail: "boundary line does not match" };
+        return { verdict: "incorrect", detail: `boundary line does not match${pointNote}` };
       }
       return { verdict: "needs_model", detail: "unsupported graph comparison" };
     }

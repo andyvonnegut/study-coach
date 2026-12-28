@@ -37,7 +37,7 @@ ${FIGURE_GUIDE}`;
 
 export const authorPrompt = {
   id: "author",
-  version: "author-v4",
+  version: "author-v5",
   system: RULES,
   build(input: {
     today: string;
@@ -82,7 +82,7 @@ ${input.regenerateNote ? `\nThe parent asked for a rewrite of an earlier set wit
 
 export const repairPrompt = {
   id: "repair",
-  version: "repair-v1",
+  version: "repair-v2",
   system: `${RULES}
 
 ## This task

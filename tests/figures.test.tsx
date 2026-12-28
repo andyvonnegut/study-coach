@@ -1,7 +1,9 @@
+import { CoordinatePlaneInput } from "@/components/figures/CoordinatePlaneInput";
+import { NumberLineInput } from "@/components/figures/NumberLineInput";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Figure } from "@/components/figures/Figure";
-import { lineFromDraft, numberLineFromDraft, tapNumberLine, tapPlane, emptyNumberLineDraft, emptyPlaneDraft } from "@/lib/figures/draw";
+import { eraseNumberLine, erasePlane, lineFromDraft, numberLineFromDraft, planeDrawn, planeFromDraft, tapNumberLine, tapPlane, undrawable, emptyNumberLineDraft, emptyPlaneDraft, MAX_PLANE_LINES } from "@/lib/figures/draw";
 import { clipHalfPlane, coordinatePlaneScene, lineInBox, nlScale, numberLineScene } from "@/lib/figures/geometry";
 import { intervalsEqual, numberLineRegions, planeContains } from "@/lib/figures/regions";
 import { figureProblems, FigureSpec, type CoordinatePlaneSpec, type NumberLineSpec } from "@/lib/figures/spec";
@@ -151,8 +153,66 @@ describe("interactive drawing produces a structured, gradable figure", () => {
   });
   it("two taps on the plane define the boundary line", () => {
     const d = tapPlane(tapPlane(emptyPlaneDraft, 0, 1), 1, 3);
-    expect(lineFromDraft({ ...d, style: "dashed", shade: "above" })).toEqual({ slope: 2, intercept: 1, style: "dashed", shade: "above", label: null });
+    expect(d.start).toBeNull();
+    expect(lineFromDraft({ ...d.lines[0], style: "dashed", shade: "above" })).toEqual({ slope: 2, intercept: 1, style: "dashed", shade: "above", label: null });
     const v = tapPlane(tapPlane(emptyPlaneDraft, 2, 0), 2, 4);
-    expect(lineFromDraft({ ...v, shade: "left" })).toMatchObject({ slope: null, intercept: 2, shade: "left" });
+    expect(lineFromDraft({ ...v.lines[0], shade: "left" })).toMatchObject({ slope: null, intercept: 2, shade: "left" });
+  });
+  it("draws a system: two lines and a plotted point, which is what gets marked", () => {
+    let d = tapPlane(emptyPlaneDraft, 0, 5);
+    expect(d.start).toEqual({ x: 0, y: 5 });
+    expect(planeDrawn(d)).toBe(false); // one tap is not a line yet
+    expect(tapPlane(d, 0, 5).start).toBeNull(); // the same point again takes the tap back
+    d = tapPlane(d, 1, 3); // y = -2x + 5
+    d = tapPlane(tapPlane(d, 0, -1), 1, 0); // y = x - 1
+    d = tapPlane(d, 2, 1, "point");
+    const fig = planeFromDraft(plane(), d);
+    expect(fig.lines.map((l) => [l.slope, l.intercept, l.style, l.shade])).toEqual([[-2, 5, "solid", "none"], [1, -1, "solid", "none"]]);
+    expect(fig.points).toEqual([{ x: 2, y: 1, style: "closed", label: null }]);
+    expect(tapPlane(d, 2, 1, "point").dots).toEqual([]); // a second tap removes a plotted point
+    // no more lines than the tool allows
+    let many = emptyPlaneDraft;
+    for (let i = 0; i < MAX_PLANE_LINES + 2; i++) many = tapPlane(tapPlane(many, -5, i - 3), 5, i - 3);
+    expect(many.lines).toHaveLength(MAX_PLANE_LINES);
+    expect(many.start).toBeNull();
+  });
+  it("erases what is nearest the tap: a point before a line, and nothing when the tap is far from everything", () => {
+    let d = tapPlane(tapPlane(emptyPlaneDraft, 0, 5), 1, 3);
+    d = tapPlane(tapPlane(d, 0, -1), 1, 0);
+    d = tapPlane(d, 2, 1, "point");
+    expect(erasePlane(d, -4, -4.8, 0.6).lines).toHaveLength(1); // (-4, -5) is on y = x - 1, and this tap is close to it
+    expect(erasePlane(d, 4, 4, 0.6)).toBe(d);
+    const noDot = erasePlane(d, 2.2, 1.1, 0.6); // the point sits where the lines cross: it goes first
+    expect(noDot.dots).toEqual([]);
+    expect(noDot.lines).toHaveLength(2);
+    const oneLine = erasePlane(noDot, 3, 2.1, 0.6); // near y = x - 1 only
+    expect(oneLine.lines.map((l) => lineFromDraft(l).slope)).toEqual([-2]);
+    expect(erasePlane(tapPlane(emptyPlaneDraft, 1, 1), 1.2, 1, 0.6).start).toBeNull();
+    // number line
+    const two = tapNumberLine(tapNumberLine(emptyNumberLineDraft, 4), -1);
+    expect(eraseNumberLine({ ...two, shade: "between" }, 3.7, 0.6)).toEqual({ points: [{ x: -1, style: "open" }], shade: null });
+    expect(eraseNumberLine(two, 1.5, 0.6)).toBe(two);
+  });
+  it("shows the tools, the eraser and a row of choices for each line", () => {
+    let d = tapPlane(tapPlane(emptyPlaneDraft, 0, 5), 1, 3);
+    d = tapPlane(tapPlane(d, 2, -5), 2, 5);
+    const html = renderToStaticMarkup(<CoordinatePlaneInput base={plane()} value={d} onChange={() => {}} />);
+    for (const said of [">Line<", ">Point<", ">Eraser<", "Clear all", "Line 1", "Line 2", "Shade above", "Shade left", 'aria-label="Erase line 2"', "Tap two points to draw another line."]) expect(html).toContain(said);
+    const empty = renderToStaticMarkup(<CoordinatePlaneInput base={plane()} value={emptyPlaneDraft} onChange={() => {}} />);
+    expect(empty).toContain("Tap two points the line passes through.");
+    expect(empty).not.toContain("Clear all");
+    const nl = renderToStaticMarkup(<NumberLineInput base={line()} value={tapNumberLine(emptyNumberLineDraft, 3)} onChange={() => {}} />);
+    for (const said of [">Eraser<", "Clear all", "Shade left"]) expect(nl).toContain(said);
+  });
+  it("knows what the drawing tools cannot make, so such a question is not kept", () => {
+    const system = plane({ lines: [{ slope: -2, intercept: 5, style: "solid", shade: "none", label: null }, { slope: 1, intercept: -1, style: "solid", shade: "none", label: null }], points: [{ x: 2, y: 1, style: "closed", label: null }] });
+    expect(undrawable(system)).toEqual([]);
+    expect(undrawable(plane({ lines: [{ slope: null, intercept: 2, style: "dashed", shade: "left", label: null }] }))).toEqual([]);
+    expect(undrawable(plane({ points: [{ x: 1.5, y: 2, style: "closed", label: null }] }))[0]).toContain("not on a grid point");
+    expect(undrawable(plane({ lines: [{ slope: 1 / 7, intercept: 0.5, style: "solid", shade: "none", label: null }] }))[0]).toContain("two grid points");
+    expect(undrawable(plane({ lines: [0, 1, 2, 3].map((n) => ({ slope: 1, intercept: n, style: "solid" as const, shade: "none" as const, label: null })) }))[0]).toContain("at most 3 lines");
+    expect(undrawable(line({ rays: [{ from: 3, from_style: "closed", direction: "left" }] }))).toEqual([]);
+    expect(undrawable(line({ segments: [{ from: -1, to: 2, from_style: "open", to_style: "closed" }, { from: 3, to: 4, from_style: "open", to_style: "open" }] })).length).toBeGreaterThan(0);
+    expect(undrawable(line({ rays: [{ from: 2.5, from_style: "open", direction: "right" }] }))[0]).toContain("on a tick");
   });
 });
