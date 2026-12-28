@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CoordinatePlaneInput } from "@/components/figures/CoordinatePlaneInput";
 import { Figure } from "@/components/figures/Figure";
 import { NumberLineInput } from "@/components/figures/NumberLineInput";
@@ -10,6 +10,7 @@ import { emptyNumberLineDraft, emptyPlaneDraft, numberLineFromDraft, planeDrawn,
 import type { ChatMessage, SessionView } from "@/lib/session/service";
 import type { TurnEvent } from "@/lib/session/turn";
 import type { StudentQuestion } from "@/lib/types";
+import { TutorPane } from "@/components/practice/TutorPane";
 import { ScratchPad } from "@/components/ScratchPad";
 import { TeachModal } from "@/components/TeachModal";
 import type { TeachEvent, WorkedExample } from "@/lib/session/teach";
@@ -50,7 +51,6 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
   const [streaming, setStreaming] = useState<string | null>(null);
   const [answer, setAnswer] = useState<Answer>(() => freshAnswer(initial.question));
   const [photo, setPhoto] = useState<{ path: string; preview: string } | null>(null);
-  const [chat, setChat] = useState("");
   const [scratch, setScratch] = useState("");
   const [teach, setTeach] = useState<Teach | null>(null);
   const [teachOpen, setTeachOpen] = useState(false);
@@ -58,7 +58,7 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [solved, setSolved] = useState(false);
-  const endRef = useRef<HTMLDivElement>(null);
+  const panesRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const q = view.question;
@@ -69,9 +69,16 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
     live.current = { questionId: q?.id, busy };
   });
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [messages.length, streaming]);
+  // How far down the page the panes start, so on a wide screen they can end at the bottom of the window.
+  useLayoutEffect(() => {
+    const measure = () => {
+      const panes = panesRef.current;
+      if (panes) panes.style.setProperty("--pane-top", `${Math.round(panes.getBoundingClientRect().top + window.scrollY)}px`);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
 
   function goNext() {
     if (!next) return;
@@ -276,7 +283,6 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
   function sendChat(text: string) {
     const t = text.trim();
     if (!t) return;
-    setChat("");
     void send({ kind: "chat", text: t }, t);
   }
 
@@ -312,10 +318,16 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
   const isTyped = q.type === "numeric" || q.type === "expression" || q.type === "short_answer";
 
   return (
-    // On wide screens this breaks out of the narrow page column: scratch pad on the left, 20% wider than the question column.
-    <div className="flex flex-col gap-4 lg:relative lg:left-1/2 lg:grid lg:w-[min(94vw,84rem)] lg:-translate-x-1/2 lg:grid-cols-[1.2fr_1fr] lg:items-start lg:gap-6">
-      <ScratchPad value={scratch} onChange={setScratch} className="order-last h-96 lg:sticky lg:top-4 lg:order-none lg:h-[calc(100dvh-2rem)]" />
-      <div className="min-w-0 space-y-4">
+    // On wide screens this breaks out of the narrow page column: scratch pad on the left, 20% wider than the column with the question and the tutor.
+    // On very wide screens (xl) there are three panes: scratch pad, question and answer, tutor.
+    // Wide or very wide, the panes reach from where they start to the bottom of the window (the page has 2.5rem of padding under them),
+    // so nothing needs scrolling unless the question and answer are tall.
+    <div ref={panesRef} className="flex flex-col gap-4 lg:relative lg:left-1/2 lg:grid lg:w-[min(94vw,84rem)] lg:-translate-x-1/2 lg:grid-cols-[1.2fr_1fr] lg:items-start lg:gap-6 xl:w-[min(96vw,104rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1fr)]">
+      <ScratchPad value={scratch} onChange={setScratch} className="order-last h-96 lg:sticky lg:top-4 lg:order-none lg:h-[calc(100dvh_-_var(--pane-top,7.5rem)_-_2.5rem)] lg:min-h-80" />
+      {/* One column below xl, a screen tall, with the tutor taking what the question and answer leave. At xl this box steps aside ("contents") and the two inside it become panes of their own. */}
+      <div className="flex min-h-[calc(100dvh-1rem)] min-w-0 flex-col gap-4 lg:min-h-[calc(100dvh_-_var(--pane-top,7.5rem)_-_2.5rem)] xl:contents">
+      {/* Below xl this box steps aside instead, so the question stays pinned while the tutor chat scrolls past it too. */}
+      <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-4">
       <div>
         <div className="mb-1 flex justify-between text-sm text-stone-600">
           <span className="truncate pr-3">{view.set_title}</span>
@@ -420,46 +432,18 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
 
       {error && <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">{error}</div>}
 
-      <section aria-label="Tutor chat" className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-200 sm:p-5">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-stone-500">Tutor</h2>
-        <div className="space-y-3" aria-live="polite">
-          {messages.length === 0 && streaming === null && <p className="text-sm text-stone-500">Stuck, or want to check an idea? Ask here any time.</p>}
-          {messages.map((m) => (
-            <div key={m.id} className={m.role === "student" ? "flex justify-end" : "flex justify-start"}>
-              <div className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 ${m.role === "student" ? "bg-indigo-600 text-white" : "bg-stone-100 text-stone-900"}`}>
-                {m.has_photo && <p className="text-sm opacity-90">📷 Photo sent</p>}
-                {m.role === "tutor" ? <Markdown>{m.content}</Markdown> : <p className="whitespace-pre-wrap break-words">{m.content}</p>}
-              </div>
-            </div>
-          ))}
-          {streaming !== null && (
-            <div className="flex justify-start">
-              <div className="max-w-[85%] rounded-2xl bg-stone-100 px-3.5 py-2.5 text-stone-900">
-                {streaming ? <Markdown>{streaming}</Markdown> : <span className="text-stone-500">Thinking…</span>}
-              </div>
-            </div>
-          )}
-          <div ref={endRef} />
-        </div>
-
-        {next !== null ? (
-          <button type="button" onClick={goNext} autoFocus className={`mt-4 w-full rounded-xl px-4 py-3 text-base font-semibold text-white ${solved ? "bg-emerald-600" : "bg-indigo-600"}`}>
-            {next.state === "active" ? "Next question →" : "See how you did →"}
-          </button>
-        ) : (
-          <>
-            <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); sendChat(chat); }}>
-              <label htmlFor="chat" className="sr-only">Message the tutor</label>
-              <input id="chat" value={chat} onChange={(e) => setChat(e.target.value)} disabled={busy} placeholder="Ask the tutor…" className="min-w-0 flex-1 rounded-xl border border-stone-300 px-3 py-2.5 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-200" />
-              <button disabled={busy || !chat.trim()} className="rounded-xl bg-stone-800 px-4 py-2.5 font-semibold text-white disabled:opacity-40">Send</button>
-            </form>
-            <div className="mt-3 flex gap-2">
-              <button type="button" disabled={busy} onClick={() => sendChat("I'm stuck. Can I have a hint?")} className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium disabled:opacity-50">I&apos;m stuck</button>
-              <button type="button" disabled={busy} onClick={() => void openTeach()} className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-900 disabled:opacity-50">Teach me</button>
-            </div>
-          </>
-        )}
-      </section>
+      </div>
+      <TutorPane
+        messages={messages}
+        streaming={streaming}
+        busy={busy}
+        next={next === null ? null : next.state === "active" ? "Next question →" : "See how you did →"}
+        solved={solved}
+        onSend={sendChat}
+        onTeach={() => void openTeach()}
+        onNext={goNext}
+        className="flex-1 xl:sticky xl:top-4 xl:h-[calc(100dvh_-_var(--pane-top,7.5rem)_-_2.5rem)] xl:min-h-80"
+      />
       </div>
       {teach && <TeachModal key={teach.questionId} example={teach.example} writing={teach.writing} again={teach.again} failed={teach.failed} onRetry={() => void openTeach()} sessionId={view.session_id} open={teachOpen} onClose={closeTeach} />}
     </div>

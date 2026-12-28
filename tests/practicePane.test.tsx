@@ -1,0 +1,103 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => createElement("a", { href, ...rest }, children) }));
+
+import { PracticeClient } from "@/app/(student)/practice/[sessionId]/PracticeClient";
+import { TutorPane } from "@/components/practice/TutorPane";
+import type { ChatMessage, SessionView } from "@/lib/session/service";
+
+/** Made-up practice throughout. */
+const messages: ChatMessage[] = [
+  { id: "m1", role: "student", content: "Do I flip the sign?", has_photo: false },
+  { id: "m2", role: "tutor", content: "What happens when you divide both sides by a negative number?", has_photo: false },
+];
+const nothing = () => {};
+const pane = (over: Partial<Parameters<typeof TutorPane>[0]>) =>
+  renderToStaticMarkup(createElement(TutorPane, { messages, streaming: null, busy: false, next: null, solved: false, onSend: nothing, onTeach: nothing, onNext: nothing, ...over }));
+
+describe("the tutor pane", () => {
+  it("shows the conversation with a place to ask and both help buttons", () => {
+    const html = pane({});
+    expect(html).toContain("Do I flip the sign?");
+    expect(html).toContain("divide both sides by a negative number");
+    expect(html).toContain('placeholder="Ask the tutor…"');
+    expect(html).toContain("I&#x27;m stuck");
+    expect(html).toContain("Teach me");
+    expect(html).not.toContain("Next question");
+  });
+
+  it("scrolls its messages inside itself, so they add nothing to its height, with the asking box outside the scrolling part", () => {
+    const html = pane({});
+    const list = html.match(/<div class="([^"]*)"><div class="([^"]*)" aria-live="polite">/);
+    expect(list?.[1]).toContain("relative");
+    expect(list?.[1]).toContain("flex-1");
+    expect(list?.[2]).toContain("absolute inset-0");
+    expect(list?.[2]).toContain("overflow-y-auto");
+    // the scrolling part and the box it sits on both close before the form opens
+    const inside = html.slice(html.indexOf('aria-live="polite"'), html.indexOf("<form"));
+    expect(inside.match(/<\/div>/g)?.length).toBe((inside.match(/<div/g)?.length ?? 0) + 2);
+  });
+
+  it("invites a question when nothing has been said, and shows a reply as it is written", () => {
+    expect(pane({ messages: [] })).toContain("Ask here any time.");
+    const thinking = pane({ messages: [], streaming: "" });
+    expect(thinking).toContain("Thinking…");
+    expect(thinking).not.toContain("Ask here any time.");
+    expect(pane({ streaming: "Look at the sign of" })).toContain("Look at the sign of");
+  });
+
+  it("swaps the asking box for the button that moves on once the question is finished", () => {
+    const html = pane({ next: "Next question →", solved: true });
+    expect(html).toContain("Next question →");
+    expect(html).toContain("bg-emerald-600");
+    expect(html).not.toContain("<form");
+    expect(html).not.toContain("Teach me");
+  });
+});
+
+describe("the practice screen", () => {
+  const view: SessionView = {
+    session_id: "s1",
+    set_title: "Inequalities warm-up",
+    state: "active",
+    position: 2,
+    total: 5,
+    question: { id: "q1", type: "expression", prompt: "Solve for x: -2x > 6", difficulty: 2, options: null, figure: null, draw_base: null },
+    messages,
+    tries: 1,
+    summary: null,
+  };
+  const html = renderToStaticMarkup(createElement(PracticeClient, { initial: view }));
+  const at = (label: string) => html.indexOf(`<section aria-label="${label}"`);
+
+  it("has the scratch pad, the question, the answer box and the tutor as separate parts, in that order", () => {
+    expect(html).toContain("Question 2 of 5");
+    for (const label of ["Scratch pad", "Question", "Your answer", "Tutor chat"]) expect(html.split(`<section aria-label="${label}"`)).toHaveLength(2);
+    expect(at("Scratch pad")).toBeLessThan(at("Question"));
+    expect(at("Question")).toBeLessThan(at("Your answer"));
+    expect(at("Your answer")).toBeLessThan(at("Tutor chat"));
+  });
+
+  it("keeps the tutor outside the answer box, so the conversation cannot move it", () => {
+    const answer = html.slice(at("Your answer"), at("Tutor chat"));
+    expect(answer).toContain("Check my answer");
+    expect(answer.match(/<section/g)).toHaveLength(1);
+    expect(answer.match(/<\/section>/g)).toHaveLength(1);
+    expect(html.slice(at("Tutor chat"))).toContain("Do I flip the sign?");
+  });
+
+  it("puts the tutor in a third pane on very wide screens, pinned like the scratch pad", () => {
+    expect(html).toMatch(/xl:grid-cols-\[minmax\(0,1fr\)_minmax\(0,1\.15fr\)_minmax\(0,1fr\)\]/);
+    const tutor = html.slice(at("Tutor chat")).match(/class="([^"]*)"/)?.[1] ?? "";
+    expect(tutor).toContain("xl:sticky");
+    expect(tutor).toContain("xl:h-[calc(100dvh_-_var(--pane-top,7.5rem)_-_2.5rem)]");
+  });
+
+  it("gives the tutor what is left of the screen under the answer box on narrower screens", () => {
+    const tutor = html.slice(at("Tutor chat")).match(/class="([^"]*)"/)?.[1] ?? "";
+    expect(tutor).toContain("flex-1");
+    expect(html).toMatch(/<div class="flex min-h-\[calc\(100dvh-1rem\)\] [^"]*xl:contents"><div class="contents /);
+  });
+});
