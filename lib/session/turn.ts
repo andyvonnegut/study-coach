@@ -103,8 +103,10 @@ export async function handleTurn(profile: Profile, input: TurnInput, emit: (e: T
   if (isAnswer && !hasPhoto && !input.response) throw new HttpError(400, "Add an answer first.");
 
   const shown = displayResponse(q, input.response, hasPhoto, isAnswer ? undefined : input.text);
+  const studentSaid = isAnswer ? describeResponse(q, input.response, hasPhoto) : input.text!.trim();
+  // The chat shows "My answer: (table)". What he entered is kept beside it, so the tutor can still read it on a later turn.
   must(
-    await db().from("messages").insert({ session_id: session.id, question_id: q.id, student_id: profile.id, role: "student", content: shown, photo_path: input.photo_path ?? null }).select("id").single(),
+    await db().from("messages").insert({ session_id: session.id, question_id: q.id, student_id: profile.id, role: "student", content: shown, photo_path: input.photo_path ?? null, meta: isAnswer ? { said: studentSaid } : null }).select("id").single(),
     "save message",
   );
 
@@ -116,7 +118,6 @@ export async function handleTurn(profile: Profile, input: TurnInput, emit: (e: T
   const partCheck = grade && !codeVerdict && secrets.answer_key.kind === "table" && input.response?.table ? grade.detail : null;
 
   // 2. the tutor's reply
-  const studentSaid = isAnswer ? describeResponse(q, input.response, hasPhoto) : input.text!.trim();
   const alreadySaidIt = leaksAnswer(studentSaid, secrets.answer_key, secrets.accepted_forms);
   const gate = new AnswerGate(
     codeVerdict === "correct" || alreadySaidIt ? "open" : isAnswer && !codeVerdict ? "buffer" : "guard",
@@ -133,13 +134,13 @@ export async function handleTurn(profile: Profile, input: TurnInput, emit: (e: T
     const cls = must(await db().from("classes").select("*").eq("id", set.class_id).single(), "class") as ClassRow;
     const context = await latestContext(cls.id);
     const history = (must(
-      await db().from("messages").select("role, content, photo_path, channel").eq("session_id", session.id).eq("question_id", q.id).order("created_at"),
+      await db().from("messages").select("role, content, photo_path, channel, meta").eq("session_id", session.id).eq("question_id", q.id).order("created_at"),
       "history",
-    ) as { role: "student" | "tutor"; content: string; photo_path: string | null; channel?: string | null }[]).filter((m) => m.channel !== "teach");
+    ) as { role: "student" | "tutor"; content: string; photo_path: string | null; channel?: string | null; meta?: { said?: string } | null }[]).filter((m) => m.channel !== "teach");
     const prior: Anthropic.MessageParam[] = history.slice(0, -1).map((m) =>
       m.role === "tutor"
         ? { role: "assistant", content: m.content }
-        : { role: "user", content: `<student_work>\n${safe(m.content)}${m.photo_path ? "\n(photo sent earlier)" : ""}\n</student_work>` },
+        : { role: "user", content: `<student_work>\n${safe(m.meta?.said ?? m.content)}${m.photo_path ? "\n(photo sent earlier)" : ""}\n</student_work>` },
     );
     const content: Anthropic.ContentBlockParam[] = [];
     if (input.photo_path) content.push(await photoBlock(profile.id, input.photo_path));

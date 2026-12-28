@@ -183,7 +183,25 @@ describe("student-facing payloads never contain answer material", () => {
     expect(unknown.at(-1)).toMatchObject({ t: "done", verdict: "correct", advanced: true });
     const sent = JSON.stringify(streamWithTool.mock.calls.at(-1)![0].messages.at(-1));
     expect(sent).toContain("<grader>Exact check of this table, not settled: 1 of 2 cells match; wording not recognised, to be judged by meaning: row 1, column 2.</grader>");
-    expect(fake.rows<{ meta: { code_graded: boolean } }>("messages").filter((m) => m.meta).map((m) => m.meta.code_graded)).toEqual([true, false]);
+    expect(fake.rows<{ role: string; meta: { code_graded: boolean } }>("messages").filter((m) => m.role === "tutor").map((m) => m.meta.code_graded)).toEqual([true, false]);
+  });
+
+  it("on a later turn the tutor still sees what he entered in a table or drew, not only the chat's short echo", async () => {
+    await fake.from("questions").update({ type: "table" }).eq("id", "q0");
+    await fake.from("question_secrets").update({ answer_key: { kind: "table", cells: [["", "3"], ["", "4"]] }, accepted_forms: [] }).eq("question_id", "q0");
+    const session = await startSession(student.id, "set1");
+    streamWithTool.mockImplementation(async (call: { onText: (t: string) => void }) => {
+      call.onText("Look at the second row again.");
+      return { text: "", toolInput: { verdict: "none", misconception: null, hint_level: 1, flag_question: false, flag_reason: null } };
+    });
+    const first = await turn({ session_id: session.id, kind: "answer", response: { table: [["", "3"], ["", "9"]] } });
+    expect(first.at(-1)).toMatchObject({ t: "done", verdict: "partial", advanced: false });
+    await turn({ session_id: session.id, kind: "chat", text: "which one is wrong?" });
+    const earlier = JSON.stringify(streamWithTool.mock.calls.at(-1)![0].messages[0]);
+    expect(earlier).toContain("Filled the table:");
+    expect(earlier).toContain("9");
+    // the chat he sees keeps the short echo
+    expect(fake.rows<{ role: string; content: string }>("messages").find((m) => m.role === "student")!.content).toBe("My answer: (table)");
   });
 
   it("another student's session id is rejected", async () => {
