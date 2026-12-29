@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Markdown } from "@/components/Markdown";
+import { SpeakButton } from "@/components/speech/SpeakButton";
 import type { ChatMessage } from "@/lib/session/service";
 
 type Props = {
@@ -53,7 +54,10 @@ export function TutorPane({ messages, streaming, busy, next, solved, onSend, onT
 
   return (
     <section ref={paneRef} aria-label="Tutor chat" className={`flex min-w-0 flex-col rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-200 sm:p-5 ${className}`}>
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-stone-500">Tutor</h2>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-stone-500">Tutor</h2>
+        <SpeakButton />
+      </div>
       {/* The messages sit on top of this box instead of inside it, so however many there are, they add nothing to its height. */}
       <div className="relative min-h-40 flex-1 lg:min-h-56">
       <div ref={listRef} className="absolute inset-0 space-y-3 overflow-y-auto pr-1 xl:overscroll-contain" aria-live="polite">

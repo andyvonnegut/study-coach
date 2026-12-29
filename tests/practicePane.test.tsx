@@ -41,6 +41,15 @@ describe("the tutor pane", () => {
     expect(inside.match(/<\/div>/g)?.length).toBe((inside.match(/<div/g)?.length ?? 0) + 2);
   });
 
+  it("has the Mute or Speak button beside its heading, starting on Mute", () => {
+    const html = pane({});
+    const button = html.match(/<button type="button" aria-pressed="(\w+)"[^>]*>(.*?)<\/button>/);
+    expect(button?.[1]).toBe("false");
+    expect(button?.[2]).toContain("Mute");
+    expect(html.indexOf("Tutor</h2>")).toBeLessThan(html.indexOf('aria-pressed="false"'));
+    expect(html.indexOf('aria-pressed="false"')).toBeLessThan(html.indexOf('aria-live="polite"'));
+  });
+
   it("invites a question when nothing has been said, and shows a reply as it is written", () => {
     expect(pane({ messages: [] })).toContain("Ask here any time.");
     const thinking = pane({ messages: [], streaming: "" });

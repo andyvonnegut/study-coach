@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Markdown } from "@/components/Markdown";
+import { SpeakButton } from "@/components/speech/SpeakButton";
+import { prime, say, stop } from "@/lib/speech/device";
+import { exampleLines } from "@/lib/speech/say";
 import type { WorkedExample } from "@/lib/session/teach";
 
 /**
@@ -43,6 +46,7 @@ export function TeachModal({ example, writing, again, failed, onRetry, sessionId
   const moved = useRef({ x: 0, y: 0 }); // how far he has dragged it from its usual place
   const drag = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
   const justDragged = useRef(false);
+  const read = useRef(0); // how many lines of the example have been given to the voice
   const total = example.steps.length;
   const ready = !writing && !failed;
 
@@ -60,6 +64,25 @@ export function TeachModal({ example, writing, again, failed, onRetry, sessionId
       document.body.style.overflow = overflow;
     };
   }, [open, onClose]);
+
+  // Closing the pop-up stops the voice.
+  useEffect(() => {
+    if (open) return stop;
+  }, [open]);
+
+  // On Speak, the example is read aloud as it is written: each part once, in the order shown. Reopening does not read it again.
+  useEffect(() => {
+    if (!open || failed) return;
+    const lines = exampleLines(example, !writing);
+    let last = lines.length - 1;
+    while (last >= 0 && !lines[last]) last--;
+    if (last + 1 < read.current) {
+      // the first try was dropped and the example is being written again
+      stop();
+      read.current = 0;
+    }
+    for (; read.current <= last; read.current++) say(lines[read.current]);
+  }, [open, failed, writing, example]);
 
   /** Put the pop-up (x, y) away from its usual place, stopping at the edges of the page. */
   const moveTo = useCallback((x: number, y: number) => {
@@ -99,6 +122,8 @@ export function TeachModal({ example, writing, again, failed, onRetry, sessionId
   async function ask(text: string) {
     const message = text.trim();
     if (!message || asking || !ready) return;
+    stop();
+    prime();
     const history = lines.slice(-12);
     setDraft("");
     setProblem(null);
@@ -113,6 +138,7 @@ export function TeachModal({ example, writing, again, failed, onRetry, sessionId
       const j = (await res.json().catch(() => null)) as { reply?: string; error?: string } | null;
       if (!res.ok || !j?.reply) throw new Error(j?.error ?? "Something went wrong. Try again.");
       setLines((l) => [...l, { role: "tutor", content: j.reply! }]);
+      say(j.reply);
     } catch (e) {
       setProblem(e instanceof Error ? e.message : "Something went wrong. Try again.");
     } finally {
@@ -145,6 +171,7 @@ export function TeachModal({ example, writing, again, failed, onRetry, sessionId
             <h2 id="teach-title" className="text-lg font-bold">Teach me: a similar problem</h2>
             <p className="text-sm text-stone-600">This is a different problem of the same kind, worked out step by step. Your own question is still waiting for you.</p>
           </div>
+          <SpeakButton />
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg border border-stone-300 px-2.5 py-1 text-lg leading-none">×</button>
         </div>
 

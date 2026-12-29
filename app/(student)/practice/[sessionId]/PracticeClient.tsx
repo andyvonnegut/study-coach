@@ -13,6 +13,8 @@ import type { StudentQuestion } from "@/lib/types";
 import { TutorPane } from "@/components/practice/TutorPane";
 import { WritingCount } from "@/components/practice/WritingCount";
 import { PRACTICE_TEXT_MAX } from "@/lib/practice/writing";
+import { prime, say, stop } from "@/lib/speech/device";
+import { createReader } from "@/lib/speech/say";
 import { ScratchPad } from "@/components/ScratchPad";
 import { TeachModal } from "@/components/TeachModal";
 import type { TeachEvent, WorkedExample } from "@/lib/session/teach";
@@ -82,8 +84,12 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
     return () => window.removeEventListener("resize", measure);
   }, []);
 
+  // Leaving the page stops the voice.
+  useEffect(() => stop, []);
+
   function goNext() {
     if (!next) return;
+    stop();
     setView(next);
     setMessages(next.messages);
     setAnswer(freshAnswer(next.question));
@@ -103,6 +109,10 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
     setError(null);
     if (echo !== null) setMessages((m) => [...m, { id: `local-${Date.now()}`, role: "student", content: echo, has_photo: hasPhoto }]);
     setStreaming("");
+    // On Speak, the reply is read aloud sentence by sentence as it is written.
+    stop();
+    prime();
+    const voice = createReader(say);
     let text = "";
     try {
       const res = await fetch("/api/student/turn", {
@@ -130,6 +140,7 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
           if (event.t === "text") {
             text += event.v;
             setStreaming(text);
+            voice.push(text);
           } else if (event.t === "error") {
             setError(event.message);
           } else if (event.t === "done") {
@@ -159,6 +170,7 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
     } finally {
+      voice.finish();
       setStreaming(null);
       setBusy(false);
     }
@@ -223,6 +235,7 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
    */
   async function openTeach() {
     if (!q) return;
+    prime();
     setTeachOpen(true);
     if (teach?.questionId === q.id && !teach.failed) return;
     const questionId = q.id;
