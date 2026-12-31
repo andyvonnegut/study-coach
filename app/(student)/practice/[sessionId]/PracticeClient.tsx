@@ -338,7 +338,7 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
     // On very wide screens (xl) there are three panes: scratch pad, question and answer, tutor.
     // Wide or very wide, the panes reach from where they start to the bottom of the window (the page has 2.5rem of padding under them),
     // so nothing needs scrolling unless the question and answer are tall.
-    <div ref={panesRef} className="flex flex-col gap-4 lg:relative lg:left-1/2 lg:grid lg:w-[min(94vw,84rem)] lg:-translate-x-1/2 lg:grid-cols-[1.2fr_1fr] lg:items-start lg:gap-6 xl:w-[min(96vw,104rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1fr)]">
+    <div ref={panesRef} inert={teachOpen} className="flex flex-col gap-4 lg:relative lg:left-1/2 lg:grid lg:w-[min(94vw,84rem)] lg:-translate-x-1/2 lg:grid-cols-[1.2fr_1fr] lg:items-start lg:gap-6 xl:w-[min(96vw,104rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1fr)]">
       <ScratchPad value={scratch} onChange={setScratch} className="order-last h-96 lg:sticky lg:top-4 lg:order-none lg:h-[calc(100dvh_-_var(--pane-top,7.5rem)_-_2.5rem)] lg:min-h-80" />
       {/* One column below xl, a screen tall, with the tutor taking what the question and answer leave. At xl this box steps aside ("contents") and the two inside it become panes of their own. */}
       <div className="flex min-h-[calc(100dvh-1rem)] min-w-0 flex-col gap-4 lg:min-h-[calc(100dvh_-_var(--pane-top,7.5rem)_-_2.5rem)] xl:contents">
@@ -472,7 +472,7 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
         className="flex-1 xl:sticky xl:top-4 xl:h-[calc(100dvh_-_var(--pane-top,7.5rem)_-_2.5rem)] xl:min-h-80"
       />
       </div>
-      {teach && <TeachModal key={teach.questionId} example={teach.example} writing={teach.writing} again={teach.again} failed={teach.failed} onRetry={() => void openTeach()} sessionId={view.session_id} open={teachOpen} onClose={closeTeach} />}
+      {teach && <TeachModal key={teach.questionId} example={teach.example} writing={teach.writing} again={teach.again} failed={teach.failed} onRetry={() => void openTeach()} sessionId={view.session_id} scratch={scratch} onScratchChange={setScratch} open={teachOpen} onClose={closeTeach} />}
     </div>
   );
 }

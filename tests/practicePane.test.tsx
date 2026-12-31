@@ -4,6 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => createElement("a", { href, ...rest }, children) }));
 
+// Keep the dialog inline so the server renderer can inspect its controls.
+vi.mock("react-dom", async (original) => ({
+  ...await original<typeof import("react-dom")>(),
+  createPortal: (children: React.ReactNode) => children,
+}));
+
+import { TeachModal } from "@/components/TeachModal";
 import { WritingCount } from "@/components/practice/WritingCount";
 import { PracticeClient } from "@/app/(student)/practice/[sessionId]/PracticeClient";
 import { TutorPane } from "@/components/practice/TutorPane";
@@ -65,6 +72,26 @@ describe("the tutor pane", () => {
     expect(html).not.toContain("<form");
     expect(html).not.toContain("Teach me");
   });
+});
+
+it("includes the current editable scratch draft inside Teach me even while the example is loading", () => {
+  vi.stubGlobal("document", { body: {} });
+  try {
+    const html = renderToStaticMarkup(createElement(TeachModal, {
+      open: true, onClose: nothing, sessionId: "s1", onRetry: nothing,
+      example: { problem: "", steps: [], takeaway: "" }, writing: true, again: false, failed: null,
+      scratch: "First idea\nSecond idea", onScratchChange: nothing,
+    }));
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('aria-controls="teach-notes"');
+    const pad = html.match(/<textarea[^>]*aria-label="Scratch pad"[^>]*>/)?.[0];
+    expect(pad).toMatch(/maxlength="4000"/i);
+    expect(pad).not.toMatch(/disabled|readonly/i);
+    expect(html).toContain("First idea\nSecond idea</textarea>");
+    expect(html).toContain("Writing an example");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 describe("the practice screen", () => {

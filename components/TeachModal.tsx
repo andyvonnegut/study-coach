@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { Markdown } from "@/components/Markdown";
+import { ScratchPad } from "@/components/ScratchPad";
 import { SpeakButton } from "@/components/speech/SpeakButton";
 import { prime, say, stop } from "@/lib/speech/device";
 import { exampleLines } from "@/lib/speech/say";
@@ -27,13 +28,16 @@ type Props = {
   failed: string | null;
   onRetry: () => void;
   sessionId: string;
+  scratch: string;
+  onScratchChange: (value: string) => void;
   open: boolean;
   onClose: () => void;
 };
 
 const arriving = "motion-safe:animate-[teach-in_0.3s_ease-out]";
 
-export function TeachModal({ example, writing, again, failed, onRetry, sessionId, open, onClose }: Props) {
+export function TeachModal({ example, writing, again, failed, onRetry, sessionId, scratch, onScratchChange, open, onClose }: Props) {
+  const [showNotes, setShowNotes] = useState(false); // On small screens the pad takes the place of the chat controls.
   const [askStep, setAskStep] = useState<number | null>(null); // the step he is asking about (1 = the first)
   const [lines, setLines] = useState<Line[]>([]);
   const [draft, setDraft] = useState("");
@@ -152,8 +156,8 @@ export function TeachModal({ example, writing, again, failed, onRetry, sessionId
     <div ref={pageRef} className="fixed inset-0 z-50 flex items-end justify-center bg-stone-900/50 p-0 sm:items-center sm:p-4"
       onPointerDown={() => { justDragged.current = false; }}
       onClick={(e) => { if (e.target === e.currentTarget && !justDragged.current) onClose(); }}>
-      <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="teach-title" tabIndex={-1} className="flex h-[min(92dvh,46rem)] w-full max-w-2xl flex-col rounded-t-2xl bg-white shadow-xl outline-none sm:rounded-2xl">
-        <div className="flex cursor-grab touch-none select-none items-start gap-3 border-b border-stone-200 px-5 py-4 active:cursor-grabbing"
+      <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="teach-title" tabIndex={-1} className="flex h-[min(92dvh,46rem)] w-full max-w-2xl flex-col rounded-t-2xl bg-white shadow-xl outline-none sm:rounded-2xl md:grid md:max-w-6xl md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:grid-rows-[auto_minmax(0,1fr)_auto_auto]">
+        <div className="flex cursor-grab touch-none select-none items-center gap-2 border-b border-stone-200 px-3 py-3 active:cursor-grabbing md:col-span-2 md:items-start md:gap-3 md:px-5 md:py-4"
           onPointerDown={(e) => {
             if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
             drag.current = { px: e.clientX, py: e.clientY, x: moved.current.x, y: moved.current.y };
@@ -168,11 +172,19 @@ export function TeachModal({ example, writing, again, failed, onRetry, sessionId
           onPointerUp={() => { drag.current = null; }}
           onPointerCancel={() => { drag.current = null; }}>
           <div className="min-w-0 flex-1">
-            <h2 id="teach-title" className="text-lg font-bold">Teach me: a similar problem</h2>
-            <p className="text-sm text-stone-600">This is a different problem of the same kind, worked out step by step. Your own question is still waiting for you.</p>
+            <h2 id="teach-title" className="text-lg font-bold">Teach me<span className="hidden sm:inline">: a similar problem</span></h2>
+            <p className="hidden text-sm text-stone-600 md:[@media(min-height:30rem)]:block">This is a different problem of the same kind, worked out step by step. Your own question is still waiting for you.</p>
           </div>
+          <button type="button" aria-expanded={showNotes} aria-controls="teach-notes" onClick={() => setShowNotes(!showNotes)}
+            className="rounded-lg border border-indigo-300 bg-indigo-50 px-2 py-1 text-sm font-medium text-indigo-900 md:hidden">
+            {showNotes ? "Hide pad" : "Scratch pad"}
+          </button>
           <SpeakButton />
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg border border-stone-300 px-2.5 py-1 text-lg leading-none">×</button>
+        </div>
+
+        <div id="teach-notes" className={`order-last h-[clamp(12rem,43dvh,20rem)] shrink-0 p-2 md:order-none md:row-span-3 md:h-auto md:min-h-0 md:p-4 md:pr-0 ${showNotes ? "block" : "hidden md:block"}`}>
+          <ScratchPad compact value={scratch} onChange={onScratchChange} className="h-full" />
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4" aria-busy={writing}>
@@ -198,7 +210,12 @@ export function TeachModal({ example, writing, again, failed, onRetry, sessionId
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">Step {i + 1}{ready && ` of ${total}`}</p>
                   {ready && (
-                    <button type="button" onClick={() => { setAskStep(i + 1); inputRef.current?.focus(); }} className="text-sm text-indigo-700 underline">Ask about this step</button>
+                    <button type="button" onClick={() => {
+                      setAskStep(i + 1);
+                      // Reveal the input before focusing it in this tap, so the mobile keyboard opens.
+                      if (showNotes) flushSync(() => setShowNotes(false));
+                      inputRef.current?.focus();
+                    }} className="text-sm text-indigo-700 underline">Ask about this step</button>
                   )}
                 </div>
                 {s.ask.trim() && <Markdown className={`mt-1 text-sm italic text-stone-600 ${arriving}`}>{s.ask}</Markdown>}
@@ -234,7 +251,7 @@ export function TeachModal({ example, writing, again, failed, onRetry, sessionId
           <div ref={tailRef} />
         </div>
 
-        <div className="border-t border-stone-200 px-5 pt-3">
+        <div className={`border-t border-stone-200 px-5 pt-3 ${showNotes ? "hidden md:block" : ""}`}>
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void ask(draft); }}>
             <label htmlFor="teach-ask" className="sr-only">Ask the tutor about this example</label>
             <input ref={inputRef} id="teach-ask" value={draft} maxLength={600} onChange={(e) => setDraft(e.target.value)} disabled={asking || !ready}
@@ -252,7 +269,7 @@ export function TeachModal({ example, writing, again, failed, onRetry, sessionId
           )}
         </div>
 
-        <div className="flex min-h-3 items-center gap-3 px-5 py-3">
+        <div className={`shrink-0 items-center gap-3 px-5 py-3 ${showNotes ? "hidden md:flex" : "flex"}`}>
           {ready && <button type="button" onClick={onClose} className="ml-auto rounded-xl bg-emerald-600 px-4 py-2.5 font-semibold text-white">Now try my question →</button>}
         </div>
       </div>
