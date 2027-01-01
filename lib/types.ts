@@ -1,5 +1,6 @@
 import type { FigureSpec } from "@/lib/figures/spec";
 import type { AnswerKey } from "@/lib/grading/compare";
+import type { WorkedExample } from "@/lib/session/teach";
 import type { Role } from "@/lib/env";
 
 export type Profile = {
@@ -348,7 +349,7 @@ export type QuestionProgress = {
   outcome: "correct" | "skipped" | "flagged" | null;
   first_try_correct: boolean;
   /** The "Teach me" worked example written for this question, kept so it is written once and so follow-up questions use the server's copy. */
-  teach?: { problem: string; steps: { ask: string; work: string; why: string }[]; takeaway: string };
+  teach?: WorkedExample;
 };
 
 export type SessionSummary = { nailed: string[]; review: string[]; next: string; text: string };

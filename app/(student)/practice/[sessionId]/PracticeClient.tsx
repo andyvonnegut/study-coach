@@ -265,6 +265,8 @@ export function PracticeClient({ initial }: { initial: SessionView }) {
           const event = JSON.parse(line) as TeachEvent;
           if (event.t === "problem") {
             change((t) => ({ ...t, example: { ...t.example, problem: event.v } }));
+          } else if (event.t === "figures") {
+            change((t) => ({ ...t, example: { ...t.example, figures: event.v } }));
           } else if (event.t === "step") {
             change((t) => {
               const steps = t.example.steps.slice();

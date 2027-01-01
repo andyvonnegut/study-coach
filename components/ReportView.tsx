@@ -155,7 +155,11 @@ export function ReportView({ who, className, from, tz, report, selected = {} }: 
                   <h4 className={sub}>Worked lesson</h4>
                   <div className="space-y-2 text-sm">
                     <p className="text-stone-600">The tutor demonstrated the method with a different problem.</p>
-                    <div className="break-inside-avoid rounded-lg border border-indigo-200 bg-indigo-50 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-indigo-800">Example problem</p><Markdown>{i.teach_example.problem}</Markdown></div>
+                    <div className="break-inside-avoid rounded-lg border border-indigo-200 bg-indigo-50 p-3">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-indigo-800">Example problem</p>
+                      <Markdown>{i.teach_example.problem}</Markdown>
+                      {i.teach_example.figures?.map((spec) => <div key={spec.kind} className="mt-2 max-w-md rounded-lg bg-white p-2"><Figure spec={spec} /></div>)}
+                    </div>
                     <ol className="space-y-2">
                       {i.teach_example.steps.map((s, n) => (
                         <li key={n} className="break-inside-avoid rounded-lg border border-stone-200 p-3">

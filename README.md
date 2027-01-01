@@ -306,6 +306,8 @@ Some teachers post what they taught as undated notes (photos of the board, guide
 
 ### Weekly reports for teachers
 
+When a Practice question includes a number line, coordinate graph or table, **Teach me** shows the same kind of visual with new data and walks through it. This also works when the visual is in the answer choices or drawing area. The worked lesson in the parent report includes the visual.
+
 For written Practice questions, the tutor uses the grade set in the student profile (middle school if unset). It accepts clear, correct ideas and offers one writing tip if needed. A missing idea, unclear meaning or an explicit writing requirement can call for revision. Suggested lengths are guides. **Your answer** grows as you type. Both it and the scratch pad show word counts and hold up to 4,000 characters each. The same scratch pad is beside the worked example in **Teach me**. On smaller screens, tap **Scratch pad** to open it below the example. Copy your finished draft into **Your answer** for grading. Only parents can review the saved scratch work, and the tutor never receives it.
 
 Under **Progress → Reports**, choose a class and week. The print preview starts with a summary of practice, skills and a question for class. **Choose examples** adds individual problems and the student’s answers. For each example, select scratch work, tutor conversation, worked lesson and lesson conversation separately. **Clear all** returns to the summary. Check the preview before using **Save as PDF / Print**. Only signed-in parents can open these reports. The app never includes the answer key.

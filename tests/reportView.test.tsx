@@ -11,7 +11,7 @@ const item: ReportItem = {
   result: "solved", tries: 1, hint_level: 2, taught: true,
   attempts: [{ at, verdict: "correct", scratch: "SCRATCH", answer: "ANSWER", has_photo: false }],
   tutor_chat: [{ at, role: "tutor", content: "CONVERSATION", has_photo: false }],
-  teach_example: { problem: "LESSON", steps: [], takeaway: "TAKEAWAY" },
+  teach_example: { problem: "LESSON", figures: [{ kind: "number_line", min: -4, max: 4, tick_step: 1, points: [], segments: [], rays: [{ from: 2, from_style: "open", direction: "left" }] }], steps: [], takeaway: "TAKEAWAY" },
   teach_chat: [{ at, role: "student", content: "FOLLOWUP", has_photo: false }],
 };
 const report: WeeklyReport = {
@@ -49,6 +49,7 @@ it("adds only the selected example and explicitly chosen details", () => {
   for (const [key, marker] of Object.entries(fields)) {
     const html = preview({ [key]: true });
     expect(html).toContain(marker);
+    expect(html.includes('data-kind="dot dot-open"')).toBe(key === "lesson");
     for (const other of Object.values(fields)) if (other !== marker) expect(html).not.toContain(other);
     expect(html).not.toContain("OMITTED");
   }

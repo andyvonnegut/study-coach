@@ -4,6 +4,7 @@ import { leaksAnswer } from "@/lib/grading/leak";
 import { JsonStrings, type JsonPath } from "@/lib/jsonStrings";
 import { callStructured, modelFor } from "@/lib/llm";
 import { teachChatPrompt, teachPrompt } from "@/lib/prompts";
+import { exampleVisuals, TeachFigures } from "./teachFigures";
 import { AnswerGate } from "./gate";
 import { db, must } from "@/lib/supabase/admin";
 import { toStudentQuestion } from "@/lib/student/project";
@@ -13,9 +14,13 @@ import { ensureWork, ownSession, sessionView, type SessionView } from "./service
 /** A worked example of a problem like the current one. Safe to send to the browser: it never contains the real answer. */
 export const WorkedExample = z.object({
   problem: z.string(),
+  figures: TeachFigures.optional(),
   steps: z.array(z.object({ ask: z.string(), work: z.string(), why: z.string() })),
   takeaway: z.string(),
 });
+// Require figures in visual model replies. Text-only, older and still-streaming examples can omit them.
+const VisualExample = WorkedExample.extend({ figures: TeachFigures });
+const TextExample = WorkedExample.omit({ figures: true });
 export type WorkedExample = z.infer<typeof WorkedExample>;
 
 /** A worked example counts as a strong hint when mastery is scored. */
@@ -25,6 +30,7 @@ const NOTE = "📘 Asked for “Teach me”: a worked example of a similar probl
 /** One finished part of the example, sent to the browser while the rest is still being written. */
 export type TeachPiece =
   | { t: "problem"; v: string }
+  | { t: "figures"; v: z.infer<typeof TeachFigures> }
   | { t: "step"; i: number; part: "ask" | "work" | "why"; v: string }
   | { t: "takeaway"; v: string }
   /** What was sent so far has been dropped; a new example follows. */
@@ -61,9 +67,10 @@ export async function teachExample(profile: Profile, sessionId: string, emit: (p
   const q = must(await db().from("questions").select("*").eq("id", session.current_question_id).single(), "question") as QuestionRow;
   const secrets = must(await db().from("question_secrets").select("*").eq("question_id", q.id).single(), "secrets") as QuestionSecretsRow;
 
-  // Written once per question: reopening (or reloading the page) reuses it.
+  // Rebuild a legacy text-only example once if the question needs a visual.
+  const visuals = exampleVisuals(q, secrets);
   const kept = session.progress[q.id]?.teach;
-  if (kept) return { example: kept, view: await sessionView(session) };
+  if (kept && visuals.valid(kept.figures)) return { example: kept, view: await sessionView(session) };
 
   let example: WorkedExample | null = null;
   let sent = 0; // pieces of the current draft that he can see
@@ -72,21 +79,36 @@ export async function teachExample(profile: Profile, sessionId: string, emit: (p
     sent = 0;
   };
   for (let attempt = 0; attempt < 2 && !example; attempt++) {
-    let reader = new JsonStrings();
+    let reader = new JsonStrings("figures");
     let spoiled = false; // a piece of this draft gave the answer away: show nothing more from it
-    const draft = await callStructured({
+    const draft: WorkedExample = await callStructured({
       purpose: "teach",
       tier: "tutor",
       promptVersion: teachPrompt.version,
       system: [{ type: "text", text: teachPrompt.system }],
-      content: teachPrompt.build({ gradeLevel: profile.grade_level ?? null, question: toStudentQuestion(q), answerKey: secrets.answer_key, solution: secrets.solution, retry: attempt > 0 }),
-      schema: WorkedExample,
+      content: teachPrompt.build({ gradeLevel: profile.grade_level ?? null, question: toStudentQuestion(q), answerKey: secrets.answer_key, solution: secrets.solution, figureKinds: visuals.kinds, retry: attempt > 0 }),
+      schema: visuals.kinds.length ? VisualExample : TextExample,
       effort: "medium",
       maxTokens: 6000,
       timeoutMs: 90_000,
       onDelta: (delta) => {
         for (const { path, value } of reader.feed(delta)) {
-          const piece = spoiled || !value.trim() ? null : pieceAt(path, value);
+          if (spoiled || !value.trim()) continue;
+          // Nested labels/cells never stream individually. Release the complete drawing only after the same checks as the saved copy.
+          if (path.length === 1 && path[0] === "figures") {
+            let raw: unknown;
+            try { raw = JSON.parse(value); } catch { continue; }
+            const figures = TeachFigures.safeParse(raw);
+            if (!figures.success || !visuals.valid(figures.data)) {
+              spoiled = true;
+              restart();
+            } else {
+              sent++;
+              emit({ t: "figures", v: figures.data });
+            }
+            continue;
+          }
+          const piece = pieceAt(path, value);
           if (!piece) continue;
           if (leaksAnswer(value, secrets.answer_key, secrets.accepted_forms)) {
             spoiled = true;
@@ -98,7 +120,7 @@ export async function teachExample(profile: Profile, sessionId: string, emit: (p
         }
       },
       onRetry: () => {
-        reader = new JsonStrings();
+        reader = new JsonStrings("figures");
         spoiled = false;
         restart();
       },
@@ -106,7 +128,7 @@ export async function teachExample(profile: Profile, sessionId: string, emit: (p
     const steps = draft.steps.filter((s) => s.work.trim()).slice(0, MAX_STEPS);
     const pieces = [draft.problem, draft.takeaway, ...steps.flatMap((s) => [s.ask, s.work, s.why])];
     const leaks = pieces.some((p) => leaksAnswer(p, secrets.answer_key, secrets.accepted_forms));
-    if (!leaks && steps.length >= 2 && draft.problem.trim()) example = { ...draft, steps };
+    if (!leaks && steps.length >= 2 && draft.problem.trim() && visuals.valid(draft.figures)) example = { ...draft, steps };
     else restart();
   }
   if (!example) throw new HttpError(502, "I couldn't put together a good example just now. Try “I'm stuck” for a hint instead.");
@@ -121,7 +143,7 @@ export async function teachExample(profile: Profile, sessionId: string, emit: (p
   const workId = await ensureWork(session, q.id, profile.id);
   await db().from("question_work").update({ taught: true, teach_example: example, teach_prompt_version: teachPrompt.version, taught_at: new Date().toISOString() }).eq("id", workId);
   // Shows in the chat, and tells the tutor (and the parent) that he has seen a worked example.
-  must(
+  if (!prev.teach) must(
     await db().from("messages").insert({ session_id: session.id, question_id: q.id, student_id: profile.id, role: "student", content: NOTE, photo_path: null }).select("id").single(),
     "save note",
   );

@@ -296,6 +296,81 @@ describe("Teach me (worked example of a similar problem)", () => {
     return draft;
   };
 
+  const axis = { kind: "number_line", min: -5, max: 5, tick_step: 1, points: [], rays: [], segments: [] };
+  const ray = (from: number) => ({ ...axis, rays: [{ from, from_style: "closed", direction: "right" }] });
+  const plane = { kind: "coordinate_plane", x_min: -4, x_max: 4, y_min: -4, y_max: 4, grid_step: 1, x_label: null, y_label: null, lines: [], points: [] };
+  const table = { kind: "table", title: null, columns: ["x", "y"], rows: [["1", "2"]] };
+
+  it("streams a complete worked graph for visual choices and keeps it for reports, reopening and follow-ups", async () => {
+    const session = await startSession(student.id, "set1");
+    const id = session.current_question_id!;
+    await fake.from("questions").update({ type: "graph_select", options: [1, 2, 3].map((n) => ({ id: String(n), text: "", figure: ray(n) })) }).eq("id", id);
+    await fake.from("question_secrets").update({ answer_key: { kind: "choice", option_id: "1" } }).eq("question_id", id);
+    const visual = { problem: "Graph $x ≥ -3$.", figures: [ray(-3)], steps: [
+      { ask: "Is the endpoint included?", work: "Fill the dot at $-3$.", why: "Equality is allowed." },
+      { ask: "Which way?", work: "Shade right.", why: "Larger values are on the right." },
+    ], takeaway: "Check the endpoint and direction." };
+    callStructured.mockImplementationOnce(written(visual));
+    const events: TeachPiece[] = [];
+    const out = await teachExample(student, session.id, (e) => events.push(e));
+    expect(events.slice(0, 3)).toEqual([{ t: "problem", v: visual.problem }, { t: "figures", v: visual.figures }, { t: "step", i: 0, part: "ask", v: visual.steps[0].ask }]);
+    expect(callStructured.mock.calls[0][0].schema.parse(visual)).toEqual(visual);
+    expect(callStructured.mock.calls[0][0].schema.safeParse(good).success).toBe(false);
+    expect(out.example).toEqual(visual);
+    expect(fake.rows("question_work")[0].teach_example).toEqual(visual);
+    expect((await teachExample(student, session.id)).example).toEqual(visual);
+    expect(callStructured).toHaveBeenCalledTimes(1);
+    callStructured.mockResolvedValueOnce({ reply: "The filled dot includes the endpoint." });
+    await teachAsk(student, { session_id: session.id, message: "Why is it filled?", history: [] });
+    expect(callStructured.mock.calls[1][0].content).toContain('"from": -3');
+    assertClean(out);
+  });
+
+  it.each([
+    ["missing", []], ["blank", [axis]], ["off scale", [ray(9)]], ["wrong kind", [table]],
+    ["same answer at another scale", [{ ...ray(1), max: 8 }]],
+  ])("retries a %s drawing without streaming it", async (_, figures) => {
+    const session = await startSession(student.id, "set1");
+    const id = session.current_question_id!;
+    await fake.from("questions").update({ type: "graph_draw", draw_base: axis }).eq("id", id);
+    await fake.from("question_secrets").update({ answer_key: { kind: "graph", figure: ray(1) } }).eq("question_id", id);
+    callStructured.mockImplementationOnce(written({ ...good, figures })).mockImplementationOnce(written({ ...good, figures: [ray(4)] }));
+    const events: TeachPiece[] = [];
+    const out = await teachExample(student, session.id, (e) => events.push(e));
+    expect(out.example.figures).toEqual([ray(4)]);
+    expect(events.filter((e) => e.t === "figures")).toEqual([{ t: "figures", v: [ray(4)] }]);
+    expect(events).toContainEqual({ t: "restart" });
+  });
+
+  it("upgrades a saved text lesson once and checks labels and cells before releasing the figures", async () => {
+    const session = await startSession(student.id, "set1");
+    callStructured.mockResolvedValueOnce(good);
+    await teachExample(student, session.id);
+    await fake.from("questions").update({ figure: table, draw_base: plane }).eq("id", session.current_question_id!);
+    const point = { ...plane, points: [{ x: 2, y: 3, style: "closed", label: "P [2, 3]" }] };
+    const data = { ...table, rows: [["2", "3"]] };
+    const visual = { ...good, figures: [point, data] };
+    callStructured.mockImplementationOnce(written({ ...good, figures: [point, { ...table, rows: [["2", "4217"]] }] })).mockImplementationOnce(written(visual));
+    const events: TeachPiece[] = [];
+    const out = await teachExample(student, session.id, (e) => events.push(e));
+    assertClean(events);
+    expect(out.example).toEqual(visual);
+    expect(out.view.messages.filter((m) => m.content.includes("Teach me"))).toHaveLength(1);
+    expect(events.filter((e) => e.t === "figures")).toEqual([{ t: "figures", v: visual.figures }]);
+  });
+
+  it("rejects a completed table that fills in the student's real answers", async () => {
+    const session = await startSession(student.id, "set1");
+    const id = session.current_question_id!;
+    await fake.from("questions").update({ type: "table", draw_base: { ...table, rows: [["1", ""]] } }).eq("id", id);
+    await fake.from("question_secrets").update({ answer_key: { kind: "table", cells: [["", "2"]] } }).eq("question_id", id);
+    callStructured.mockImplementation(written({ ...good, figures: [table] }));
+    const events: TeachPiece[] = [];
+    await expect(teachExample(student, session.id, (e) => events.push(e))).rejects.toMatchObject({ status: 502 });
+    expect(events.some((e) => e.t === "figures")).toBe(false);
+    expect(fake.rows("question_work")).toHaveLength(0);
+  });
+
   it("sends each part as soon as it is written, in order, before the example is finished", async () => {
     const session = await startSession(student.id, "set1");
     const events: TeachPiece[] = [];

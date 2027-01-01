@@ -4,7 +4,7 @@ import type { QuestionProgress, QuestionRow, QuestionSetRow, SessionRow, SkillRo
 
 export type ReportLine = { role: "student" | "tutor"; content: string; at: string; has_photo: boolean };
 export type ReportAttempt = { at: string; answer: string; verdict: string; scratch: string | null; has_photo: boolean };
-export type TeachRecord = { problem: string; steps: { ask: string; work: string; why: string }[]; takeaway: string };
+export type TeachRecord = NonNullable<QuestionProgress["teach"]>;
 
 export type ReportItem = {
   /** Stable anchor for links between the summary and the appendix. */

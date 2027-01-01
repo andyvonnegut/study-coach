@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
+import { Figure } from "@/components/figures/Figure";
 import { Markdown } from "@/components/Markdown";
 import { ScratchPad } from "@/components/ScratchPad";
 import { SpeakButton } from "@/components/speech/SpeakButton";
@@ -201,6 +202,11 @@ export function TeachModal({ example, writing, again, failed, onRetry, sessionId
               ) : (
                 <p className="animate-pulse text-stone-600">{again ? "Writing a better example…" : "Writing an example…"}</p>
               )}
+              {example.figures?.map((spec) => (
+                <div key={spec.kind} className={`mt-3 flex justify-center rounded-lg bg-white p-2 ${arriving}`}>
+                  <Figure spec={spec} />
+                </div>
+              ))}
             </div>
           )}
 

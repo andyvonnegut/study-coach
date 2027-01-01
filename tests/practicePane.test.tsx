@@ -94,6 +94,28 @@ it("includes the current editable scratch draft inside Teach me even while the e
   }
 });
 
+it("draws the example visuals before the steps while Teach me is still writing", () => {
+  vi.stubGlobal("document", { body: {} });
+  try {
+    const html = renderToStaticMarkup(createElement(TeachModal, {
+      open: true, onClose: nothing, sessionId: "s1", onRetry: nothing,
+      writing: true, again: false, failed: null, scratch: "", onScratchChange: nothing,
+      example: { problem: "Read the graph.", figures: [
+        { kind: "coordinate_plane", x_min: -4, x_max: 4, y_min: -4, y_max: 4, grid_step: 1, x_label: null, y_label: null, points: [],
+          lines: [{ slope: 1, intercept: 2, style: "dashed", shade: "above", label: null }] },
+        { kind: "table", title: "Values", columns: ["x", "y"], rows: [["1", "3"]] },
+      ], steps: [{ ask: "", work: "Find the boundary.", why: "" }], takeaway: "" },
+    }));
+    expect(html).toContain('aria-label="Coordinate plane');
+    expect(html).toContain('data-kind="half-plane"');
+    expect(html).toContain('stroke-dasharray="7 5"');
+    expect(html).toContain("Values</caption>");
+    expect(html.indexOf("</table>")).toBeLessThan(html.indexOf("Find the boundary."));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 describe("the practice screen", () => {
   const view: SessionView = {
     session_id: "s1",
